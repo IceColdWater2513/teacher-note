@@ -63,8 +63,8 @@ export async function renderNoticesView(container) {
           <div class="row-between">
             <strong>${label} (${sun})</strong>
           </div>
-          <div class="meta-line">공과: ${escapeHtml(row?.lesson_title || '미등록')}</div>
-          <div class="meta-line">암송: ${escapeHtml(row?.memory_verse || '미등록')}</div>
+          <div class="meta-line"><strong>공과:</strong> ${escapeHtml(row?.lesson_title || '미등록')}</div>
+          <div class="meta-line" style="white-space:pre-wrap;"><strong>암송:</strong> ${escapeHtml(row?.memory_verse || '미등록')}</div>
         </div>
       `;
     };
@@ -348,7 +348,7 @@ function openLessonsModal(lessonsMap, onSaved) {
         </div>
         <div class="field">
           <label for="l-verse">암송 구절</label>
-          <input id="l-verse" type="text" placeholder="예: 창세기 1장 1절 ...">
+          <textarea id="l-verse" rows="4" placeholder="예: 신명기 17장 19절&#10;평생에 자기 옆에 두고..."></textarea>
         </div>
         <button type="submit" class="btn btn-block" id="l-submit">해당 주 저장</button>
       </form>
