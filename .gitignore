@@ -1,0 +1,30 @@
+# Dependency & build artifacts (future-proofing for Vite/Capacitor)
+node_modules/
+dist/
+build/
+
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+
+# Supabase CLI local cache/state
+.supabase/
+supabase/.temp/
+supabase/.branches/
+
+# Local key dumps & personal seed data (never commit!)
+*.pem
+*.key
+vapid*.json
+secrets*.json
+seed*.sql
+
+# OS / Google Drive / Editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/

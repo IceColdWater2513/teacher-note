@@ -1,0 +1,5 @@
+[functions.teacher-login]
+verify_jwt = false
+
+[functions.teacher-send-push]
+verify_jwt = false

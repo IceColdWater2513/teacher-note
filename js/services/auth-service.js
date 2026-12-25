@@ -1,0 +1,187 @@
+import { getSupabase } from '../core/supabase-client.js';
+import { storage, STORAGE_KEYS } from '../core/storage.js';
+import { resetAuthState, state } from '../core/state.js';
+
+async function extractFunctionError(error, fallbackMessage) {
+  if (!error) return fallbackMessage;
+  try {
+    if (error.context && typeof error.context.json === 'function') {
+      const payload = await error.context.json();
+      if (payload && typeof payload.error === 'string') {
+        return payload.error;
+      }
+    }
+  } catch {
+    // ignore JSON parse error
+  }
+  return error.message || fallbackMessage;
+}
+
+export async function fetchMemberList() {
+  const supabase = getSupabase();
+  if (!supabase) {
+    return storage.getJson(STORAGE_KEYS.MEMBERS_CACHE, []);
+  }
+
+  const { data, error } = await supabase.functions.invoke('teacher-login', {
+    body: { action: 'list_members' },
+  });
+
+  if (error) {
+    const cached = storage.getJson(STORAGE_KEYS.MEMBERS_CACHE, []);
+    if (cached.length > 0) {
+      state.members = cached;
+      return cached;
+    }
+    throw new Error(
+      await extractFunctionError(error, '교사 명단을 불러오지 못했습니다.'),
+    );
+  }
+
+  const list = Array.isArray(data?.members) ? data.members : [];
+  state.members = list;
+  storage.setJson(STORAGE_KEYS.MEMBERS_CACHE, list);
+  return list;
+}
+
+export async function verifyCurrentRole(userId) {
+  const supabase = getSupabase();
+  if (!supabase || !userId) return null;
+
+  const { data, error } = await supabase
+    .from('teacher_roles')
+    .select('role')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error || !data?.role) return null;
+  return data.role === 'admin' ? 'admin' : data.role === 'teacher' ? 'teacher' : null;
+}
+
+export async function verifyActiveMember(memberId) {
+  const supabase = getSupabase();
+  if (!supabase || !memberId) return null;
+
+  const { data, error } = await supabase
+    .from('teacher_members')
+    .select('id, display_name, is_active')
+    .eq('id', memberId)
+    .maybeSingle();
+
+  if (error || !data || !data.is_active) return null;
+  return { id: data.id, display_name: data.display_name };
+}
+
+export async function restoreAutoLogin() {
+  const supabase = getSupabase();
+  if (!supabase) {
+    resetAuthState();
+    return false;
+  }
+
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession();
+
+  if (error || !session?.user) {
+    resetAuthState();
+    return false;
+  }
+
+  const role = await verifyCurrentRole(session.user.id);
+  if (!role) {
+    await signOutLocal();
+    return false;
+  }
+
+  const savedMember = storage.getJson(STORAGE_KEYS.ACTIVE_MEMBER, null);
+  if (!savedMember?.id) {
+    resetAuthState();
+    return false;
+  }
+
+  const activeMember = await verifyActiveMember(savedMember.id);
+  if (!activeMember) {
+    storage.remove(STORAGE_KEYS.ACTIVE_MEMBER);
+    resetAuthState();
+    return false;
+  }
+
+  state.session = session;
+  state.role = role;
+  state.activeMember = activeMember;
+  storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, activeMember);
+  storage.set(STORAGE_KEYS.LAST_MEMBER_ID, activeMember.id);
+  return true;
+}
+
+export async function loginWithMember(memberId, password) {
+  const supabase = getSupabase();
+  if (!supabase) {
+    throw new Error('Supabase 연결 설정(js/config.js)을 먼저 완료해 주세요.');
+  }
+
+  const { data, error } = await supabase.functions.invoke('teacher-login', {
+    body: {
+      action: 'login',
+      member_id: memberId,
+      password,
+    },
+  });
+
+  if (error) {
+    throw new Error(
+      await extractFunctionError(error, '로그인에 실패했습니다.'),
+    );
+  }
+
+  if (!data?.access_token || !data?.refresh_token || !data?.member?.id) {
+    throw new Error('서버에서 올바른 로그인 응답을 받지 못했습니다.');
+  }
+
+  const { data: sessionData, error: sessionError } =
+    await supabase.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    });
+
+  if (sessionError || !sessionData?.session) {
+    throw new Error('세션을 기기에 저장하지 못했습니다.');
+  }
+
+  // 서버 teacher_roles 재확인으로 UI 권한 분기
+  const verifiedRole =
+    (await verifyCurrentRole(sessionData.session.user.id)) || data.role;
+
+  const activeMember = {
+    id: data.member.id,
+    display_name: data.member.display_name,
+  };
+
+  state.session = sessionData.session;
+  state.role = verifiedRole;
+  state.activeMember = activeMember;
+  storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, activeMember);
+  storage.set(STORAGE_KEYS.LAST_MEMBER_ID, activeMember.id);
+
+  return { role: verifiedRole, member: activeMember };
+}
+
+// 반드시 local 범위로만 로그아웃 (다른 교사 기기 세션 유지)
+export async function signOutLocal() {
+  const supabase = getSupabase();
+  if (supabase) {
+    try {
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      // ignore network errors during local sign-out
+    }
+  }
+  storage.remove(STORAGE_KEYS.ACTIVE_MEMBER);
+  resetAuthState();
+}
+
+export function getLastSelectedMemberId() {
+  return storage.get(STORAGE_KEYS.LAST_MEMBER_ID, '');
+}

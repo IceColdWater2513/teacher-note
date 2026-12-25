@@ -1,0 +1,28 @@
+:root {
+  --color-bg: #f4f6fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #edf1f7;
+  --color-border: #dce3ee;
+  --color-text: #172233;
+  --color-text-muted: #5a6a82;
+  --color-primary: #1e3a5f;
+  --color-primary-hover: #172e4c;
+  --color-accent: #2f6fde;
+  --color-danger: #c0392b;
+  --color-success: #1e8449;
+  --color-warning-bg: #fff8e6;
+  --color-warning-border: #f0d07a;
+  --color-warning-text: #7a5400;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --shadow-sm: 0 2px 8px rgba(23, 34, 51, 0.06);
+  --shadow-md: 0 8px 24px rgba(23, 34, 51, 0.08);
+
+  --header-height: 58px;
+  --tabbar-height: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+}
