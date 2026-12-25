@@ -47,9 +47,16 @@ function getPastSundays2027Kst(): string[] {
   return sundays;
 }
 
-// 학생 1건의 주간 출석부 완료 기준 (A4: 출결 3개 + 참빛 + 헌금 + 암송 전부 입력)
+// 학생 1건의 주간 출석부 완료 기준 (모임없음 주 완료 처리 + 출결 3개 + 참빛 + 헌금 + 암송 전부 입력)
 function isStudentWeekComplete(row: Record<string, unknown> | undefined): boolean {
   if (!row) return false;
+  if (
+    row.sat_status === "no_meeting" &&
+    row.sun_am_status === "no_meeting" &&
+    row.sun_pm_status === "no_meeting"
+  ) {
+    return true;
+  }
   return (
     Boolean(row.sat_status) &&
     Boolean(row.sun_am_status) &&
@@ -60,9 +67,19 @@ function isStudentWeekComplete(row: Record<string, unknown> | undefined): boolea
   );
 }
 
-// 교사 1건의 주간 출석부 완료 기준 (A4: 6개 모임 + 분반지도안 작성여부 전부 입력)
+// 교사 1건의 주간 출석부 완료 기준 (모임없음 주 완료 처리 + 6개 모임 + 분반지도안 작성여부 전부 입력)
 function isStaffWeekComplete(row: Record<string, unknown> | undefined): boolean {
   if (!row) return false;
+  if (
+    row.wed_status === "no_meeting" &&
+    row.thu_status === "no_meeting" &&
+    row.sat_prayer_status === "no_meeting" &&
+    row.sat_fellowship_status === "no_meeting" &&
+    row.sun_am_status === "no_meeting" &&
+    row.sun_pm_status === "no_meeting"
+  ) {
+    return true;
+  }
   return (
     Boolean(row.wed_status) &&
     Boolean(row.thu_status) &&

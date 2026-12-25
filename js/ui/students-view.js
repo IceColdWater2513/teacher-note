@@ -232,6 +232,43 @@ export async function renderStudentsView(container, params) {
           <dt>참빛 / 헌금 / 암송</dt><dd>참빛(작성) ${fmtStat(attStat.extras.chambitWritten)} · 헌금 ${fmtStat(attStat.extras.offering)} · 암송 ${fmtStat(attStat.extras.memoryVerse)}</dd>
           <dt>성경읽기표</dt><dd>누적 ${bibleStat.totalRead}일 · 연속 ${bibleStat.streak}일 · 읽기율 ${bibleStat.pct}%</dd>
         </dl>
+        ${(() => {
+          const rows = [...(attByStudent.get(st.id) || [])].sort((a, b) =>
+            b.week_sunday.localeCompare(a.week_sunday),
+          );
+          if (rows.length === 0) return '';
+          const sym = (v) =>
+            v === 'present' ? '<span class="sym-o">O</span>'
+            : v === 'late' ? '<span class="sym-tri">△</span>'
+            : v === 'absent' ? '<span class="sym-x">X</span>'
+            : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
+          const chSym = (v) =>
+            v === 'written' ? '<span class="sym-o">O</span>'
+            : v === 'brought' ? '<span class="sym-tri">△</span>'
+            : v === 'none' ? '<span class="sym-x">X</span>' : '';
+          const bSym = (v) =>
+            v === true ? '<span class="sym-o">O</span>' : v === false ? '<span class="sym-x">X</span>' : '';
+          return `
+            <div class="table-wrap" style="margin-top:10px;">
+              <table class="data-table matrix-table">
+                <thead><tr><th>주일</th><th>토요교제</th><th>공과</th><th>묵상교제</th><th>참빛</th><th>헌금</th><th>암송</th></tr></thead>
+                <tbody>
+                  ${rows.slice(0, 12).map((r) => `
+                    <tr>
+                      <td>${r.week_sunday}</td>
+                      <td class="sym-cell">${sym(r.sat_status)}</td>
+                      <td class="sym-cell">${sym(r.sun_am_status)}</td>
+                      <td class="sym-cell">${sym(r.sun_pm_status)}</td>
+                      <td class="sym-cell">${chSym(r.chambit)}</td>
+                      <td class="sym-cell">${bSym(r.offering)}</td>
+                      <td class="sym-cell">${bSym(r.memory_verse)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+        })()}
       </section>
 
       <section class="card">

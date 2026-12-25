@@ -1,5 +1,6 @@
 import { getSupabase } from '../core/supabase-client.js';
 import { setDirectoryCache, state } from '../core/state.js';
+import { storage, STORAGE_KEYS } from '../core/storage.js';
 
 function reqClient() {
   const sb = getSupabase();
@@ -50,6 +51,16 @@ export async function upsertMember(payload, id = null) {
       .select()
       .single();
     assertNoError(error, '교사 정보 수정 실패');
+    if (state.activeMember?.id === id && data) {
+      state.activeMember = {
+        id: data.id,
+        display_name: data.display_name,
+        class_name: data.class_name || '',
+        team_name: data.team_name || '',
+        position: data.position || '',
+      };
+      storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, state.activeMember);
+    }
     await loadDirectories();
     return data;
   }

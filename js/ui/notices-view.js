@@ -322,7 +322,7 @@ function openNoticeModal(existing, onSaved) {
 }
 
 function openLessonsModal(lessonsMap, onSaved) {
-  const sundays = getSundays2027();
+  const sundays = [...new Set([...lessonsMap.keys(), ...getSundays2027()])].sort();
   const defSun = sundays.includes(getCurrentWeekSunday())
     ? getCurrentWeekSunday()
     : sundays[0];

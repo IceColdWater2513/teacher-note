@@ -194,7 +194,7 @@ export async function renderTeachersView(container, params) {
 
         <section class="card card-admin">
           <div class="card-header">
-            <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사 출석부 통계</h3></div>
+            <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사 출석부 표 · 통계</h3></div>
             <button type="button" class="btn btn-secondary btn-sm" id="link-tm-att">교사 출석부 바로가기</button>
           </div>
           <dl class="kv-grid">
@@ -203,6 +203,40 @@ export async function renderTeachersView(container, params) {
             <dt>지각 / 결석</dt><dd>지각 ${fmtStat(attStat.overall.late)} / 결석 ${fmtStat(attStat.overall.absent)}</dd>
             <dt>분반지도안</dt><dd>${fmtStat(attStat.extras.lessonPlan)}</dd>
           </dl>
+          ${(() => {
+            const rows = [...(attByMember.get(m.id) || [])].sort((a, b) =>
+              b.week_sunday.localeCompare(a.week_sunday),
+            );
+            if (rows.length === 0) return `<p class="meta-line" style="margin-top:8px;">아직 기록된 출석 내역이 없습니다.</p>`;
+            const sym = (v) =>
+              v === 'present' ? '<span class="sym-o">O</span>'
+              : v === 'late' ? '<span class="sym-tri">△</span>'
+              : v === 'absent' ? '<span class="sym-x">X</span>'
+              : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
+            const boolSym = (v) =>
+              v === true ? '<span class="sym-o">O</span>' : v === false ? '<span class="sym-x">X</span>' : '';
+            return `
+              <div class="table-wrap" style="margin-top:10px;">
+                <table class="data-table matrix-table">
+                  <thead><tr><th>주일</th><th>수요</th><th>목요</th><th>토요기도</th><th>토요교제</th><th>주일오전</th><th>주일오후</th><th>지도안</th></tr></thead>
+                  <tbody>
+                    ${rows.slice(0, 12).map((r) => `
+                      <tr>
+                        <td>${r.week_sunday}</td>
+                        <td class="sym-cell">${sym(r.wed_status)}</td>
+                        <td class="sym-cell">${sym(r.thu_status)}</td>
+                        <td class="sym-cell">${sym(r.sat_prayer_status)}</td>
+                        <td class="sym-cell">${sym(r.sat_fellowship_status)}</td>
+                        <td class="sym-cell">${sym(r.sun_am_status)}</td>
+                        <td class="sym-cell">${sym(r.sun_pm_status)}</td>
+                        <td class="sym-cell">${boolSym(r.lesson_plan_done)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `;
+          })()}
         </section>
 
         <section class="card card-admin">

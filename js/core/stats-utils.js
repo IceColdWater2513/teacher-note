@@ -17,6 +17,14 @@ export const STAFF_SESSIONS = [
 
 export function isStudentWeekComplete(row) {
   if (!row) return false;
+  // 모든 모임이 '모임없음'이면 해당 주는 완료로 간주
+  if (
+    row.sat_status === 'no_meeting' &&
+    row.sun_am_status === 'no_meeting' &&
+    row.sun_pm_status === 'no_meeting'
+  ) {
+    return true;
+  }
   return (
     Boolean(row.sat_status) &&
     Boolean(row.sun_am_status) &&
@@ -29,6 +37,17 @@ export function isStudentWeekComplete(row) {
 
 export function isStaffWeekComplete(row) {
   if (!row) return false;
+  // 모든 모임이 '모임없음'이면 해당 주는 완료로 간주
+  if (
+    row.wed_status === 'no_meeting' &&
+    row.thu_status === 'no_meeting' &&
+    row.sat_prayer_status === 'no_meeting' &&
+    row.sat_fellowship_status === 'no_meeting' &&
+    row.sun_am_status === 'no_meeting' &&
+    row.sun_pm_status === 'no_meeting'
+  ) {
+    return true;
+  }
   return (
     Boolean(row.wed_status) &&
     Boolean(row.thu_status) &&

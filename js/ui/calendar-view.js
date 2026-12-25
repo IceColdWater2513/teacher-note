@@ -509,14 +509,14 @@ function openMeditationRotationModal(config, onSaved) {
   const sisters = state.members.filter((m) => m.gender === '자매');
   let broOrder = (config.brother_order?.length ? config.brother_order : brothers.map((m) => m.id)).filter((id) => state.membersById.has(id));
   let sisOrder = (config.sister_order?.length ? config.sister_order : sisters.map((m) => m.id)).filter((id) => state.membersById.has(id));
-  // 누락된 교사 뒤에 추가
-  for (const b of brothers) if (!broOrder.includes(b.id)) broOrder.push(b.id);
-  for (const s of sisters) if (!sisOrder.includes(s.id)) sisOrder.push(s.id);
 
   const sundays = getSundays2027();
   let startSun = config.start_sunday || '2027-01-03';
 
   const renderBody = (modal) => {
+    const missingBros = brothers.filter((m) => !broOrder.includes(m.id));
+    const missingSiss = sisters.filter((m) => !sisOrder.includes(m.id));
+
     const renderList = (arr, kind) =>
       arr
         .map(
@@ -533,6 +533,16 @@ function openMeditationRotationModal(config, onSaved) {
         )
         .join('');
 
+    const renderAddBar = (missing, kind) =>
+      missing.length === 0
+        ? ''
+        : `<div class="row-gap" style="margin-top:6px;">
+             <select data-add-sel="${kind}" style="flex:1;min-height:32px;border:1px solid var(--color-border);padding:4px 6px;">
+               ${missing.map((m) => `<option value="${m.id}">${escapeHtml(m.display_name)}T</option>`).join('')}
+             </select>
+             <button type="button" class="btn btn-secondary btn-sm" data-add-btn="${kind}">추가</button>
+           </div>`;
+
     modal.querySelector('.modal-body').innerHTML = `
       <div class="field">
         <label>기준 시작 주일 (1번 순번 시작일)</label>
@@ -544,10 +554,12 @@ function openMeditationRotationModal(config, onSaved) {
         <div>
           <h4 class="card-title" style="margin-bottom:6px;">형제 순번</h4>
           <div class="item-list">${renderList(broOrder, 'bro')}</div>
+          ${renderAddBar(missingBros, 'bro')}
         </div>
         <div>
           <h4 class="card-title" style="margin-bottom:6px;">자매 순번</h4>
           <div class="item-list">${renderList(sisOrder, 'sis')}</div>
+          ${renderAddBar(missingSiss, 'sis')}
         </div>
       </div>
       <div style="margin-top:12px;">
@@ -570,6 +582,17 @@ function openMeditationRotationModal(config, onSaved) {
       b.addEventListener('click', () => {
         const arr = b.dataset.rm === 'bro' ? broOrder : sisOrder;
         arr.splice(Number(b.dataset.idx), 1);
+        renderBody(modal);
+      });
+    });
+    modal.querySelectorAll('[data-add-btn]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const kind = b.dataset.addBtn;
+        const sel = modal.querySelector(`[data-add-sel="${kind}"]`);
+        const id = sel?.value;
+        if (!id) return;
+        const arr = kind === 'bro' ? broOrder : sisOrder;
+        if (!arr.includes(id)) arr.push(id);
         renderBody(modal);
       });
     });

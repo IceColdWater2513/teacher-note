@@ -239,6 +239,7 @@ export async function renderAttendanceView(container, params) {
           selectedClass,
           stuWeekMap,
           stuByStudent,
+          stuAttAll,
           onChangeWeek: (w) => { selectedWeek = w; render(); },
           onChangeClass: (c) => { selectedClass = c; render(); },
           onReload: reloadAll,
@@ -260,6 +261,7 @@ export async function renderAttendanceView(container, params) {
           selectedWeek,
           staffWeekMap,
           staffByMember,
+          staffAttAll,
           buddyPairs,
           onChangeWeek: (w) => { selectedWeek = w; render(); },
           onReload: reloadAll,
@@ -287,7 +289,7 @@ export async function renderAttendanceView(container, params) {
 }
 
 function renderStudentCheck(bodyEl, ctx) {
-  const { sundays, classes, selectedWeek, selectedClass, stuWeekMap, stuByStudent } = ctx;
+  const { sundays, classes, selectedWeek, selectedClass, stuWeekMap, stuByStudent, stuAttAll } = ctx;
   const students = state.students.filter(
     (s) => selectedClass === 'ALL' || s.class_name === selectedClass,
   );
@@ -306,9 +308,10 @@ function renderStudentCheck(bodyEl, ctx) {
           ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
         </select>
 
+        <button type="button" class="btn btn-sm" id="btn-stu-save-all" disabled>변경 항목 일괄 저장 (0)</button>
         <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-nm">해당 날짜 전체 '모임없음' 설정</button>
       </div>
-      <p class="card-desc">※ 달란트 통장 주간 정산 연동을 위해 주일 날짜(${selectedWeek}) 기준으로 저장됩니다. 항목을 변경한 뒤 학생별 '저장' 버튼을 눌러 주세요.</p>
+      <p class="card-desc">※ 달란트 통장 주간 정산 연동을 위해 주일 날짜(${selectedWeek}) 기준으로 저장됩니다. 여러 학생을 체크한 뒤 <strong>변경 항목 일괄 저장</strong> 또는 학생별 <strong>저장</strong>을 눌러 주세요.</p>
     </div>
 
     <div id="stu-att-list">
@@ -362,7 +365,7 @@ function renderStudentCheck(bodyEl, ctx) {
                   <strong>${escapeHtml(st.name)}</strong>
                   <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
                   ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
-                  ${complete ? `<span class="badge badge-success">입력완료</span>` : `<span class="badge badge-warning">미완료</span>`}
+                  ${complete ? `<span class="badge badge-success" data-complete-badge>입력완료</span>` : `<span class="badge badge-warning" data-complete-badge>미완료</span>`}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>
                 <button type="button" class="btn btn-sm" data-save-stu="${st.id}">저장</button>
@@ -448,13 +451,28 @@ function renderStudentCheck(bodyEl, ctx) {
     }
   });
 
-  // 카드별 버튼 인터랙션 & 저장
+  // 카드별 버튼 인터랙션 & 비파괴 저장 + 일괄 저장
+  const dirtyIds = new Set();
+  const saveFns = new Map();
+  const saveAllBtn = bodyEl.querySelector('#btn-stu-save-all');
+
+  const updateSaveAllUi = () => {
+    if (!saveAllBtn) return;
+    saveAllBtn.disabled = dirtyIds.size === 0;
+    saveAllBtn.textContent = `변경 항목 일괄 저장 (${dirtyIds.size})`;
+  };
+
   bodyEl.querySelectorAll('.att-row-card').forEach((card) => {
     const sid = card.dataset.studentId;
     const draft = {
       ...(stuWeekMap.get(`${sid}_${selectedWeek}`) || {}),
       student_id: sid,
       week_sunday: selectedWeek,
+    };
+
+    const markDirty = () => {
+      dirtyIds.add(sid);
+      updateSaveAllUi();
     };
 
     card.querySelectorAll('.seg-btn').forEach((btn) => {
@@ -467,7 +485,6 @@ function renderStudentCheck(bodyEl, ctx) {
           draft[field] = val;
         }
 
-        // 같은 그룹 버튼 active 갱신
         const group = btn.closest('.seg-group');
         group.querySelectorAll('.seg-btn').forEach((b) => {
           b.className = 'seg-btn';
@@ -484,21 +501,33 @@ function renderStudentCheck(bodyEl, ctx) {
           if (lateBox) lateBox.hidden = val !== 'late';
           if (absBox) absBox.hidden = val !== 'absent';
         }
+        markDirty();
       });
     });
 
-    card.querySelector(`[data-save-stu="${sid}"]`)?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = '저장중...';
+    card.querySelectorAll('[data-input]').forEach((inp) => {
+      inp.addEventListener('input', markDirty);
+      inp.addEventListener('change', markDirty);
+    });
+
+    const persistCard = async () => {
+      const btn = card.querySelector(`[data-save-stu="${sid}"]`);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '저장중...';
+      }
       try {
         for (const prefix of ['sat', 'sun_am', 'sun_pm']) {
-          draft[`${prefix}_late_memo`] = card.querySelector(`[data-input="${prefix}_late_memo"]`)?.value.trim() || '';
-          draft[`${prefix}_absent_reason`] = card.querySelector(`[data-input="${prefix}_absent_reason"]`)?.value || '';
-          draft[`${prefix}_absent_memo`] = card.querySelector(`[data-input="${prefix}_absent_memo"]`)?.value.trim() || '';
+          const stVal = draft[`${prefix}_status`];
+          draft[`${prefix}_late_memo`] =
+            stVal === 'late' ? (card.querySelector(`[data-input="${prefix}_late_memo"]`)?.value.trim() || '') : '';
+          draft[`${prefix}_absent_reason`] =
+            stVal === 'absent' ? (card.querySelector(`[data-input="${prefix}_absent_reason"]`)?.value || '') : '';
+          draft[`${prefix}_absent_memo`] =
+            stVal === 'absent' ? (card.querySelector(`[data-input="${prefix}_absent_memo"]`)?.value.trim() || '') : '';
         }
 
-        await upsertStudentAttendance({
+        const saved = await upsertStudentAttendance({
           student_id: sid,
           week_sunday: selectedWeek,
           sat_status: draft.sat_status || null,
@@ -517,14 +546,63 @@ function renderStudentCheck(bodyEl, ctx) {
           offering: typeof draft.offering === 'boolean' ? draft.offering : null,
           memory_verse: typeof draft.memory_verse === 'boolean' ? draft.memory_verse : null,
         });
+
+        // 로컬 캐시 및 카드 배지만 갱신 (다른 카드 미저장 상태 보존!)
+        stuWeekMap.set(`${sid}_${selectedWeek}`, saved);
+        const idx = stuAttAll.findIndex((r) => r.student_id === sid && r.week_sunday === selectedWeek);
+        if (idx >= 0) stuAttAll[idx] = saved;
+        else stuAttAll.push(saved);
+
+        const done = isStudentWeekComplete(saved);
+        card.classList.toggle('incomplete', !done);
+        const badge = card.querySelector('[data-complete-badge]');
+        if (badge) {
+          badge.className = done ? 'badge badge-success' : 'badge badge-warning';
+          badge.textContent = done ? '입력완료' : '미완료';
+        }
+        dirtyIds.delete(sid);
+        updateSaveAllUi();
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '저장';
+        }
+        return true;
+      } catch (err) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '저장';
+        }
+        throw err;
+      }
+    };
+
+    saveFns.set(sid, persistCard);
+    card.querySelector(`[data-save-stu="${sid}"]`)?.addEventListener('click', async () => {
+      try {
+        await persistCard();
         showToast('출석 정보가 저장되었습니다.', 'success');
-        await ctx.onReload();
       } catch (err) {
         showToast(err.message, 'error');
-        btn.disabled = false;
-        btn.textContent = '저장';
       }
     });
+  });
+
+  saveAllBtn?.addEventListener('click', async () => {
+    const ids = [...dirtyIds];
+    if (ids.length === 0) return;
+    saveAllBtn.disabled = true;
+    saveAllBtn.textContent = '일괄 저장중...';
+    try {
+      for (const id of ids) {
+        const fn = saveFns.get(id);
+        if (fn) await fn();
+      }
+      showToast(`${ids.length}명 출석 정보가 일괄 저장되었습니다.`, 'success');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+      updateSaveAllUi();
+    }
   });
 }
 
@@ -797,7 +875,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
 }
 
 function renderStaffCheck(bodyEl, ctx) {
-  const { sundays, selectedWeek, staffWeekMap, staffByMember, buddyPairs } = ctx;
+  const { sundays, selectedWeek, staffWeekMap, staffByMember, staffAttAll, buddyPairs } = ctx;
 
   bodyEl.innerHTML = `
     <div class="card card-admin">
@@ -807,6 +885,7 @@ function renderStaffCheck(bodyEl, ctx) {
         <select id="staff-week-sel">
           ${sundays.map((s) => `<option value="${s}" ${s === selectedWeek ? 'selected' : ''}>${s} 주일</option>`).join('')}
         </select>
+        <button type="button" class="btn btn-sm" id="btn-staff-save-all" disabled>변경 항목 일괄 저장 (0)</button>
         <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-nm">해당 날짜 전체 교사 '모임없음'</button>
       </div>
       <p class="card-desc">※ 주일 오전 교사모임 <strong>지각 + 지각비O</strong> 저장 시 본인 5,000원 + 짝꿍 5,000원이 자동 입력됩니다. (둘 다 지각 시 각 10,000원) / 발표 실패 벌금은 분반지도안·암송 각 2,000원.</p>
@@ -870,7 +949,7 @@ function renderStaffCheck(bodyEl, ctx) {
                   ${m.position ? `<span class="badge">${escapeHtml(m.position)}</span>` : ''}
                   ${m.class_name ? `<span class="badge">${escapeHtml(m.class_name)}</span>` : ''}
                   ${!m.position && !m.class_name ? `<span class="badge">${m.role_hint === 'admin' ? '임원' : '교사'}</span>` : ''}
-                  ${complete ? `<span class="badge badge-success">입력완료</span>` : `<span class="badge badge-warning">미완료</span>`}
+                  ${complete ? `<span class="badge badge-success" data-complete-badge>입력완료</span>` : `<span class="badge badge-warning" data-complete-badge>미완료</span>`}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>
                 <button type="button" class="btn btn-sm" data-save-staff="${m.id}">저장</button>
@@ -924,6 +1003,16 @@ function renderStaffCheck(bodyEl, ctx) {
     }
   });
 
+  const dirtyIds = new Set();
+  const saveFns = new Map();
+  const saveAllBtn = bodyEl.querySelector('#btn-staff-save-all');
+
+  const updateSaveAllUi = () => {
+    if (!saveAllBtn) return;
+    saveAllBtn.disabled = dirtyIds.size === 0;
+    saveAllBtn.textContent = `변경 항목 일괄 저장 (${dirtyIds.size})`;
+  };
+
   bodyEl.querySelectorAll('.att-row-card[data-member-id]').forEach((card) => {
     const mid = card.dataset.memberId;
     const base = staffWeekMap.get(`${mid}_${selectedWeek}`) || {};
@@ -948,12 +1037,18 @@ function renderStaffCheck(bodyEl, ctx) {
       memory_verse_fail: Boolean(base.memory_verse_fail),
     };
 
+    const markDirty = () => {
+      dirtyIds.add(mid);
+      updateSaveAllUi();
+    };
+
     card.querySelectorAll('[data-field]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const field = btn.dataset.field;
         const val = btn.dataset.val;
         draft[field] = val;
         const prefix = field.replace('_status', '');
+        if (prefix === 'sun_am' && val !== 'late') draft.sun_am_late_fee = false;
         const grp = btn.closest('.seg-group');
         grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
         if (val === 'absent') btn.classList.add('active-absent');
@@ -963,6 +1058,7 @@ function renderStaffCheck(bodyEl, ctx) {
 
         card.querySelector(`[data-sub-late="${prefix}"]`).hidden = val !== 'late';
         card.querySelector(`[data-sub-absent="${prefix}"]`).hidden = val !== 'absent';
+        markDirty();
       });
     });
 
@@ -975,6 +1071,7 @@ function renderStaffCheck(bodyEl, ctx) {
         const grp = btn.closest('.seg-group');
         grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
         btn.classList.add(on ? 'active-late' : 'active');
+        markDirty();
       });
     });
 
@@ -987,32 +1084,89 @@ function renderStaffCheck(bodyEl, ctx) {
         grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
         const isDanger = (key === 'lesson_plan_done' && !val) || (key !== 'lesson_plan_done' && val);
         btn.classList.add(isDanger ? 'active-absent' : 'active');
+        markDirty();
       });
     });
 
-    card.querySelector(`[data-save-staff="${mid}"]`)?.addEventListener('click', async (e) => {
-      const btn = e.currentTarget;
-      btn.disabled = true;
-      btn.textContent = '저장중...';
+    card.querySelectorAll('[data-input]').forEach((inp) => {
+      inp.addEventListener('input', markDirty);
+      inp.addEventListener('change', markDirty);
+    });
+
+    const persistCard = async () => {
+      const btn = card.querySelector(`[data-save-staff="${mid}"]`);
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '저장중...';
+      }
       try {
         for (const s of STAFF_SESSIONS) {
           const p = s.key.replace('_status', '');
+          const stVal = draft[s.key];
+          if (p === 'sun_am' && stVal !== 'late') draft.sun_am_late_fee = false;
           draft[`${p}_detail`] = {
-            ...draft[`${p}_detail`],
-            late_memo: card.querySelector(`[data-input="${p}_late_memo"]`)?.value.trim() || '',
-            absent_reason: card.querySelector(`[data-input="${p}_absent_reason"]`)?.value || '',
-            absent_memo: card.querySelector(`[data-input="${p}_absent_memo"]`)?.value.trim() || '',
+            late_fee: stVal === 'late' ? Boolean(draft[`${p}_detail`]?.late_fee) : false,
+            late_memo: stVal === 'late' ? (card.querySelector(`[data-input="${p}_late_memo"]`)?.value.trim() || '') : '',
+            absent_reason: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_reason"]`)?.value || '') : '',
+            absent_memo: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_memo"]`)?.value.trim() || '') : '',
           };
         }
-        await upsertStaffAttendanceAndSyncFines(draft, buddyPairs);
+        const saved = await upsertStaffAttendanceAndSyncFines(draft, buddyPairs);
+        staffWeekMap.set(`${mid}_${selectedWeek}`, saved);
+        const idx = staffAttAll.findIndex((r) => r.member_id === mid && r.week_sunday === selectedWeek);
+        if (idx >= 0) staffAttAll[idx] = saved;
+        else staffAttAll.push(saved);
+
+        const done = isStaffWeekComplete(saved);
+        card.classList.toggle('incomplete', !done);
+        const badge = card.querySelector('[data-complete-badge]');
+        if (badge) {
+          badge.className = done ? 'badge badge-success' : 'badge badge-warning';
+          badge.textContent = done ? '입력완료' : '미완료';
+        }
+        dirtyIds.delete(mid);
+        updateSaveAllUi();
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '저장';
+        }
+        return true;
+      } catch (err) {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '저장';
+        }
+        throw err;
+      }
+    };
+
+    saveFns.set(mid, persistCard);
+    card.querySelector(`[data-save-staff="${mid}"]`)?.addEventListener('click', async () => {
+      try {
+        await persistCard();
         showToast('교사 출석 및 지각비/벌금이 저장되었습니다.', 'success');
-        await ctx.onReload();
       } catch (err) {
         showToast(err.message, 'error');
-        btn.disabled = false;
-        btn.textContent = '저장';
       }
     });
+  });
+
+  saveAllBtn?.addEventListener('click', async () => {
+    const ids = [...dirtyIds];
+    if (ids.length === 0) return;
+    saveAllBtn.disabled = true;
+    saveAllBtn.textContent = '일괄 저장중...';
+    try {
+      for (const id of ids) {
+        const fn = saveFns.get(id);
+        if (fn) await fn();
+      }
+      showToast(`${ids.length}명 교사 출석이 일괄 저장되었습니다.`, 'success');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+      updateSaveAllUi();
+    }
   });
 }
 
