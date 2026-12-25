@@ -29,8 +29,16 @@ const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
 // TAB 6: 심방 (학생 심방 + [임원 전용] 교사 심방)
 // =====================================================================
 export async function renderVisitationView(container, params) {
+  const myClass =
+    state.activeMember?.class_name ||
+    state.membersById.get(state.activeMember?.id)?.class_name ||
+    '';
+
   let mode = params.get('mode') === 'staff' && isAdmin() ? 'staff' : 'student';
   let filterStudent = params.get('student') || 'ALL';
+  let classFilter =
+    params.get('class') ||
+    (params.get('student') ? 'ALL' : myClass || 'ALL');
   let filterMember = params.get('member') || 'ALL';
   let search = '';
 
@@ -42,9 +50,24 @@ export async function renderVisitationView(container, params) {
   ]);
 
   const render = () => {
+    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
+      if (a === myClass) return -1;
+      if (b === myClass) return 1;
+      return a.localeCompare(b, 'ko');
+    });
+    const visibleStudents = state.students.filter(
+      (s) => classFilter === 'ALL' || s.class_name === classFilter,
+    );
+
     const q = search.trim().toLowerCase();
     const list = (mode === 'student' ? stuPosts : staffPosts).filter((p) => {
-      if (mode === 'student' && filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
+      if (mode === 'student') {
+        if (classFilter !== 'ALL') {
+          const stClass = state.studentsById.get(p.student_id)?.class_name || '';
+          if (stClass !== classFilter) return false;
+        }
+        if (filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
+      }
       if (mode === 'staff' && filterMember !== 'ALL' && p.target_member_id !== filterMember) return false;
       if (q) {
         const target = mode === 'student'
@@ -79,9 +102,13 @@ export async function renderVisitationView(container, params) {
           <input id="v-search" type="search" placeholder="대상, 내용, 작성자, 날짜 검색" value="${escapeHtml(search)}" style="flex:1;min-width:160px;">
           ${
             mode === 'student'
-              ? `<select id="v-filter-st">
+              ? `<select id="v-filter-class">
+                   <option value="ALL" ${classFilter === 'ALL' ? 'selected' : ''}>전체 분반</option>
+                   ${classes.map((c) => `<option value="${escapeHtml(c)}" ${classFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                 </select>
+                 <select id="v-filter-st">
                    <option value="ALL">전체 학생</option>
-                   ${state.students.map((s) => `<option value="${s.id}" ${filterStudent === s.id ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')}
+                   ${visibleStudents.map((s) => `<option value="${s.id}" ${filterStudent === s.id ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')}
                  </select>`
               : `<select id="v-filter-mb">
                    <option value="ALL">전체 교사</option>
@@ -137,6 +164,11 @@ export async function renderVisitationView(container, params) {
       search = e.target.value; render();
       const el = container.querySelector('#v-search');
       if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
+    });
+    container.querySelector('#v-filter-class')?.addEventListener('change', (e) => {
+      classFilter = e.target.value;
+      filterStudent = 'ALL';
+      render();
     });
     container.querySelector('#v-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; render(); });
     container.querySelector('#v-filter-mb')?.addEventListener('change', (e) => { filterMember = e.target.value; render(); });
@@ -251,23 +283,76 @@ function openVisitModal(mode, existing, onSaved) {
 }
 
 // =====================================================================
-// TAB 7: 전도
+// TAB 7: 전도 (인도자: 학생·교사·기타 / 분반별(교사+학생) 조회 / 우리분반 초기설정)
 // =====================================================================
+function getInducerLabel(p) {
+  if (p.evangelizer_student_id) return getStudentLabel(p.evangelizer_student_id);
+  if (p.evangelizer_member_id) {
+    const m = state.membersById.get(p.evangelizer_member_id);
+    if (!m) return '알 수 없음T';
+    return m.class_name ? `${m.display_name}T (${m.class_name})` : `${m.display_name}T`;
+  }
+  return `${p.evangelizer_custom_name || ''} (기타)`;
+}
+
+function getInducerClass(p) {
+  if (p.evangelizer_student_id) {
+    return state.studentsById.get(p.evangelizer_student_id)?.class_name || '';
+  }
+  if (p.evangelizer_member_id) {
+    return state.membersById.get(p.evangelizer_member_id)?.class_name || '';
+  }
+  return '';
+}
+
 export async function renderEvangelismView(container, params) {
+  const myClass =
+    state.activeMember?.class_name ||
+    state.membersById.get(state.activeMember?.id)?.class_name ||
+    '';
+
   container.innerHTML = `<div class="card"><p class="card-desc">전도기록을 불러오는 중...</p></div>`;
   const posts = await listTable('teacher_evangelism', 'event_date', false);
 
-  let filterStudent = params.get('student') || 'ALL';
+  let classFilter =
+    params.get('class') ||
+    (params.get('student') || params.get('member') ? 'ALL' : myClass || 'ALL');
+  let filterInducer = params.get('student')
+    ? `student:${params.get('student')}`
+    : params.get('member')
+      ? `member:${params.get('member')}`
+      : 'ALL';
   let search = '';
 
   const render = () => {
+    const classes = [
+      ...new Set([
+        ...state.students.map((s) => s.class_name),
+        ...state.members.map((m) => m.class_name),
+      ].filter(Boolean)),
+    ].sort((a, b) => {
+      if (a === myClass) return -1;
+      if (b === myClass) return 1;
+      return a.localeCompare(b, 'ko');
+    });
+
+    const visibleStudents = state.students.filter(
+      (s) => classFilter === 'ALL' || s.class_name === classFilter,
+    );
+    const visibleMembers = state.members.filter(
+      (m) => classFilter === 'ALL' || m.class_name === classFilter,
+    );
+
     const q = search.trim().toLowerCase();
     const list = posts.filter((p) => {
-      if (filterStudent !== 'ALL' && p.evangelizer_student_id !== filterStudent) return false;
+      if (classFilter !== 'ALL' && getInducerClass(p) !== classFilter) return false;
+      if (filterInducer.startsWith('student:')) {
+        if (p.evangelizer_student_id !== filterInducer.slice(8)) return false;
+      } else if (filterInducer.startsWith('member:')) {
+        if (p.evangelizer_member_id !== filterInducer.slice(7)) return false;
+      }
       if (q) {
-        const inducer = p.evangelizer_student_id
-          ? getStudentLabel(p.evangelizer_student_id, '')
-          : p.evangelizer_custom_name || '';
+        const inducer = getInducerLabel(p);
         const author = getMemberName(p.author_member_id, '');
         const hay = `${inducer} ${p.target_name} ${p.target_grade} ${p.target_relation} ${p.content} ${author} ${p.event_date}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -283,9 +368,26 @@ export async function renderEvangelismView(container, params) {
         </div>
         <div class="toolbar">
           <input id="ev-search" type="search" placeholder="인도자, 대상자, 관계, 내용, 작성자 검색" value="${escapeHtml(search)}" style="flex:1;min-width:160px;">
-          <select id="ev-filter-st">
-            <option value="ALL">전체 인도자</option>
-            ${state.students.map((s) => `<option value="${s.id}" ${filterStudent === s.id ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')}
+          <select id="ev-filter-class">
+            <option value="ALL" ${classFilter === 'ALL' ? 'selected' : ''}>전체 분반</option>
+            ${classes.map((c) => `<option value="${escapeHtml(c)}" ${classFilter === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+          </select>
+          <select id="ev-filter-inducer">
+            <option value="ALL" ${filterInducer === 'ALL' ? 'selected' : ''}>전체 인도자 (교사+학생)</option>
+            ${
+              visibleMembers.length
+                ? `<optgroup label="교사">
+                     ${visibleMembers.map((m) => `<option value="member:${m.id}" ${filterInducer === `member:${m.id}` ? 'selected' : ''}>${escapeHtml(m.display_name)}T${m.class_name ? ` (${escapeHtml(m.class_name)})` : ''}</option>`).join('')}
+                   </optgroup>`
+                : ''
+            }
+            ${
+              visibleStudents.length
+                ? `<optgroup label="학생">
+                     ${visibleStudents.map((s) => `<option value="student:${s.id}" ${filterInducer === `student:${s.id}` ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')}
+                   </optgroup>`
+                : ''
+            }
           </select>
         </div>
 
@@ -295,9 +397,7 @@ export async function renderEvangelismView(container, params) {
               ? `<p class="card-desc">등록된 전도기록이 없습니다.</p>`
               : list
                   .map((p) => {
-                    const inducer = p.evangelizer_student_id
-                      ? getStudentLabel(p.evangelizer_student_id)
-                      : `${p.evangelizer_custom_name} (기타)`;
+                    const inducer = getInducerLabel(p);
                     const editable = canEditPost(p.author_member_id);
                     return `
                       <article class="list-row">
@@ -339,7 +439,15 @@ export async function renderEvangelismView(container, params) {
       const el = container.querySelector('#ev-search');
       if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
     });
-    container.querySelector('#ev-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; render(); });
+    container.querySelector('#ev-filter-class')?.addEventListener('change', (e) => {
+      classFilter = e.target.value;
+      filterInducer = 'ALL';
+      render();
+    });
+    container.querySelector('#ev-filter-inducer')?.addEventListener('change', (e) => {
+      filterInducer = e.target.value;
+      render();
+    });
     container.querySelector('#btn-new-evang')?.addEventListener('click', () => {
       openEvangModal(null, () => renderEvangelismView(container, new URLSearchParams()));
     });
@@ -367,7 +475,16 @@ export async function renderEvangelismView(container, params) {
 }
 
 function openEvangModal(existing, onSaved) {
-  const isCustomInit = existing && !existing.evangelizer_student_id;
+  const isCustomInit =
+    existing && !existing.evangelizer_student_id && !existing.evangelizer_member_id;
+  const initVal = existing?.evangelizer_student_id
+    ? `student:${existing.evangelizer_student_id}`
+    : existing?.evangelizer_member_id
+      ? `member:${existing.evangelizer_member_id}`
+      : isCustomInit
+        ? '__CUSTOM__'
+        : '';
+
   const modal = openModal(
     existing ? '전도기록 수정' : '전도기록 작성',
     `
@@ -375,14 +492,19 @@ function openEvangModal(existing, onSaved) {
         <div class="field">
           <label>인도자 (필수)</label>
           <select id="ev-inducer" name="inducer_select" required>
-            <option value="">학생 선택 또는 기타</option>
-            ${state.students.map((s) => `<option value="${s.id}" ${existing?.evangelizer_student_id === s.id ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')}
+            <option value="">학생·교사 선택 또는 기타</option>
+            <optgroup label="교사">
+              ${state.members.map((m) => `<option value="member:${m.id}" ${initVal === `member:${m.id}` ? 'selected' : ''}>${escapeHtml(m.display_name)}T${m.class_name ? ` (${escapeHtml(m.class_name)})` : ''}</option>`).join('')}
+            </optgroup>
+            <optgroup label="학생">
+              ${state.students.map((s) => `<option value="student:${s.id}" ${initVal === `student:${s.id}` ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')}
+            </optgroup>
             <option value="__CUSTOM__" ${isCustomInit ? 'selected' : ''}>기타 (직접입력)</option>
           </select>
         </div>
         <div class="field" id="ev-custom-wrap" ${isCustomInit ? '' : 'hidden'}>
           <label>인도자 직접입력 (필수)</label>
-          <input name="evangelizer_custom_name" placeholder="예: 김교사, 학부모 등" value="${escapeHtml(existing?.evangelizer_custom_name || '')}">
+          <input name="evangelizer_custom_name" placeholder="예: 학부모, 지인 등" value="${escapeHtml(existing?.evangelizer_custom_name || '')}">
         </div>
         <div class="form-grid-2">
           <div class="field"><label>전도대상자 이름</label><input name="target_name" value="${escapeHtml(existing?.target_name || '')}"></div>
@@ -438,7 +560,8 @@ function openEvangModal(existing, onSaved) {
       }
 
       const payload = {
-        evangelizer_student_id: selVal === '__CUSTOM__' ? null : selVal,
+        evangelizer_student_id: selVal.startsWith('student:') ? selVal.slice(8) : null,
+        evangelizer_member_id: selVal.startsWith('member:') ? selVal.slice(7) : null,
         evangelizer_custom_name: selVal === '__CUSTOM__' ? customName : '',
         target_name: String(fd.get('target_name') || '').trim(),
         target_gender: String(fd.get('target_gender') || ''),

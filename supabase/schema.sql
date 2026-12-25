@@ -327,6 +327,7 @@ create index if not exists idx_teacher_staff_visitations_date
 create table if not exists public.teacher_evangelism (
   id uuid primary key default gen_random_uuid(),
   evangelizer_student_id uuid references public.teacher_students(id) on delete set null,
+  evangelizer_member_id uuid references public.teacher_members(id) on delete set null,
   evangelizer_custom_name text not null default '',
   target_name text not null default '',
   target_gender text not null default '' check (target_gender in ('', '형제', '자매', '기타')),
@@ -339,7 +340,9 @@ create table if not exists public.teacher_evangelism (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint chk_teacher_evangelism_inducer check (
-    evangelizer_student_id is not null or trim(evangelizer_custom_name) <> ''
+    evangelizer_student_id is not null
+    or evangelizer_member_id is not null
+    or trim(evangelizer_custom_name) <> ''
   )
 );
 
