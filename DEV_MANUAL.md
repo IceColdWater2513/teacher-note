@@ -169,6 +169,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-26 (v2.3)`: 2026년 지난주(`2026-12-20`, 51과 두 아들의 비유) · 이번주(`2026-12-27`, 52과 달란트의 비유) 공과·암송 추가 등록(총 54주). 묵상순번 초기 설정은 사용자가 앱 내에서 직접 입력 완료.
 - `2026-12-26 (v2.2)`: 2027년 연간 공과제목 및 암송 구절 52주(`2027-01-03` ~ `2027-12-26`) 전수 교차검증(연간공과계획 이미지 + 2024 중등부 참빛 PDF 52개 + `참빛 암송 1~12권 통합본.docx` 5~8권) 후 `teacher_weekly_lessons` 업로드 완료. `notices-view.js` 암송 줄바꿈 표시 및 편집창(`textarea`) 개선.
 - `2026-12-26 (v2.1)`: Supabase(`vcuwgaspweevhxuylabt`) 실연동 완료 — `schema.sql` 적용, 내부 계정 2개 생성, `seed_2027_org.sql` 적용(교사 14명·짝꿍 7쌍·학생 40명), 조직도 사진 42장 `teacher-media` 비공개 버킷 업로드, VAPID 키 생성, Supabase Secrets 12개 및 GitHub Actions Secrets 2개 등록, Edge Functions 3종(`teacher-login`, `teacher-send-push`, `teacher-cron-remind`) 배포, `js/config.js` 공개 키 반영 및 E2E 보안·로그인 검증 완료.
 - `2026-12-26 (v2)`: 전체 10개 탭 + 임원 전용 기능 + 직각 텍스트 디자인 + Private Storage + 월요일 08:00 KST 알림 + 로컬 시드/사진 업로더 구현 완료.
@@ -180,11 +181,10 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 - [x] VAPID 키 생성, Supabase Secrets 12개 및 GitHub Actions Secrets 2개 등록 완료
 - [x] Edge Functions 3종(`teacher-login`, `teacher-send-push`, `teacher-cron-remind`) 배포 완료
 - [x] `js/config.js` 공개 키 반영 및 GitHub Pages 최종 배포 완료
-- [x] 2027년 52주 공과제목·암송 구절 교차검증 및 `teacher_weekly_lessons` 업로드 완료
-- [ ] 초기 묵상순번(형제/자매 순서) 데이터 입력(사용자 추후 제공)
+- [x] 2026년 지난주/이번주 + 2027년 52주 공과제목·암송 구절 총 54주 등록 완료
+- [x] 초기 묵상순번(형제/자매 순서) 데이터 입력 완료 (사용자 직접 입력)
 - [ ] Android Chrome / iOS Safari 실기기 최종 테스트
 
 ### 다음 할 일 (TODO)
-1. 추후 제공되는 2027년 묵상순번(형제/자매 순서) 초기 데이터 반영
-2. Android Chrome / iOS Safari(홈 화면에 추가) 실기기에서 로그인·자동 로그인·사용자 변경·알림 켜기·임원 푸시 발송 확인
-3. 사용 중 피드백에 맞춰 세부 UI/권한·달란트 통장 연동 보완
+1. Android Chrome / iOS Safari(홈 화면에 추가) 실기기에서 로그인·자동 로그인·사용자 변경·알림 켜기·임원 푸시 발송 확인
+2. 사용 중 피드백에 맞춰 세부 UI/권한·달란트 통장 연동 보완
