@@ -647,8 +647,8 @@ function getSymbolInfo(val, kind) {
 
 function getMatrixWeeks(allRows, rangeKey) {
   const all2027 = getSundays2027();
-  if (rangeKey === 'ALL') return all2027;
-  if (rangeKey === 'Q1') return all2027.filter((s) => s.slice(5, 7) <= '03');
+  if (rangeKey === 'ALL') return getAttendanceSundays();
+  if (rangeKey === 'Q1') return ['2026-12-27', ...all2027.filter((s) => s.slice(5, 7) <= '03')];
   if (rangeKey === 'Q2') return all2027.filter((s) => s.slice(5, 7) >= '04' && s.slice(5, 7) <= '06');
   if (rangeKey === 'Q3') return all2027.filter((s) => s.slice(5, 7) >= '07' && s.slice(5, 7) <= '09');
   if (rangeKey === 'Q4') return all2027.filter((s) => s.slice(5, 7) >= '10');
