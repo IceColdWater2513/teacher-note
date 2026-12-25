@@ -9,6 +9,7 @@
 - **로컬 작업 경로**: `G:\내 드라이브\(AI 작업) 중고등부\2027 교사수첩`
 - **GitHub 저장소**: `IceColdWater2513/teacher-note` (Public)
 - **배포 URL**: `https://icecoldwater2513.github.io/teacher-note/` (하위 경로 배포)
+- **Supabase 프로젝트 Ref**: `vcuwgaspweevhxuylabt` (`https://vcuwgaspweevhxuylabt.supabase.co`, 기존 무료 프로젝트 공유)
 - **디자인 원칙**: 직각 테두리(`border-radius: 0`), 심플한 텍스트 위주 UI, 교회 아이콘/이미지 미사용, 상단 고정 2줄 10개 텍스트 탭바
 - **기술 스택**: 순수 HTML / CSS / 모듈형 JS(ESM) + CDN (빌드 없음), Supabase(기존 무료 프로젝트 공유, `sb_publishable_` 키), Supabase Edge Functions(Deno), Supabase Storage Private 버킷(`teacher-media`), Web Push(`@pushforge/builder`), GitHub Pages + GitHub Actions(월요일 08:00 KST 스케줄)
 - **핵심 제약사항**:
@@ -168,22 +169,20 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
-- `2026-12-26 (v2)`: 전체 10개 탭(공지사항·출석부·성경읽기표·학생·교사·심방·전도·기도·묵상릴레이·캘린더) + 임원 전용 기능(교사 특이사항·교사 출석부·회비·지각비/짝꿍 자동정산·벌금·교사 심방·공지 고정/푸시·공과/묵상순번 관리) + 직각 텍스트 디자인 + Private Storage + 월요일 08:00 KST 알림 Edge Function/GitHub Actions + 로컬 전용 2027 조직도 시드(`seed_2027_org.sql`) 및 사진 업로더 구현 완료.
+- `2026-12-26 (v2.1)`: Supabase(`vcuwgaspweevhxuylabt`) 실연동 완료 — `schema.sql` 적용, 내부 계정 2개 생성, `seed_2027_org.sql` 적용(교사 14명·짝꿍 7쌍·학생 40명), 조직도 사진 42장 `teacher-media` 비공개 버킷 업로드, VAPID 키 생성, Supabase Secrets 12개 및 GitHub Actions Secrets 2개 등록, Edge Functions 3종(`teacher-login`, `teacher-send-push`, `teacher-cron-remind`) 배포, `js/config.js` 공개 키 반영 및 E2E 보안·로그인 검증 완료.
+- `2026-12-26 (v2)`: 전체 10개 탭 + 임원 전용 기능 + 직각 텍스트 디자인 + Private Storage + 월요일 08:00 KST 알림 + 로컬 시드/사진 업로더 구현 완료.
 - `2026-12-26 (v1)`: 초기 프로젝트 스캐폴딩 생성 및 `IceColdWater2513/teacher-note` GitHub Pages 배포 완료.
 
 ### 현재 진행 상태
-- [x] 22개 테이블 스키마·RLS·GRANT·Private Storage·2027 정기일정 SQL 완성
-- [x] Edge Functions 3종(`teacher-login`, `teacher-send-push`, `teacher-cron-remind`) 및 월요일 08:00 KST Actions 워크플로우 완성
-- [x] 직각·텍스트 중심 10개 탭 프론트엔드 전체 기능 구현 및 텍스트형 PWA 아이콘 교체
-- [x] 로컬 전용 2027 조직도 시드(교사 14명·짝꿍 7쌍·학생 40명, 담당 전도인 제외) 및 사진 업로더 작성(`.gitignore` 보호)
-- [ ] Supabase 연결(`js/config.js` 공개 키 입력), `schema.sql` 및 `seed_2027_org.sql` 실행, 사진 업로드
-- [ ] VAPID 키 생성, Edge Functions 3종 배포, Supabase/GitHub Secrets 등록
+- [x] 22개 테이블 스키마·RLS·GRANT·Private Storage·2027 정기일정 SQL 적용 완료
+- [x] 내부 계정 2개 생성, 교사 14명·짝꿍 7쌍·학생 40명 시드 및 조직도 사진 42장 비공개 업로드 완료
+- [x] VAPID 키 생성, Supabase Secrets 12개 및 GitHub Actions Secrets 2개 등록 완료
+- [x] Edge Functions 3종(`teacher-login`, `teacher-send-push`, `teacher-cron-remind`) 배포 완료
+- [x] `js/config.js` 공개 키 반영 및 GitHub Pages 최종 배포 완료
 - [ ] 초기 묵상순번·주차별 공과제목/암송 데이터 입력(사용자 추후 제공)
 - [ ] Android Chrome / iOS Safari 실기기 최종 테스트
 
 ### 다음 할 일 (TODO)
-1. Supabase Project URL / `sb_publishable_` 키 / Project Ref 연동 및 `schema.sql` + `seed_2027_org.sql` 실행
-2. 내부 계정 2개 생성, `upload_2027_photos.mjs`로 2027 조직도 사진 비공개 업로드
-3. VAPID 키 생성 → `js/config.js` 반영 → Edge Functions 3종 배포 및 Secrets(공용 비밀번호 등) 등록
-4. GitHub Actions Secrets(`SUPABASE_URL`, `TEACHER_CRON_SECRET`) 등록
-5. 추후 제공되는 공과제목·암송·묵상순번 초기 데이터 반영
+1. 추후 제공되는 2027년 주차별 공과제목·암송 및 묵상순번 초기 데이터 반영
+2. Android Chrome / iOS Safari(홈 화면에 추가) 실기기에서 로그인·자동 로그인·사용자 변경·알림 켜기·임원 푸시 발송 확인
+3. 사용 중 피드백에 맞춰 세부 UI/권한·달란트 통장 연동 보완

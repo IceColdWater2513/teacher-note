@@ -6,12 +6,12 @@ export const APP_CONFIG = {
   APP_NAME: '중랑교회 중고등부 교사수첩',
   REPO_NAME: 'teacher-note',
 
-  // Supabase Dashboard > Project Settings > API에서 확인
-  SUPABASE_URL: 'https://YOUR_PROJECT_REF.supabase.co',
-  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_YOUR_KEY',
+  // Supabase 공개 연결 정보 (RLS로 보호됨)
+  SUPABASE_URL: 'https://vcuwgaspweevhxuylabt.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_Ot6QP2hHEktuMgwDQ1J5yQ_Pbx1dp6K',
 
-  // npx @pushforge/builder vapid 실행 결과의 publicKey만 입력
-  VAPID_PUBLIC_KEY: 'YOUR_VAPID_PUBLIC_KEY',
+  // Web Push VAPID 공개 키 (Private JWK는 Supabase Secrets에만 보관)
+  VAPID_PUBLIC_KEY: 'BE9bIGgZah4AnHBnDMO7elsh5GbNzVWKO1abo0KJuzCDyaMZb660KpxZk2bWKLpvClijMMSbXwYaZcpsAFJ40_4',
 
   // 동일 도메인(github.io) 기존 사이트와 세션·스토리지 충돌 방지용 고유 키
   AUTH_STORAGE_KEY: 'teacher-note-auth-token',
