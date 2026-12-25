@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v1';
+const CACHE_NAME = 'teacher-note-v2';
 
 const APP_SHELL = [
   './',
@@ -36,7 +36,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Network-First 전략 (같은 origin의 GET 정적 리소스만 캐시, Supabase API는 우회)
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -64,7 +63,6 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Web Push 수신 처리
 self.addEventListener('push', (event) => {
   let title = '중랑교회 중고등부 교사수첩';
   let body = '새 알림이 도착했습니다.';
@@ -74,15 +72,9 @@ self.addEventListener('push', (event) => {
     try {
       const data = event.data.json();
       if (data && typeof data === 'object') {
-        if (typeof data.title === 'string' && data.title.trim()) {
-          title = data.title.trim();
-        }
-        if (typeof data.body === 'string' && data.body.trim()) {
-          body = data.body.trim();
-        }
-        if (typeof data.url === 'string' && data.url.trim()) {
-          url = data.url.trim();
-        }
+        if (typeof data.title === 'string' && data.title.trim()) title = data.title.trim();
+        if (typeof data.body === 'string' && data.body.trim()) body = data.body.trim();
+        if (typeof data.url === 'string' && data.url.trim()) url = data.url.trim();
       }
     } catch {
       const text = event.data.text();
@@ -100,7 +92,6 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// 알림 클릭 시 루트(/)가 아닌 self.registration.scope 내부로만 이동
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
@@ -113,9 +104,7 @@ self.addEventListener('notificationclick', (event) => {
       targetUrl = scopeHref + rawTarget;
     } else if (rawTarget.startsWith('./')) {
       const resolved = new URL(rawTarget, scopeHref).href;
-      if (resolved.startsWith(scopeHref)) {
-        targetUrl = resolved;
-      }
+      if (resolved.startsWith(scopeHref)) targetUrl = resolved;
     }
   }
 

@@ -1,9 +1,10 @@
 import { state } from './core/state.js';
-import { getCurrentTab, onRouteChange } from './core/router.js';
+import { onRouteChange, parseRoute } from './core/router.js';
 import { restoreAutoLogin } from './services/auth-service.js';
+import { loadDirectories } from './services/db-service.js';
 import { syncPushSubscriptionIfActive } from './services/push-service.js';
 import { renderLoginView } from './ui/login-view.js';
-import { renderAppView } from './ui/app-view.js';
+import { renderAppShell } from './ui/app-shell.js';
 
 const root = document.getElementById('app');
 
@@ -16,17 +17,31 @@ async function registerServiceWorker() {
   }
 }
 
+async function ensureDirectoriesLoaded() {
+  if (state.members.length === 0 || state.students.length === 0) {
+    await loadDirectories();
+  }
+}
+
 async function renderCurrent() {
   if (state.session && state.activeMember && state.role) {
-    state.currentTab = getCurrentTab();
-    await renderAppView(root, {
+    const { tab, params } = parseRoute();
+    state.currentTab = tab;
+    state.routeParams = params;
+    try {
+      await ensureDirectoriesLoaded();
+    } catch (err) {
+      console.warn('Directory preload failed:', err);
+    }
+    await renderAppShell(root, {
       onLogout: () => {
         renderCurrent();
       },
     });
   } else {
     await renderLoginView(root, {
-      onLoginSuccess: () => {
+      onLoginSuccess: async () => {
+        await loadDirectories().catch(() => undefined);
         renderCurrent();
       },
     });
@@ -37,8 +52,9 @@ async function bootstrap() {
   // 페이지 로드 시 알림 권한 요청은 절대 호출하지 않음 (버튼 클릭 전용)
   registerServiceWorker();
 
-  onRouteChange((tab) => {
+  onRouteChange(({ tab, params }) => {
     state.currentTab = tab;
+    state.routeParams = params;
     if (state.session && state.activeMember && state.role) {
       renderCurrent();
     }
@@ -46,7 +62,6 @@ async function bootstrap() {
 
   const loggedIn = await restoreAutoLogin();
   if (loggedIn && state.activeMember?.id) {
-    // 권한 팝업 없이 기존 구독 기기의 member_id / role만 동기화
     syncPushSubscriptionIfActive(state.activeMember.id);
   }
 

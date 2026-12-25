@@ -1,0 +1,88 @@
+import { state } from '../core/state.js';
+import { MAIN_TABS, navigateTo } from '../core/router.js';
+import { signOutLocal } from '../services/auth-service.js';
+import { escapeHtml, isAdmin, showToast } from './components.js';
+import { renderNoticesView } from './notices-view.js';
+import { renderAttendanceView } from './attendance-view.js';
+import { renderBibleView } from './bible-view.js';
+import { renderStudentsView } from './students-view.js';
+import { renderTeachersView } from './teachers-view.js';
+import {
+  renderEvangelismView,
+  renderMeditationView,
+  renderPrayerView,
+  renderVisitationView,
+} from './posts-views.js';
+import { renderCalendarView } from './calendar-view.js';
+import { renderSettingsView } from './settings-view.js';
+
+export async function renderAppShell(root, { onLogout }) {
+  const tab = state.currentTab;
+  const memberName = escapeHtml(state.activeMember?.display_name || '교사');
+  const roleText = isAdmin() ? '임원' : '교사';
+
+  root.innerHTML = `
+    <div class="top-sticky">
+      <header class="app-header">
+        <h1 class="header-brand">2027 교사수첩</h1>
+        <div class="header-actions">
+          <span class="header-user-label">${memberName}T [${roleText}]</span>
+          <button type="button" class="header-btn ${tab === 'settings' ? 'active' : ''}" id="hdr-settings">설정·알림</button>
+          <button type="button" class="header-btn" id="hdr-switch">사용자 변경</button>
+        </div>
+      </header>
+
+      <nav class="top-tabs" aria-label="주요 메뉴">
+        ${MAIN_TABS.map(
+          (t) => `
+          <button
+            type="button"
+            class="top-tab-btn ${t.id === tab ? 'active' : ''}"
+            data-nav-tab="${t.id}"
+            aria-current="${t.id === tab ? 'page' : 'false'}"
+          >${t.label}</button>
+        `,
+        ).join('')}
+      </nav>
+    </div>
+
+    <main id="tab-content" class="app-main"></main>
+  `;
+
+  root.querySelectorAll('[data-nav-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => navigateTo(btn.dataset.navTab));
+  });
+
+  root.querySelector('#hdr-settings')?.addEventListener('click', () => navigateTo('settings'));
+  root.querySelector('#hdr-switch')?.addEventListener('click', async () => {
+    await signOutLocal();
+    showToast('사용자를 변경하려면 다시 로그인해 주세요.', 'info');
+    onLogout();
+  });
+
+  const contentEl = root.querySelector('#tab-content');
+  const params = state.routeParams;
+
+  try {
+    if (tab === 'notices') await renderNoticesView(contentEl, params);
+    else if (tab === 'attendance') await renderAttendanceView(contentEl, params);
+    else if (tab === 'bible') await renderBibleView(contentEl, params);
+    else if (tab === 'students') await renderStudentsView(contentEl, params);
+    else if (tab === 'teachers') await renderTeachersView(contentEl, params);
+    else if (tab === 'visitation') await renderVisitationView(contentEl, params);
+    else if (tab === 'evangelism') await renderEvangelismView(contentEl, params);
+    else if (tab === 'prayer') await renderPrayerView(contentEl, params);
+    else if (tab === 'meditation') await renderMeditationView(contentEl, params);
+    else if (tab === 'calendar') await renderCalendarView(contentEl, params);
+    else if (tab === 'settings') await renderSettingsView(contentEl, { onLogout });
+    else await renderNoticesView(contentEl, params);
+  } catch (err) {
+    console.error('View render error:', err);
+    contentEl.innerHTML = `
+      <div class="alert alert-error">
+        <strong>화면을 불러오는 중 오류가 발생했습니다.</strong><br>
+        ${escapeHtml(err.message || '잠시 후 다시 시도해 주세요.')}
+      </div>
+    `;
+  }
+}

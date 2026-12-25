@@ -1,0 +1,26 @@
+name: Monday 08:00 KST Attendance Push Reminder
+
+on:
+  schedule:
+    # 매주 월요일 08:00 KST = 일요일 23:00 UTC
+    - cron: '0 23 * * 0'
+  workflow_dispatch:
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call teacher-cron-remind Edge Function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          TEACHER_CRON_SECRET: ${{ secrets.TEACHER_CRON_SECRET }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$TEACHER_CRON_SECRET" ]; then
+            echo "Secrets SUPABASE_URL or TEACHER_CRON_SECRET not configured yet; skipping."
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST \
+            "${SUPABASE_URL}/functions/v1/teacher-cron-remind" \
+            -H "Content-Type: application/json" \
+            -H "X-Cron-Secret: ${TEACHER_CRON_SECRET}" \
+            -d '{}'

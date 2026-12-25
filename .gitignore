@@ -13,12 +13,13 @@ build/
 supabase/.temp/
 supabase/.branches/
 
-# Local key dumps & personal seed data (never commit!)
+# Local key dumps & personal seed data / upload scripts (never commit!)
 *.pem
 *.key
 vapid*.json
 secrets*.json
 seed*.sql
+local-scripts/
 
 # OS / Google Drive / Editor junk
 .DS_Store

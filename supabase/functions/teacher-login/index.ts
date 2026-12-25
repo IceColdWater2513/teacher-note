@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
     // 2. 선택된 교사가 활성 명단에 존재하는지 확인
     const { data: memberRow, error: memberError } = await adminClient
       .from("teacher_members")
-      .select("id, display_name, is_active")
+      .select("id, display_name, class_name, team_name, position, is_active")
       .eq("id", memberId)
       .maybeSingle();
 
@@ -206,6 +206,9 @@ Deno.serve(async (req: Request) => {
         member: {
           id: memberRow.id,
           display_name: memberRow.display_name,
+          class_name: memberRow.class_name ?? "",
+          team_name: memberRow.team_name ?? "",
+          position: memberRow.position ?? "",
         },
       },
       200,

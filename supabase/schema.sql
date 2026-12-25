@@ -1,10 +1,10 @@
 -- =====================================================================
--- 중랑교회 중고등부 교사수첩 (2027) — Supabase Schema / RLS / GRANT / RPC
+-- 중랑교회 중고등부 교사수첩 (2027) — 전체 Supabase Schema / RLS / GRANT
 -- 주의: 기존 사이트 테이블(fixed_prayers, prayer_notes, user_profiles,
 --       prayer_logs, bible_mem_user_data)은 일절 수정·삭제하지 않습니다.
 -- =====================================================================
 
--- 1. updated_at 자동 갱신 전용 트리거 함수 (네이밍 충돌 방지)
+-- 1. 공통 updated_at 트리거 함수
 create or replace function public.teacher_set_updated_at()
 returns trigger
 language plpgsql
@@ -16,7 +16,11 @@ begin
 end;
 $$;
 
--- 2. 내부 교사/임원 계정 역할 매핑 테이블 (auth.users 2개 계정 전용)
+-- =====================================================================
+-- 2. 인증/권한 및 조직도 테이블 (teacher_roles, teacher_members, teacher_students)
+-- =====================================================================
+
+-- 내부 계정 2개 역할 매핑 (teacher@ / admin@)
 create table if not exists public.teacher_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null check (role in ('teacher', 'admin')),
@@ -24,12 +28,23 @@ create table if not exists public.teacher_roles (
   created_at timestamptz not null default now()
 );
 
--- 3. 개별 교사 명단 테이블 (로그인 시 이름 목록 선택용 + 작성자/담당자 식별)
+-- 교사 프로필 (일반 열람·수정 가능, 추가·삭제는 임원 전용)
 create table if not exists public.teacher_members (
   id uuid primary key default gen_random_uuid(),
-  display_name text not null,              -- 동명이인은 예: '김민수(중1)'처럼 구분 권장
-  class_name text not null default '',     -- 담당 반 (예: '중1 믿음반', '임원')
-  phone text not null default '',          -- 로그인 전 list_members 응답에서는 제외됨
+  display_name text not null,
+  gender text not null default '' check (gender in ('형제', '자매', '')),
+  position text not null default '',            -- 예: 부장, 고등부 교무, 중등부 교무, 회계, 서기, 담임, 보조
+  photo_path text not null default '',          -- Storage private bucket 경로
+  class_name text not null default '',          -- 담당 분반 (임원/서기는 빈 문자열 가능)
+  team_name text not null default '',           -- 합심팀 / 순종팀 / 희생팀
+  phone text not null default '',
+  birth_date date,                              -- 연나이(만나이) 자동 계산 기준
+  salvation_date text not null default '',      -- 구원생일 (연도 또는 날짜 자유 입력)
+  employment_status text not null default '비직장인' check (employment_status in ('직장인', '비직장인')),
+  mbti text not null default '',
+  likes text not null default '',
+  dislikes text not null default '',
+  bio text not null default '',                 -- 자기소개
   role_hint text not null default 'teacher' check (role_hint in ('teacher', 'admin')),
   sort_order integer not null default 100,
   is_active boolean not null default true,
@@ -45,17 +60,54 @@ create trigger trg_teacher_members_updated_at
 create index if not exists idx_teacher_members_active_sort
   on public.teacher_members (is_active, sort_order, display_name);
 
--- 4. 학생 명단 테이블
+-- [임원 전용] 교사 특이사항 (별도 테이블로 일반 교사 API 접근 원천 차단)
+create table if not exists public.teacher_member_private_notes (
+  member_id uuid primary key references public.teacher_members(id) on delete cascade,
+  special_note text not null default '',
+  updated_by_member_id uuid references public.teacher_members(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_member_private_notes_updated_at on public.teacher_member_private_notes;
+create trigger trg_teacher_member_private_notes_updated_at
+  before update on public.teacher_member_private_notes
+  for each row execute function public.teacher_set_updated_at();
+
+-- [임원 전용] 교사 지각 짝꿍 설정
+create table if not exists public.teacher_buddy_pairs (
+  id uuid primary key default gen_random_uuid(),
+  member_a_id uuid not null references public.teacher_members(id) on delete cascade,
+  member_b_id uuid not null references public.teacher_members(id) on delete cascade,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_buddy_distinct check (member_a_id <> member_b_id)
+);
+
+drop trigger if exists trg_teacher_buddy_pairs_updated_at on public.teacher_buddy_pairs;
+create trigger trg_teacher_buddy_pairs_updated_at
+  before update on public.teacher_buddy_pairs
+  for each row execute function public.teacher_set_updated_at();
+
+-- 학생 프로필 (일반 열람·수정 가능, 추가·삭제는 임원 전용)
 create table if not exists public.teacher_students (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  grade text not null default '',
-  class_name text not null default '',
+  gender text not null default '' check (gender in ('형제', '자매', '')),
+  photo_path text not null default '',
+  grade text not null check (grade in ('중1', '중2', '중3', '고1', '고2', '고3', '기타')),
+  class_name text not null,
+  team_name text not null default '',
   assigned_member_id uuid references public.teacher_members(id) on delete set null,
-  birth_date date,
   phone text not null default '',
-  parent_phone text not null default '',
-  memo text not null default '',
+  birth_date date,
+  salvation_date text not null default '',
+  parents text not null default '',
+  school text not null default '',
+  mbti text not null default '',
+  likes text not null default '',
+  dislikes text not null default '',
+  special_note text not null default '',
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -67,60 +119,372 @@ create trigger trg_teacher_students_updated_at
   for each row execute function public.teacher_set_updated_at();
 
 create index if not exists idx_teacher_students_active_class
-  on public.teacher_students (is_active, grade, class_name, name);
+  on public.teacher_students (is_active, class_name, grade, name);
 
-create index if not exists idx_teacher_students_assigned_member
-  on public.teacher_students (assigned_member_id);
+-- =====================================================================
+-- 3. 출석부 & 성경읽기표 (향후 달란트 통장 주간 정산 연동 구조)
+-- =====================================================================
 
--- 5. 출석 기록 테이블
-create table if not exists public.teacher_attendance (
+-- 학생 주간 출석부 (week_sunday: 해당 주 주일 날짜, 달란트 정산 기준키)
+create table if not exists public.teacher_student_attendance (
   id uuid primary key default gen_random_uuid(),
   student_id uuid not null references public.teacher_students(id) on delete cascade,
-  attend_date date not null,
-  status text not null check (status in ('present', 'late', 'absent', 'excused')),
-  memo text not null default '',
+  week_sunday date not null,
+
+  -- 토요교제
+  sat_status text check (sat_status in ('present', 'late', 'absent', 'no_meeting')),
+  sat_late_memo text not null default '',
+  sat_absent_reason text not null default '' check (sat_absent_reason in ('', '무단', '병결', '가족일정', '전도', '교회일정')),
+  sat_absent_memo text not null default '',
+
+  -- 공과 (주일 오전)
+  sun_am_status text check (sun_am_status in ('present', 'late', 'absent', 'no_meeting')),
+  sun_am_late_memo text not null default '',
+  sun_am_absent_reason text not null default '' check (sun_am_absent_reason in ('', '무단', '병결', '가족일정', '전도', '교회일정')),
+  sun_am_absent_memo text not null default '',
+
+  -- 묵상교제 (주일 오후)
+  sun_pm_status text check (sun_pm_status in ('present', 'late', 'absent', 'no_meeting')),
+  sun_pm_late_memo text not null default '',
+  sun_pm_absent_reason text not null default '' check (sun_pm_absent_reason in ('', '무단', '병결', '가족일정', '전도', '교회일정')),
+  sun_pm_absent_memo text not null default '',
+
+  -- 참빛 / 헌금 / 암송
+  chambit text check (chambit in ('none', 'brought', 'written')),
+  offering boolean,
+  memory_verse boolean,
+
+  -- 향후 달란트 통장 웹사이트 연동용 정산 상태
+  talent_settled boolean not null default false,
+  talent_points integer not null default 0,
+
   checked_by_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint uq_teacher_attendance_student_date unique (student_id, attend_date)
+  constraint uq_teacher_student_attendance_week unique (student_id, week_sunday)
 );
 
-drop trigger if exists trg_teacher_attendance_updated_at on public.teacher_attendance;
-create trigger trg_teacher_attendance_updated_at
-  before update on public.teacher_attendance
+drop trigger if exists trg_teacher_student_attendance_updated_at on public.teacher_student_attendance;
+create trigger trg_teacher_student_attendance_updated_at
+  before update on public.teacher_student_attendance
   for each row execute function public.teacher_set_updated_at();
 
-create index if not exists idx_teacher_attendance_date
-  on public.teacher_attendance (attend_date desc);
+create index if not exists idx_teacher_student_attendance_week
+  on public.teacher_student_attendance (week_sunday desc);
 
--- 6. 심방 / 기도제목 기록 테이블
-create table if not exists public.teacher_notes (
+-- 학생 일별 성경읽기표 (향후 달란트 통장 주간 집계용 week_sunday 병행 저장)
+create table if not exists public.teacher_bible_reading (
   id uuid primary key default gen_random_uuid(),
   student_id uuid not null references public.teacher_students(id) on delete cascade,
+  read_date date not null,
+  week_sunday date not null,
+  is_read boolean not null default true,
+  checked_by_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_teacher_bible_reading_date unique (student_id, read_date)
+);
+
+drop trigger if exists trg_teacher_bible_reading_updated_at on public.teacher_bible_reading;
+create trigger trg_teacher_bible_reading_updated_at
+  before update on public.teacher_bible_reading
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_bible_reading_date
+  on public.teacher_bible_reading (read_date desc);
+create index if not exists idx_teacher_bible_reading_week
+  on public.teacher_bible_reading (week_sunday desc);
+
+-- [임원 전용] 교사 주간 출석부
+create table if not exists public.teacher_staff_attendance (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references public.teacher_members(id) on delete cascade,
+  week_sunday date not null,
+
+  wed_status text check (wed_status in ('present', 'late', 'absent', 'no_meeting')),
+  wed_detail jsonb not null default '{}'::jsonb,
+
+  thu_status text check (thu_status in ('present', 'late', 'absent', 'no_meeting')),
+  thu_detail jsonb not null default '{}'::jsonb,
+
+  sat_prayer_status text check (sat_prayer_status in ('present', 'late', 'absent', 'no_meeting')),
+  sat_prayer_detail jsonb not null default '{}'::jsonb,
+
+  sat_fellowship_status text check (sat_fellowship_status in ('present', 'late', 'absent', 'no_meeting')),
+  sat_fellowship_detail jsonb not null default '{}'::jsonb,
+
+  sun_am_status text check (sun_am_status in ('present', 'late', 'absent', 'no_meeting')),
+  sun_am_late_fee boolean not null default false,
+  sun_am_detail jsonb not null default '{}'::jsonb,
+
+  sun_pm_status text check (sun_pm_status in ('present', 'late', 'absent', 'no_meeting')),
+  sun_pm_detail jsonb not null default '{}'::jsonb,
+
+  lesson_plan_done boolean,                      -- 그 주 분반지도안 작성여부 (null=미입력)
+  lesson_plan_fail boolean not null default false,  -- 주일 오전 분반지도안 발표 실패 (벌금 2,000원)
+  memory_verse_fail boolean not null default false, -- 주일 오전 암송 발표 실패 (벌금 2,000원)
+
+  checked_by_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_teacher_staff_attendance_week unique (member_id, week_sunday)
+);
+
+drop trigger if exists trg_teacher_staff_attendance_updated_at on public.teacher_staff_attendance;
+create trigger trg_teacher_staff_attendance_updated_at
+  before update on public.teacher_staff_attendance
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_staff_attendance_week
+  on public.teacher_staff_attendance (week_sunday desc);
+
+-- [임원 전용] 월별 교사회비 (직장인 5,000 / 비직장인 3,000)
+create table if not exists public.teacher_staff_dues (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references public.teacher_members(id) on delete cascade,
+  year_month text not null check (year_month ~ '^\d{4}-\d{2}$'),
+  amount integer not null,
+  is_paid boolean not null default false,
+  paid_at timestamptz,
+  memo text not null default '',
+  updated_by_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_teacher_staff_dues_month unique (member_id, year_month)
+);
+
+drop trigger if exists trg_teacher_staff_dues_updated_at on public.teacher_staff_dues;
+create trigger trg_teacher_staff_dues_updated_at
+  before update on public.teacher_staff_dues
+  for each row execute function public.teacher_set_updated_at();
+
+-- [임원 전용] 지각비 & 벌금 정산 내역 (납부 여부 체크 포함)
+create table if not exists public.teacher_staff_fines (
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references public.teacher_members(id) on delete cascade,
+  week_sunday date not null,
+  fine_type text not null check (fine_type in ('late_self', 'late_buddy', 'lesson_plan_fail', 'memory_verse_fail')),
+  source_member_id uuid not null references public.teacher_members(id) on delete cascade,
+  amount integer not null,
+  is_paid boolean not null default false,
+  paid_at timestamptz,
+  memo text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint uq_teacher_staff_fines_key unique (member_id, week_sunday, fine_type, source_member_id)
+);
+
+drop trigger if exists trg_teacher_staff_fines_updated_at on public.teacher_staff_fines;
+create trigger trg_teacher_staff_fines_updated_at
+  before update on public.teacher_staff_fines
+  for each row execute function public.teacher_set_updated_at();
+
+-- =====================================================================
+-- 4. 심방 / 전도 / 기도 / 묵상릴레이 / 캘린더 / 공지사항
+-- =====================================================================
+
+-- 학생 심방기록
+create table if not exists public.teacher_student_visitations (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid not null references public.teacher_students(id) on delete cascade,
+  visit_date date not null,
+  content text not null default '',
+  photo_path text not null default '',
   author_member_id uuid references public.teacher_members(id) on delete set null,
-  category text not null default 'prayer' check (category in ('visitation', 'prayer', 'memo')),
-  note_date date not null default current_date,
-  content text not null,
-  is_resolved boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
-drop trigger if exists trg_teacher_notes_updated_at on public.teacher_notes;
-create trigger trg_teacher_notes_updated_at
-  before update on public.teacher_notes
+drop trigger if exists trg_teacher_student_visitations_updated_at on public.teacher_student_visitations;
+create trigger trg_teacher_student_visitations_updated_at
+  before update on public.teacher_student_visitations
   for each row execute function public.teacher_set_updated_at();
 
-create index if not exists idx_teacher_notes_student_date
-  on public.teacher_notes (student_id, note_date desc);
+create index if not exists idx_teacher_student_visitations_date
+  on public.teacher_student_visitations (visit_date desc);
 
-create index if not exists idx_teacher_notes_author
-  on public.teacher_notes (author_member_id, note_date desc);
+-- [임원 전용] 교사 심방기록
+create table if not exists public.teacher_staff_visitations (
+  id uuid primary key default gen_random_uuid(),
+  target_member_id uuid not null references public.teacher_members(id) on delete cascade,
+  visit_date date not null,
+  content text not null default '',
+  photo_path text not null default '',
+  author_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
--- 7. 기기 단위 Web Push 구독 테이블 (endpoint UNIQUE, member_id는 선택적 연결)
+drop trigger if exists trg_teacher_staff_visitations_updated_at on public.teacher_staff_visitations;
+create trigger trg_teacher_staff_visitations_updated_at
+  before update on public.teacher_staff_visitations
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_staff_visitations_date
+  on public.teacher_staff_visitations (visit_date desc);
+
+-- 전도기록
+create table if not exists public.teacher_evangelism (
+  id uuid primary key default gen_random_uuid(),
+  evangelizer_student_id uuid references public.teacher_students(id) on delete set null,
+  evangelizer_custom_name text not null default '',
+  target_name text not null default '',
+  target_gender text not null default '' check (target_gender in ('', '형제', '자매', '기타')),
+  target_grade text not null default '' check (target_grade in ('', '중1', '중2', '중3', '고1', '고2', '고3', '기타')),
+  target_relation text not null default '',
+  event_date date not null,
+  content text not null default '',
+  photo_path text not null default '',
+  author_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_evangelism_inducer check (
+    evangelizer_student_id is not null or trim(evangelizer_custom_name) <> ''
+  )
+);
+
+drop trigger if exists trg_teacher_evangelism_updated_at on public.teacher_evangelism;
+create trigger trg_teacher_evangelism_updated_at
+  before update on public.teacher_evangelism
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_evangelism_date
+  on public.teacher_evangelism (event_date desc);
+
+-- 기도 상단 고정 공지형 2개 (교사 가족전도 합심기도 / 토요 기도모임 기도제목)
+create table if not exists public.teacher_prayer_banners (
+  key text primary key check (key in ('family_evangelism', 'sat_prayer')),
+  title text not null,
+  content text not null default '',
+  updated_by_member_id uuid references public.teacher_members(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_prayer_banners_updated_at on public.teacher_prayer_banners;
+create trigger trg_teacher_prayer_banners_updated_at
+  before update on public.teacher_prayer_banners
+  for each row execute function public.teacher_set_updated_at();
+
+-- 학생 기도제목 게시글
+create table if not exists public.teacher_student_prayers (
+  id uuid primary key default gen_random_uuid(),
+  student_id uuid references public.teacher_students(id) on delete set null,
+  content text not null,
+  author_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_student_prayers_updated_at on public.teacher_student_prayers;
+create trigger trg_teacher_student_prayers_updated_at
+  before update on public.teacher_student_prayers
+  for each row execute function public.teacher_set_updated_at();
+
+-- 묵상릴레이 게시판
+create table if not exists public.teacher_meditation_relay (
+  id uuid primary key default gen_random_uuid(),
+  author_member_id uuid not null references public.teacher_members(id) on delete cascade,
+  post_date date not null,
+  content text not null default '',
+  photo_path text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_meditation_relay_updated_at on public.teacher_meditation_relay;
+create trigger trg_teacher_meditation_relay_updated_at
+  before update on public.teacher_meditation_relay
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_meditation_relay_date
+  on public.teacher_meditation_relay (post_date desc);
+
+-- 묵상순번 자동 로테이션 설정 (형제순번 / 자매순번)
+create table if not exists public.teacher_meditation_config (
+  id text primary key check (id = 'default'),
+  start_sunday date not null default date '2027-01-03',
+  brother_order uuid[] not null default '{}',
+  sister_order uuid[] not null default '{}',
+  updated_by_member_id uuid references public.teacher_members(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_meditation_config_updated_at on public.teacher_meditation_config;
+create trigger trg_teacher_meditation_config_updated_at
+  before update on public.teacher_meditation_config
+  for each row execute function public.teacher_set_updated_at();
+
+-- 특정 주 묵상순번 수동 교체 (임원 전용)
+create table if not exists public.teacher_meditation_overrides (
+  week_sunday date primary key,
+  brother_member_id uuid references public.teacher_members(id) on delete set null,
+  sister_member_id uuid references public.teacher_members(id) on delete set null,
+  memo text not null default '',
+  updated_at timestamptz not null default now()
+);
+
+-- 캘린더 일정
+create table if not exists public.teacher_calendar_events (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  event_date date not null,
+  event_time text not null default '',          -- 예: '08:20', '13:20', '14:30', '21:00'
+  tag text not null check (tag in ('church', 'youth', 'teacher_meeting', 'sat_fellowship', 'class_event')),
+  memo text not null default '',
+  is_default_recurring boolean not null default false,
+  author_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_calendar_events_updated_at on public.teacher_calendar_events;
+create trigger trg_teacher_calendar_events_updated_at
+  before update on public.teacher_calendar_events
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_calendar_events_date
+  on public.teacher_calendar_events (event_date asc);
+
+-- 주차별 공과제목 & 암송 (공지사항 상단 표시, 임원 전용 관리)
+create table if not exists public.teacher_weekly_lessons (
+  week_sunday date primary key,
+  lesson_title text not null default '',
+  memory_verse text not null default '',
+  updated_by_member_id uuid references public.teacher_members(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_weekly_lessons_updated_at on public.teacher_weekly_lessons;
+create trigger trg_teacher_weekly_lessons_updated_at
+  before update on public.teacher_weekly_lessons
+  for each row execute function public.teacher_set_updated_at();
+
+-- 공지사항 게시글
+create table if not exists public.teacher_notices (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  content text not null default '',
+  photo_path text not null default '',
+  attachment_path text not null default '',
+  attachment_name text not null default '',
+  is_pinned boolean not null default false,
+  author_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_notices_updated_at on public.teacher_notices;
+create trigger trg_teacher_notices_updated_at
+  before update on public.teacher_notices
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_notices_pinned_created
+  on public.teacher_notices (is_pinned desc, created_at desc);
+
+-- 기기 단위 Web Push 구독 테이블 (endpoint UNIQUE)
 create table if not exists public.teacher_push_subs (
   id uuid primary key default gen_random_uuid(),
-  endpoint text not null unique,           -- FCM/APNs 장문 URL 잘림 방지용 TEXT
+  endpoint text not null unique,
   p256dh text not null,
   auth text not null,
   role text not null check (role in ('teacher', 'admin')),
@@ -139,7 +503,7 @@ create index if not exists idx_teacher_push_subs_member
   on public.teacher_push_subs (member_id);
 
 -- =====================================================================
--- 8. SECURITY DEFINER 권한 헬퍼 함수 (RLS 무한 재귀 42P17 방지)
+-- 5. SECURITY DEFINER 헬퍼 함수 (RLS 무한 재귀 42P17 방지)
 -- =====================================================================
 create or replace function public.is_teacher()
 returns boolean
@@ -176,8 +540,37 @@ revoke all on function public.is_teacher_admin() from public, anon;
 grant execute on function public.is_teacher() to authenticated;
 grant execute on function public.is_teacher_admin() to authenticated;
 
+-- 공지사항 상단 고정(is_pinned)은 임원 교사만 변경 가능하도록 DB 트리거로 강제
+create or replace function public.teacher_guard_notice_pin()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' and new.is_pinned = true and not public.is_teacher_admin() then
+    raise exception 'Only admin teachers can pin notices' using errcode = '42501';
+  end if;
+
+  if tg_op = 'UPDATE' and new.is_pinned is distinct from old.is_pinned and not public.is_teacher_admin() then
+    raise exception 'Only admin teachers can change notice pin status' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_teacher_notices_guard_pin on public.teacher_notices;
+create trigger trg_teacher_notices_guard_pin
+  before insert or update on public.teacher_notices
+  for each row execute function public.teacher_guard_notice_pin();
+
 -- =====================================================================
--- 9. 푸시 구독 등록/해제 RPC (role 서버 강제 + member_id 검증)
+-- 6. 푸시 구독 등록/해제 RPC (role 서버 강제 + member_id 검증)
 -- =====================================================================
 create or replace function public.teacher_upsert_push_sub(
   p_endpoint text,
@@ -266,175 +659,198 @@ grant execute on function public.teacher_upsert_push_sub(text, text, text, uuid,
 grant execute on function public.teacher_delete_push_sub(text) to authenticated;
 
 -- =====================================================================
--- 10. RLS 활성화
+-- 7. RLS 활성화
 -- =====================================================================
 alter table public.teacher_roles enable row level security;
 alter table public.teacher_members enable row level security;
+alter table public.teacher_member_private_notes enable row level security;
+alter table public.teacher_buddy_pairs enable row level security;
 alter table public.teacher_students enable row level security;
-alter table public.teacher_attendance enable row level security;
-alter table public.teacher_notes enable row level security;
+alter table public.teacher_student_attendance enable row level security;
+alter table public.teacher_bible_reading enable row level security;
+alter table public.teacher_staff_attendance enable row level security;
+alter table public.teacher_staff_dues enable row level security;
+alter table public.teacher_staff_fines enable row level security;
+alter table public.teacher_student_visitations enable row level security;
+alter table public.teacher_staff_visitations enable row level security;
+alter table public.teacher_evangelism enable row level security;
+alter table public.teacher_prayer_banners enable row level security;
+alter table public.teacher_student_prayers enable row level security;
+alter table public.teacher_meditation_relay enable row level security;
+alter table public.teacher_meditation_config enable row level security;
+alter table public.teacher_meditation_overrides enable row level security;
+alter table public.teacher_calendar_events enable row level security;
+alter table public.teacher_weekly_lessons enable row level security;
+alter table public.teacher_notices enable row level security;
 alter table public.teacher_push_subs enable row level security;
 
 -- =====================================================================
--- 11. RLS 정책 정의 (기존 사이트 학생 계정 접근 전면 차단)
+-- 8. RLS 정책 정의 (기존 사이트 학생 계정 접근 전면 차단)
 -- =====================================================================
 
--- teacher_roles: 본인 행만 SELECT 허용 (쓰기는 Dashboard/service_role 전용)
+-- teacher_roles: 본인 행만 SELECT
 drop policy if exists teacher_roles_select_own on public.teacher_roles;
-create policy teacher_roles_select_own
-  on public.teacher_roles
-  for select
-  to authenticated
-  using (auth.uid() = user_id);
+create policy teacher_roles_select_own on public.teacher_roles
+  for select to authenticated using (auth.uid() = user_id);
 
--- teacher_members: 조회(teacher+admin), 추가·수정·삭제(admin 전용)
+-- teacher_members: 조회·수정(teacher+admin), 추가·삭제(admin 전용)
 drop policy if exists teacher_members_select on public.teacher_members;
-create policy teacher_members_select
-  on public.teacher_members
-  for select
-  to authenticated
-  using (public.is_teacher());
-
-drop policy if exists teacher_members_insert on public.teacher_members;
-create policy teacher_members_insert
-  on public.teacher_members
-  for insert
-  to authenticated
-  with check (public.is_teacher_admin());
-
+create policy teacher_members_select on public.teacher_members
+  for select to authenticated using (public.is_teacher());
 drop policy if exists teacher_members_update on public.teacher_members;
-create policy teacher_members_update
-  on public.teacher_members
-  for update
-  to authenticated
-  using (public.is_teacher_admin())
-  with check (public.is_teacher_admin());
-
+create policy teacher_members_update on public.teacher_members
+  for update to authenticated using (public.is_teacher()) with check (public.is_teacher());
+drop policy if exists teacher_members_insert on public.teacher_members;
+create policy teacher_members_insert on public.teacher_members
+  for insert to authenticated with check (public.is_teacher_admin());
 drop policy if exists teacher_members_delete on public.teacher_members;
-create policy teacher_members_delete
-  on public.teacher_members
-  for delete
-  to authenticated
-  using (public.is_teacher_admin());
+create policy teacher_members_delete on public.teacher_members
+  for delete to authenticated using (public.is_teacher_admin());
 
--- teacher_students: 조회(teacher+admin), 추가·수정·삭제(admin 전용)
+-- teacher_students: 조회·수정(teacher+admin), 추가·삭제(admin 전용)
 drop policy if exists teacher_students_select on public.teacher_students;
-create policy teacher_students_select
-  on public.teacher_students
-  for select
-  to authenticated
-  using (public.is_teacher());
-
-drop policy if exists teacher_students_insert on public.teacher_students;
-create policy teacher_students_insert
-  on public.teacher_students
-  for insert
-  to authenticated
-  with check (public.is_teacher_admin());
-
+create policy teacher_students_select on public.teacher_students
+  for select to authenticated using (public.is_teacher());
 drop policy if exists teacher_students_update on public.teacher_students;
-create policy teacher_students_update
-  on public.teacher_students
-  for update
-  to authenticated
-  using (public.is_teacher_admin())
-  with check (public.is_teacher_admin());
-
+create policy teacher_students_update on public.teacher_students
+  for update to authenticated using (public.is_teacher()) with check (public.is_teacher());
+drop policy if exists teacher_students_insert on public.teacher_students;
+create policy teacher_students_insert on public.teacher_students
+  for insert to authenticated with check (public.is_teacher_admin());
 drop policy if exists teacher_students_delete on public.teacher_students;
-create policy teacher_students_delete
-  on public.teacher_students
-  for delete
-  to authenticated
-  using (public.is_teacher_admin());
+create policy teacher_students_delete on public.teacher_students
+  for delete to authenticated using (public.is_teacher_admin());
 
--- teacher_attendance: 조회·입력·수정(teacher+admin), 삭제(admin 전용)
-drop policy if exists teacher_attendance_select on public.teacher_attendance;
-create policy teacher_attendance_select
-  on public.teacher_attendance
-  for select
-  to authenticated
-  using (public.is_teacher());
+-- [임원 전용] 테이블 6종 (일반 교사 읽기/쓰기 전면 차단)
+drop policy if exists teacher_member_private_notes_admin on public.teacher_member_private_notes;
+create policy teacher_member_private_notes_admin on public.teacher_member_private_notes
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
 
-drop policy if exists teacher_attendance_insert on public.teacher_attendance;
-create policy teacher_attendance_insert
-  on public.teacher_attendance
-  for insert
-  to authenticated
-  with check (public.is_teacher());
+drop policy if exists teacher_buddy_pairs_admin on public.teacher_buddy_pairs;
+create policy teacher_buddy_pairs_admin on public.teacher_buddy_pairs
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
 
-drop policy if exists teacher_attendance_update on public.teacher_attendance;
-create policy teacher_attendance_update
-  on public.teacher_attendance
-  for update
-  to authenticated
-  using (public.is_teacher())
-  with check (public.is_teacher());
+drop policy if exists teacher_staff_attendance_admin on public.teacher_staff_attendance;
+create policy teacher_staff_attendance_admin on public.teacher_staff_attendance
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
 
-drop policy if exists teacher_attendance_delete on public.teacher_attendance;
-create policy teacher_attendance_delete
-  on public.teacher_attendance
-  for delete
-  to authenticated
-  using (public.is_teacher_admin());
+drop policy if exists teacher_staff_dues_admin on public.teacher_staff_dues;
+create policy teacher_staff_dues_admin on public.teacher_staff_dues
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
 
--- teacher_notes: 조회·입력·수정(teacher+admin), 삭제(admin 전용)
-drop policy if exists teacher_notes_select on public.teacher_notes;
-create policy teacher_notes_select
-  on public.teacher_notes
-  for select
-  to authenticated
-  using (public.is_teacher());
+drop policy if exists teacher_staff_fines_admin on public.teacher_staff_fines;
+create policy teacher_staff_fines_admin on public.teacher_staff_fines
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
 
-drop policy if exists teacher_notes_insert on public.teacher_notes;
-create policy teacher_notes_insert
-  on public.teacher_notes
-  for insert
-  to authenticated
-  with check (public.is_teacher());
+drop policy if exists teacher_staff_visitations_admin on public.teacher_staff_visitations;
+create policy teacher_staff_visitations_admin on public.teacher_staff_visitations
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
 
-drop policy if exists teacher_notes_update on public.teacher_notes;
-create policy teacher_notes_update
-  on public.teacher_notes
-  for update
-  to authenticated
-  using (public.is_teacher())
-  with check (public.is_teacher());
+-- 학생 출석부: 조회·입력·수정(teacher+admin), 삭제(admin 전용)
+drop policy if exists teacher_student_attendance_select on public.teacher_student_attendance;
+create policy teacher_student_attendance_select on public.teacher_student_attendance
+  for select to authenticated using (public.is_teacher());
+drop policy if exists teacher_student_attendance_insert on public.teacher_student_attendance;
+create policy teacher_student_attendance_insert on public.teacher_student_attendance
+  for insert to authenticated with check (public.is_teacher());
+drop policy if exists teacher_student_attendance_update on public.teacher_student_attendance;
+create policy teacher_student_attendance_update on public.teacher_student_attendance
+  for update to authenticated using (public.is_teacher()) with check (public.is_teacher());
+drop policy if exists teacher_student_attendance_delete on public.teacher_student_attendance;
+create policy teacher_student_attendance_delete on public.teacher_student_attendance
+  for delete to authenticated using (public.is_teacher_admin());
 
-drop policy if exists teacher_notes_delete on public.teacher_notes;
-create policy teacher_notes_delete
-  on public.teacher_notes
-  for delete
-  to authenticated
-  using (public.is_teacher_admin());
+-- 성경읽기표: 전체 교사 CRUD
+drop policy if exists teacher_bible_reading_all on public.teacher_bible_reading;
+create policy teacher_bible_reading_all on public.teacher_bible_reading
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
 
--- teacher_push_subs: 직접 SELECT·DELETE는 admin 전용 (등록·해제는 위 RPC 사용)
+-- 게시글/공유 기록 테이블 (UI에서 본인 작성글 + 임원만 수정·삭제 허용)
+drop policy if exists teacher_student_visitations_all on public.teacher_student_visitations;
+create policy teacher_student_visitations_all on public.teacher_student_visitations
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists teacher_evangelism_all on public.teacher_evangelism;
+create policy teacher_evangelism_all on public.teacher_evangelism
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists teacher_prayer_banners_all on public.teacher_prayer_banners;
+create policy teacher_prayer_banners_all on public.teacher_prayer_banners
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists teacher_student_prayers_all on public.teacher_student_prayers;
+create policy teacher_student_prayers_all on public.teacher_student_prayers
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists teacher_meditation_relay_all on public.teacher_meditation_relay;
+create policy teacher_meditation_relay_all on public.teacher_meditation_relay
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists teacher_calendar_events_all on public.teacher_calendar_events;
+create policy teacher_calendar_events_all on public.teacher_calendar_events
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+drop policy if exists teacher_notices_all on public.teacher_notices;
+create policy teacher_notices_all on public.teacher_notices
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+-- 묵상순번 & 주차별 공과제목: 전체 조회, 임원 전용 수정
+drop policy if exists teacher_meditation_config_select on public.teacher_meditation_config;
+create policy teacher_meditation_config_select on public.teacher_meditation_config
+  for select to authenticated using (public.is_teacher());
+drop policy if exists teacher_meditation_config_admin on public.teacher_meditation_config;
+create policy teacher_meditation_config_admin on public.teacher_meditation_config
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
+
+drop policy if exists teacher_meditation_overrides_select on public.teacher_meditation_overrides;
+create policy teacher_meditation_overrides_select on public.teacher_meditation_overrides
+  for select to authenticated using (public.is_teacher());
+drop policy if exists teacher_meditation_overrides_admin on public.teacher_meditation_overrides;
+create policy teacher_meditation_overrides_admin on public.teacher_meditation_overrides
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
+
+drop policy if exists teacher_weekly_lessons_select on public.teacher_weekly_lessons;
+create policy teacher_weekly_lessons_select on public.teacher_weekly_lessons
+  for select to authenticated using (public.is_teacher());
+drop policy if exists teacher_weekly_lessons_admin on public.teacher_weekly_lessons;
+create policy teacher_weekly_lessons_admin on public.teacher_weekly_lessons
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
+
+-- teacher_push_subs: 직접 SELECT·DELETE는 admin 전용 (등록·해제는 RPC 사용)
 drop policy if exists teacher_push_subs_admin_select on public.teacher_push_subs;
-create policy teacher_push_subs_admin_select
-  on public.teacher_push_subs
-  for select
-  to authenticated
-  using (public.is_teacher_admin());
-
+create policy teacher_push_subs_admin_select on public.teacher_push_subs
+  for select to authenticated using (public.is_teacher_admin());
 drop policy if exists teacher_push_subs_admin_delete on public.teacher_push_subs;
-create policy teacher_push_subs_admin_delete
-  on public.teacher_push_subs
-  for delete
-  to authenticated
-  using (public.is_teacher_admin());
+create policy teacher_push_subs_admin_delete on public.teacher_push_subs
+  for delete to authenticated using (public.is_teacher_admin());
 
 -- =====================================================================
--- 12. SCHEMA / TABLE GRANT & REVOKE (anon 차단 + 42501 오류 방지)
---     주의: 기존 사이트가 anon으로 public 스키마를 쓸 수 있으므로
---           schema public의 usage는 anon에서 revoke하지 않습니다.
+-- 9. SCHEMA / TABLE GRANT & REVOKE (anon 차단 + 42501 오류 방지)
 -- =====================================================================
 grant usage on schema public to authenticated;
 
 revoke all on table
   public.teacher_roles,
   public.teacher_members,
+  public.teacher_member_private_notes,
+  public.teacher_buddy_pairs,
   public.teacher_students,
-  public.teacher_attendance,
-  public.teacher_notes,
+  public.teacher_student_attendance,
+  public.teacher_bible_reading,
+  public.teacher_staff_attendance,
+  public.teacher_staff_dues,
+  public.teacher_staff_fines,
+  public.teacher_student_visitations,
+  public.teacher_staff_visitations,
+  public.teacher_evangelism,
+  public.teacher_prayer_banners,
+  public.teacher_student_prayers,
+  public.teacher_meditation_relay,
+  public.teacher_meditation_config,
+  public.teacher_meditation_overrides,
+  public.teacher_calendar_events,
+  public.teacher_weekly_lessons,
+  public.teacher_notices,
   public.teacher_push_subs
 from public, anon;
 
@@ -442,9 +858,25 @@ grant select on table public.teacher_roles to authenticated;
 
 grant select, insert, update, delete on table
   public.teacher_members,
+  public.teacher_member_private_notes,
+  public.teacher_buddy_pairs,
   public.teacher_students,
-  public.teacher_attendance,
-  public.teacher_notes
+  public.teacher_student_attendance,
+  public.teacher_bible_reading,
+  public.teacher_staff_attendance,
+  public.teacher_staff_dues,
+  public.teacher_staff_fines,
+  public.teacher_student_visitations,
+  public.teacher_staff_visitations,
+  public.teacher_evangelism,
+  public.teacher_prayer_banners,
+  public.teacher_student_prayers,
+  public.teacher_meditation_relay,
+  public.teacher_meditation_config,
+  public.teacher_meditation_overrides,
+  public.teacher_calendar_events,
+  public.teacher_weekly_lessons,
+  public.teacher_notices
 to authenticated;
 
 grant select, delete on table public.teacher_push_subs to authenticated;
@@ -452,31 +884,124 @@ grant select, delete on table public.teacher_push_subs to authenticated;
 grant all on table
   public.teacher_roles,
   public.teacher_members,
+  public.teacher_member_private_notes,
+  public.teacher_buddy_pairs,
   public.teacher_students,
-  public.teacher_attendance,
-  public.teacher_notes,
+  public.teacher_student_attendance,
+  public.teacher_bible_reading,
+  public.teacher_staff_attendance,
+  public.teacher_staff_dues,
+  public.teacher_staff_fines,
+  public.teacher_student_visitations,
+  public.teacher_staff_visitations,
+  public.teacher_evangelism,
+  public.teacher_prayer_banners,
+  public.teacher_student_prayers,
+  public.teacher_meditation_relay,
+  public.teacher_meditation_config,
+  public.teacher_meditation_overrides,
+  public.teacher_calendar_events,
+  public.teacher_weekly_lessons,
+  public.teacher_notices,
   public.teacher_push_subs
 to service_role;
 
 -- =====================================================================
--- 13. 초기 계정 매핑 가이드 (아래 SQL은 Auth Users 2개 생성 후
---     Supabase Dashboard SQL Editor에서만 별도 실행하세요)
+-- 10. Supabase Storage 비공개 버킷 (교사·학생 사진, 심방/전도/묵상/공지 첨부)
 -- =====================================================================
-/*
-insert into public.teacher_roles (user_id, role, label)
-select id, 'teacher', '공용 일반교사'
-from auth.users
-where email = 'teacher@teacher.jungnang.local'
-on conflict (user_id) do update set role = excluded.role, label = excluded.label;
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('teacher-media', 'teacher-media', false, 10485760)
+on conflict (id) do update set public = false, file_size_limit = 10485760;
 
-insert into public.teacher_roles (user_id, role, label)
-select id, 'admin', '공용 임원교사'
-from auth.users
-where email = 'admin@teacher.jungnang.local'
-on conflict (user_id) do update set role = excluded.role, label = excluded.label;
+-- staff-visitations/ 하위 파일은 임원 전용, 나머지는 교사 전체 허용
+drop policy if exists teacher_media_select on storage.objects;
+create policy teacher_media_select on storage.objects
+  for select to authenticated
+  using (
+    bucket_id = 'teacher-media'
+    and (
+      (name like 'staff-visitations/%' and public.is_teacher_admin())
+      or (name not like 'staff-visitations/%' and public.is_teacher())
+    )
+  );
 
--- 교사 명단은 실제 저장소에 올리지 말고 Dashboard에서만 등록:
-insert into public.teacher_members (display_name, class_name, role_hint, sort_order) values
-  ('김교사', '임원', 'admin', 10),
-  ('박교사', '중1', 'teacher', 20);
-*/
+drop policy if exists teacher_media_insert on storage.objects;
+create policy teacher_media_insert on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id = 'teacher-media'
+    and (
+      (name like 'staff-visitations/%' and public.is_teacher_admin())
+      or (name not like 'staff-visitations/%' and public.is_teacher())
+    )
+  );
+
+drop policy if exists teacher_media_update on storage.objects;
+create policy teacher_media_update on storage.objects
+  for update to authenticated
+  using (
+    bucket_id = 'teacher-media'
+    and (
+      (name like 'staff-visitations/%' and public.is_teacher_admin())
+      or (name not like 'staff-visitations/%' and public.is_teacher())
+    )
+  );
+
+drop policy if exists teacher_media_delete on storage.objects;
+create policy teacher_media_delete on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id = 'teacher-media'
+    and (
+      (name like 'staff-visitations/%' and public.is_teacher_admin())
+      or (name not like 'staff-visitations/%' and public.is_teacher())
+    )
+  );
+
+-- =====================================================================
+-- 11. 기본 상단 고정 기도제목 배너 2건 및 묵상순번 기본 행 생성
+-- =====================================================================
+insert into public.teacher_prayer_banners (key, title, content) values
+  ('family_evangelism', '교사 가족전도 합심기도', ''),
+  ('sat_prayer', '토요 기도모임 기도제목', '')
+on conflict (key) do nothing;
+
+insert into public.teacher_meditation_config (id, start_sunday, brother_order, sister_order)
+values ('default', date '2027-01-03', '{}', '{}')
+on conflict (id) do nothing;
+
+-- =====================================================================
+-- 12. 2027년 기본 정기 캘린더 일정 자동 생성 (중복 실행 방지)
+--     - 매주 수요일: 수요 교사모임 (21:00, teacher_meeting)
+--     - 매주 토요일: 토요 기도모임 (13:20, teacher_meeting)
+--     - 매주 주일: 오전 교사모임 (08:20) + 오후 교사모임 (14:30)
+-- =====================================================================
+do $$
+declare
+  d date := date '2027-01-01';
+  dow integer;
+begin
+  if not exists (
+    select 1 from public.teacher_calendar_events
+    where is_default_recurring = true
+      and event_date between date '2027-01-01' and date '2027-12-31'
+  ) then
+    while d <= date '2027-12-31' loop
+      dow := extract(dow from d)::integer; -- 0=Sun, 3=Wed, 6=Sat
+      if dow = 3 then
+        insert into public.teacher_calendar_events (title, event_date, event_time, tag, is_default_recurring)
+        values ('수요 교사모임', d, '21:00', 'teacher_meeting', true);
+      elsif dow = 6 then
+        insert into public.teacher_calendar_events (title, event_date, event_time, tag, is_default_recurring)
+        values ('토요 기도모임', d, '13:20', 'teacher_meeting', true);
+      elsif dow = 0 then
+        insert into public.teacher_calendar_events (title, event_date, event_time, tag, is_default_recurring)
+        values
+          ('오전 교사모임', d, '08:20', 'teacher_meeting', true),
+          ('오후 교사모임', d, '14:30', 'teacher_meeting', true);
+      end if;
+      d := d + 1;
+    end loop;
+  end if;
+end;
+$$;

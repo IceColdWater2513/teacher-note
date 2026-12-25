@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.teacher-send-push]
 verify_jwt = false
+
+[functions.teacher-cron-remind]
+verify_jwt = false

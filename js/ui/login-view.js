@@ -14,8 +14,7 @@ export async function renderLoginView(root, { onLoginSuccess }) {
   root.innerHTML = `
     <main class="login-shell">
       <section class="login-card">
-        <div class="brand-mark" aria-hidden="true">교</div>
-        <h1 class="login-title">중랑교회 중고등부 교사수첩</h1>
+        <h1 class="login-title">2027 중고등부 교사수첩</h1>
         <p class="login-subtitle">이름을 선택하고 공용 비밀번호를 입력해 주세요.</p>
 
         ${
@@ -50,7 +49,7 @@ export async function renderLoginView(root, { onLoginSuccess }) {
             >
           </div>
 
-          <button id="login-submit" type="submit" class="btn btn-primary" ${configured ? '' : 'disabled'}>
+          <button id="login-submit" type="submit" class="btn btn-block" ${configured ? '' : 'disabled'}>
             로그인
           </button>
         </form>
@@ -116,9 +115,8 @@ export async function renderLoginView(root, { onLoginSuccess }) {
 
     try {
       const { member } = await loginWithMember(memberId, password);
-      // 이미 알림이 허용된 기기라면 새 사용자 member_id/role로 조용히 동기화
       await syncPushSubscriptionIfActive(member.id);
-      showToast(`${member.display_name} 선생님, 반갑습니다!`, 'success');
+      showToast(`${member.display_name} 선생님 로그인 완료`, 'success');
       onLoginSuccess();
     } catch (err) {
       showError(err.message || '로그인에 실패했습니다.');

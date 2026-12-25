@@ -12,7 +12,7 @@ async function extractFunctionError(error, fallbackMessage) {
       }
     }
   } catch {
-    // ignore JSON parse error
+    // ignore
   }
   return error.message || fallbackMessage;
 }
@@ -29,17 +29,13 @@ export async function fetchMemberList() {
 
   if (error) {
     const cached = storage.getJson(STORAGE_KEYS.MEMBERS_CACHE, []);
-    if (cached.length > 0) {
-      state.members = cached;
-      return cached;
-    }
+    if (cached.length > 0) return cached;
     throw new Error(
       await extractFunctionError(error, '교사 명단을 불러오지 못했습니다.'),
     );
   }
 
   const list = Array.isArray(data?.members) ? data.members : [];
-  state.members = list;
   storage.setJson(STORAGE_KEYS.MEMBERS_CACHE, list);
   return list;
 }
@@ -64,12 +60,18 @@ export async function verifyActiveMember(memberId) {
 
   const { data, error } = await supabase
     .from('teacher_members')
-    .select('id, display_name, is_active')
+    .select('id, display_name, class_name, team_name, position, is_active')
     .eq('id', memberId)
     .maybeSingle();
 
   if (error || !data || !data.is_active) return null;
-  return { id: data.id, display_name: data.display_name };
+  return {
+    id: data.id,
+    display_name: data.display_name,
+    class_name: data.class_name || '',
+    team_name: data.team_name || '',
+    position: data.position || '',
+  };
 }
 
 export async function restoreAutoLogin() {
@@ -131,9 +133,7 @@ export async function loginWithMember(memberId, password) {
   });
 
   if (error) {
-    throw new Error(
-      await extractFunctionError(error, '로그인에 실패했습니다.'),
-    );
+    throw new Error(await extractFunctionError(error, '로그인에 실패했습니다.'));
   }
 
   if (!data?.access_token || !data?.refresh_token || !data?.member?.id) {
@@ -150,13 +150,15 @@ export async function loginWithMember(memberId, password) {
     throw new Error('세션을 기기에 저장하지 못했습니다.');
   }
 
-  // 서버 teacher_roles 재확인으로 UI 권한 분기
   const verifiedRole =
     (await verifyCurrentRole(sessionData.session.user.id)) || data.role;
 
   const activeMember = {
     id: data.member.id,
     display_name: data.member.display_name,
+    class_name: data.member.class_name || '',
+    team_name: data.member.team_name || '',
+    position: data.member.position || '',
   };
 
   state.session = sessionData.session;
@@ -175,7 +177,7 @@ export async function signOutLocal() {
     try {
       await supabase.auth.signOut({ scope: 'local' });
     } catch {
-      // ignore network errors during local sign-out
+      // ignore
     }
   }
   storage.remove(STORAGE_KEYS.ACTIVE_MEMBER);

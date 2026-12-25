@@ -1,0 +1,575 @@
+import { getSupabase } from '../core/supabase-client.js';
+import { setDirectoryCache, state } from '../core/state.js';
+
+function reqClient() {
+  const sb = getSupabase();
+  if (!sb) throw new Error('Supabase가 설정되지 않았습니다.');
+  return sb;
+}
+
+function assertNoError(error, ctx) {
+  if (error) throw new Error(`${ctx}: ${error.message}`);
+}
+
+// =====================================================================
+// 공통 디렉터리 로드 (교사 / 학생 목록)
+// =====================================================================
+export async function loadDirectories() {
+  const sb = reqClient();
+  const [mRes, sRes] = await Promise.all([
+    sb
+      .from('teacher_members')
+      .select('*')
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .order('display_name', { ascending: true }),
+    sb
+      .from('teacher_students')
+      .select('*')
+      .eq('is_active', true)
+      .order('class_name', { ascending: true })
+      .order('grade', { ascending: true })
+      .order('name', { ascending: true }),
+  ]);
+  assertNoError(mRes.error, '교사 목록 조회 실패');
+  assertNoError(sRes.error, '학생 목록 조회 실패');
+  setDirectoryCache(mRes.data || [], sRes.data || []);
+  return { members: mRes.data || [], students: sRes.data || [] };
+}
+
+// =====================================================================
+// 교사 / 학생 프로필 & 임원 전용 교사 특이사항
+// =====================================================================
+export async function upsertMember(payload, id = null) {
+  const sb = reqClient();
+  if (id) {
+    const { data, error } = await sb
+      .from('teacher_members')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+    assertNoError(error, '교사 정보 수정 실패');
+    await loadDirectories();
+    return data;
+  }
+  const { data, error } = await sb
+    .from('teacher_members')
+    .insert(payload)
+    .select()
+    .single();
+  assertNoError(error, '교사 등록 실패');
+  await loadDirectories();
+  return data;
+}
+
+export async function deleteMember(id) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_members').delete().eq('id', id);
+  assertNoError(error, '교사 삭제 실패');
+  await loadDirectories();
+}
+
+export async function loadMemberPrivateNotes() {
+  if (state.role !== 'admin') return new Map();
+  const sb = reqClient();
+  const { data, error } = await sb.from('teacher_member_private_notes').select('*');
+  assertNoError(error, '교사 특이사항 조회 실패');
+  return new Map((data || []).map((r) => [r.member_id, r]));
+}
+
+export async function saveMemberPrivateNote(memberId, specialNote) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_member_private_notes').upsert(
+    {
+      member_id: memberId,
+      special_note: specialNote,
+      updated_by_member_id: state.activeMember?.id || null,
+    },
+    { onConflict: 'member_id' },
+  );
+  assertNoError(error, '교사 특이사항 저장 실패');
+}
+
+export async function upsertStudent(payload, id = null) {
+  const sb = reqClient();
+  if (id) {
+    const { data, error } = await sb
+      .from('teacher_students')
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+    assertNoError(error, '학생 정보 수정 실패');
+    await loadDirectories();
+    return data;
+  }
+  const { data, error } = await sb
+    .from('teacher_students')
+    .insert(payload)
+    .select()
+    .single();
+  assertNoError(error, '학생 등록 실패');
+  await loadDirectories();
+  return data;
+}
+
+export async function deleteStudent(id) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_students').delete().eq('id', id);
+  assertNoError(error, '학생 삭제 실패');
+  await loadDirectories();
+}
+
+// =====================================================================
+// 학생 출석부
+// =====================================================================
+export async function loadAllStudentAttendance() {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_student_attendance')
+    .select('*')
+    .order('week_sunday', { ascending: true });
+  assertNoError(error, '학생 출석부 조회 실패');
+  return data || [];
+}
+
+export async function upsertStudentAttendance(row) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_student_attendance')
+    .upsert(
+      {
+        ...row,
+        checked_by_member_id: state.activeMember?.id || null,
+      },
+      { onConflict: 'student_id,week_sunday' },
+    )
+    .select()
+    .single();
+  assertNoError(error, '학생 출석 저장 실패');
+  return data;
+}
+
+export async function bulkSetStudentNoMeeting(studentIds, weekSunday) {
+  if (!studentIds.length) return;
+  const sb = reqClient();
+  const rows = studentIds.map((student_id) => ({
+    student_id,
+    week_sunday: weekSunday,
+    sat_status: 'no_meeting',
+    sun_am_status: 'no_meeting',
+    sun_pm_status: 'no_meeting',
+    checked_by_member_id: state.activeMember?.id || null,
+  }));
+  const { error } = await sb
+    .from('teacher_student_attendance')
+    .upsert(rows, { onConflict: 'student_id,week_sunday' });
+  assertNoError(error, '일괄 모임없음 처리 실패');
+}
+
+// =====================================================================
+// [임원 전용] 교사 출석부 · 짝꿍 · 회비 · 지각비/벌금 자동 정산
+// =====================================================================
+export async function loadAllStaffAttendance() {
+  if (state.role !== 'admin') return [];
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_staff_attendance')
+    .select('*')
+    .order('week_sunday', { ascending: true });
+  assertNoError(error, '교사 출석부 조회 실패');
+  return data || [];
+}
+
+export async function loadBuddyPairs() {
+  if (state.role !== 'admin') return [];
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_buddy_pairs')
+    .select('*')
+    .eq('is_active', true)
+    .order('created_at', { ascending: true });
+  assertNoError(error, '지각 짝꿍 조회 실패');
+  return data || [];
+}
+
+export async function saveBuddyPair(memberAId, memberBId, existingId = null) {
+  const sb = reqClient();
+  if (existingId) {
+    const { error } = await sb
+      .from('teacher_buddy_pairs')
+      .update({ member_a_id: memberAId, member_b_id: memberBId })
+      .eq('id', existingId);
+    assertNoError(error, '짝꿍 수정 실패');
+    return;
+  }
+  const { error } = await sb
+    .from('teacher_buddy_pairs')
+    .insert({ member_a_id: memberAId, member_b_id: memberBId, is_active: true });
+  assertNoError(error, '짝꿍 추가 실패');
+}
+
+export async function deleteBuddyPair(id) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_buddy_pairs').delete().eq('id', id);
+  assertNoError(error, '짝꿍 삭제 실패');
+}
+
+export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_staff_attendance')
+    .upsert(
+      {
+        ...row,
+        checked_by_member_id: state.activeMember?.id || null,
+      },
+      { onConflict: 'member_id,week_sunday' },
+    )
+    .select()
+    .single();
+  assertNoError(error, '교사 출석 저장 실패');
+
+  const memberId = row.member_id;
+  const weekSunday = row.week_sunday;
+
+  // 1) 주일 오전 교사모임 지각 + 지각비O -> 본인 5,000원 + 짝꿍 5,000원
+  const isLateFee = row.sun_am_status === 'late' && Boolean(row.sun_am_late_fee);
+  const buddyPair = (buddyPairs || []).find(
+    (p) => p.member_a_id === memberId || p.member_b_id === memberId,
+  );
+  const buddyId = buddyPair
+    ? buddyPair.member_a_id === memberId
+      ? buddyPair.member_b_id
+      : buddyPair.member_a_id
+    : null;
+
+  if (isLateFee) {
+    const upserts = [
+      {
+        member_id: memberId,
+        week_sunday: weekSunday,
+        fine_type: 'late_self',
+        source_member_id: memberId,
+        amount: 5000,
+        memo: '주일 오전 교사모임 본인 지각비',
+      },
+    ];
+    if (buddyId) {
+      upserts.push({
+        member_id: buddyId,
+        week_sunday: weekSunday,
+        fine_type: 'late_buddy',
+        source_member_id: memberId,
+        amount: 5000,
+        memo: '주일 오전 교사모임 짝꿍 지각비',
+      });
+    }
+    const { error: fErr } = await sb
+      .from('teacher_staff_fines')
+      .upsert(upserts, {
+        onConflict: 'member_id,week_sunday,fine_type,source_member_id',
+        ignoreDuplicates: true,
+      });
+    assertNoError(fErr, '지각비 자동 등록 실패');
+  } else {
+    // 지각비 해제 시 아직 미납인 해당 주 지각비 자동 제거
+    await sb
+      .from('teacher_staff_fines')
+      .delete()
+      .eq('week_sunday', weekSunday)
+      .eq('source_member_id', memberId)
+      .in('fine_type', ['late_self', 'late_buddy'])
+      .eq('is_paid', false);
+  }
+
+  // 2) 분반지도안 발표 실패 (2,000원)
+  if (row.lesson_plan_fail) {
+    await sb.from('teacher_staff_fines').upsert(
+      {
+        member_id: memberId,
+        week_sunday: weekSunday,
+        fine_type: 'lesson_plan_fail',
+        source_member_id: memberId,
+        amount: 2000,
+        memo: '주일 오전 분반지도안 발표 실패 벌금',
+      },
+      {
+        onConflict: 'member_id,week_sunday,fine_type,source_member_id',
+        ignoreDuplicates: true,
+      },
+    );
+  } else {
+    await sb
+      .from('teacher_staff_fines')
+      .delete()
+      .eq('member_id', memberId)
+      .eq('week_sunday', weekSunday)
+      .eq('fine_type', 'lesson_plan_fail')
+      .eq('is_paid', false);
+  }
+
+  // 3) 암송 발표 실패 (2,000원)
+  if (row.memory_verse_fail) {
+    await sb.from('teacher_staff_fines').upsert(
+      {
+        member_id: memberId,
+        week_sunday: weekSunday,
+        fine_type: 'memory_verse_fail',
+        source_member_id: memberId,
+        amount: 2000,
+        memo: '주일 오전 암송 발표 실패 벌금',
+      },
+      {
+        onConflict: 'member_id,week_sunday,fine_type,source_member_id',
+        ignoreDuplicates: true,
+      },
+    );
+  } else {
+    await sb
+      .from('teacher_staff_fines')
+      .delete()
+      .eq('member_id', memberId)
+      .eq('week_sunday', weekSunday)
+      .eq('fine_type', 'memory_verse_fail')
+      .eq('is_paid', false);
+  }
+
+  return data;
+}
+
+export async function bulkSetStaffNoMeeting(memberIds, weekSunday) {
+  if (!memberIds.length) return;
+  const sb = reqClient();
+  const rows = memberIds.map((member_id) => ({
+    member_id,
+    week_sunday: weekSunday,
+    wed_status: 'no_meeting',
+    thu_status: 'no_meeting',
+    sat_prayer_status: 'no_meeting',
+    sat_fellowship_status: 'no_meeting',
+    sun_am_status: 'no_meeting',
+    sun_pm_status: 'no_meeting',
+    sun_am_late_fee: false,
+    checked_by_member_id: state.activeMember?.id || null,
+  }));
+  const { error } = await sb
+    .from('teacher_staff_attendance')
+    .upsert(rows, { onConflict: 'member_id,week_sunday' });
+  assertNoError(error, '교사 일괄 모임없음 처리 실패');
+}
+
+export async function loadStaffDues(yearMonth) {
+  if (state.role !== 'admin') return [];
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_staff_dues')
+    .select('*')
+    .eq('year_month', yearMonth);
+  assertNoError(error, '교사회비 조회 실패');
+  return data || [];
+}
+
+export async function toggleStaffDues(memberId, yearMonth, amount, isPaid) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_staff_dues').upsert(
+    {
+      member_id: memberId,
+      year_month: yearMonth,
+      amount,
+      is_paid: isPaid,
+      paid_at: isPaid ? new Date().toISOString() : null,
+      updated_by_member_id: state.activeMember?.id || null,
+    },
+    { onConflict: 'member_id,year_month' },
+  );
+  assertNoError(error, '회비 납부 상태 저장 실패');
+}
+
+export async function loadStaffFines() {
+  if (state.role !== 'admin') return [];
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_staff_fines')
+    .select('*')
+    .order('week_sunday', { ascending: false })
+    .order('created_at', { ascending: false });
+  assertNoError(error, '지각비/벌금 내역 조회 실패');
+  return data || [];
+}
+
+export async function toggleFinePaid(fineId, isPaid) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_staff_fines')
+    .update({
+      is_paid: isPaid,
+      paid_at: isPaid ? new Date().toISOString() : null,
+    })
+    .eq('id', fineId);
+  assertNoError(error, '납부 상태 변경 실패');
+}
+
+// =====================================================================
+// 성경읽기표
+// =====================================================================
+export async function loadAllBibleReading() {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_bible_reading')
+    .select('*')
+    .order('read_date', { ascending: true });
+  assertNoError(error, '성경읽기표 조회 실패');
+  return data || [];
+}
+
+export async function setBibleReading(studentId, readDate, weekSunday, isRead) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_bible_reading').upsert(
+    {
+      student_id: studentId,
+      read_date: readDate,
+      week_sunday: weekSunday,
+      is_read: isRead,
+      checked_by_member_id: state.activeMember?.id || null,
+    },
+    { onConflict: 'student_id,read_date' },
+  );
+  assertNoError(error, '성경읽기 저장 실패');
+}
+
+// =====================================================================
+// 심방 / 전도 / 기도 / 묵상릴레이 / 캘린더 / 공지사항 공통 CRUD
+// =====================================================================
+export async function listTable(table, orderCol = 'created_at', ascending = false) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from(table)
+    .select('*')
+    .order(orderCol, { ascending });
+  assertNoError(error, `${table} 조회 실패`);
+  return data || [];
+}
+
+export async function saveRow(table, payload, id = null) {
+  const sb = reqClient();
+  if (id) {
+    const { data, error } = await sb
+      .from(table)
+      .update(payload)
+      .eq('id', id)
+      .select()
+      .single();
+    assertNoError(error, '수정 실패');
+    return data;
+  }
+  const { data, error } = await sb
+    .from(table)
+    .insert(payload)
+    .select()
+    .single();
+  assertNoError(error, '등록 실패');
+  return data;
+}
+
+export async function deleteRow(table, id) {
+  const sb = reqClient();
+  const { error } = await sb.from(table).delete().eq('id', id);
+  assertNoError(error, '삭제 실패');
+}
+
+export async function upsertPrayerBanner(key, title, content) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_prayer_banners').upsert(
+    {
+      key,
+      title,
+      content,
+      updated_by_member_id: state.activeMember?.id || null,
+    },
+    { onConflict: 'key' },
+  );
+  assertNoError(error, '기도 배너 저장 실패');
+}
+
+export async function loadMeditationSchedule() {
+  const sb = reqClient();
+  const [cfgRes, ovRes] = await Promise.all([
+    sb.from('teacher_meditation_config').select('*').eq('id', 'default').maybeSingle(),
+    sb.from('teacher_meditation_overrides').select('*'),
+  ]);
+  assertNoError(cfgRes.error, '묵상순번 설정 조회 실패');
+  assertNoError(ovRes.error, '묵상순번 변경 내역 조회 실패');
+  return {
+    config: cfgRes.data || {
+      id: 'default',
+      start_sunday: '2027-01-03',
+      brother_order: [],
+      sister_order: [],
+    },
+    overridesMap: new Map((ovRes.data || []).map((r) => [r.week_sunday, r])),
+  };
+}
+
+export async function saveMeditationConfig(startSunday, brotherOrder, sisterOrder) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_meditation_config').upsert(
+    {
+      id: 'default',
+      start_sunday: startSunday,
+      brother_order: brotherOrder,
+      sister_order: sisterOrder,
+      updated_by_member_id: state.activeMember?.id || null,
+    },
+    { onConflict: 'id' },
+  );
+  assertNoError(error, '묵상순번 저장 실패');
+}
+
+export async function saveMeditationOverride(weekSunday, brotherId, sisterId, memo = '') {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_meditation_overrides').upsert(
+    {
+      week_sunday: weekSunday,
+      brother_member_id: brotherId || null,
+      sister_member_id: sisterId || null,
+      memo,
+    },
+    { onConflict: 'week_sunday' },
+  );
+  assertNoError(error, '특정 주 묵상순번 변경 실패');
+}
+
+export async function deleteMeditationOverride(weekSunday) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_meditation_overrides')
+    .delete()
+    .eq('week_sunday', weekSunday);
+  assertNoError(error, '묵상순번 수동 변경 해제 실패');
+}
+
+export async function loadWeeklyLessons() {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_weekly_lessons')
+    .select('*')
+    .order('week_sunday', { ascending: true });
+  assertNoError(error, '주차별 공과 조회 실패');
+  return new Map((data || []).map((r) => [r.week_sunday, r]));
+}
+
+export async function saveWeeklyLesson(weekSunday, lessonTitle, memoryVerse) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_weekly_lessons').upsert(
+    {
+      week_sunday: weekSunday,
+      lesson_title: lessonTitle,
+      memory_verse: memoryVerse,
+      updated_by_member_id: state.activeMember?.id || null,
+    },
+    { onConflict: 'week_sunday' },
+  );
+  assertNoError(error, '주차별 공과/암송 저장 실패');
+}
