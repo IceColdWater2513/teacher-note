@@ -359,6 +359,7 @@ create table if not exists public.teacher_prayer_banners (
   key text primary key check (key in ('family_evangelism', 'sat_prayer')),
   title text not null,
   content text not null default '',
+  photo_path text not null default '',
   updated_by_member_id uuid references public.teacher_members(id) on delete set null,
   updated_at timestamptz not null default now()
 );

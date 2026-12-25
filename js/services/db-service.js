@@ -516,13 +516,14 @@ export async function deleteRow(table, id) {
   assertNoError(error, '삭제 실패');
 }
 
-export async function upsertPrayerBanner(key, title, content) {
+export async function upsertPrayerBanner(key, title, content, photoPath = '') {
   const sb = reqClient();
   const { error } = await sb.from('teacher_prayer_banners').upsert(
     {
       key,
       title,
       content,
+      photo_path: photoPath,
       updated_by_member_id: state.activeMember?.id || null,
     },
     { onConflict: 'key' },

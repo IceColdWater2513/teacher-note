@@ -600,14 +600,15 @@ export async function renderPrayerView(container, params) {
   let search = '';
 
   const renderBanner = (key, defaultTitle) => {
-    const b = bannerMap.get(key) || { key, title: defaultTitle, content: '' };
+    const b = bannerMap.get(key) || { key, title: defaultTitle, content: '', photo_path: '' };
     return `
       <section class="card card-strong">
         <div class="card-header">
           <h2 class="card-title">${escapeHtml(b.title || defaultTitle)}</h2>
           <button type="button" class="btn btn-secondary btn-sm" data-edit-banner="${key}">수정</button>
         </div>
-        <p class="post-body">${escapeHtml(b.content || '등록된 내용이 없습니다.')}</p>
+        ${b.content ? `<p class="post-body">${escapeHtml(b.content)}</p>` : (!b.photo_path ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
+        ${b.photo_path ? `<img class="post-photo" data-media-path="${escapeHtml(b.photo_path)}" alt="${escapeHtml(b.title || defaultTitle)} 사진">` : ''}
         ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${(b.updated_at || '').slice(0, 10)})</div>` : ''}
       </section>
     `;
@@ -676,30 +677,60 @@ export async function renderPrayerView(container, params) {
       </section>
     `;
 
+    hydratePrivateImages(container);
+
     container.querySelectorAll('[data-edit-banner]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.editBanner;
         const defTitle = key === 'family_evangelism' ? '교사 가족전도 합심기도' : '토요 기도모임 기도제목';
-        const cur = bannerMap.get(key) || { title: defTitle, content: '' };
+        const cur = bannerMap.get(key) || { title: defTitle, content: '', photo_path: '' };
         const modal = openModal(
           `${cur.title || defTitle} 수정`,
           `
             <form id="banner-form">
               <div class="field"><label>내용</label><textarea name="content" rows="8">${escapeHtml(cur.content || '')}</textarea></div>
-              <button type="submit" class="btn btn-block">저장</button>
+              <div class="field">
+                <label>사진 첨부 / 변경 (선택)</label>
+                <input name="photo" type="file" accept="image/*">
+              </div>
+              ${
+                cur.photo_path
+                  ? `<div class="field">
+                       <img class="post-photo" data-media-path="${escapeHtml(cur.photo_path)}" alt="현재 첨부 사진" style="max-height:180px;">
+                       <label style="margin-top:6px;">
+                         <input type="checkbox" name="remove_photo" style="width:auto;min-height:auto;">
+                         현재 사진 삭제
+                       </label>
+                     </div>`
+                  : ''
+              }
+              <button type="submit" class="btn btn-block" id="banner-submit">저장</button>
             </form>
           `,
         );
+        hydratePrivateImages(modal);
         modal.querySelector('#banner-form').addEventListener('submit', async (e) => {
           e.preventDefault();
-          const content = modal.querySelector('textarea').value.trim();
+          const submitBtn = modal.querySelector('#banner-submit');
+          const fd = new FormData(e.currentTarget);
+          const content = String(fd.get('content') || '').trim();
+          const photoFile = fd.get('photo');
+          const removePhoto = fd.get('remove_photo') === 'on';
+          submitBtn.disabled = true;
+          submitBtn.textContent = '저장 중...';
           try {
-            await upsertPrayerBanner(key, cur.title || defTitle, content);
+            let photoPath = removePhoto ? '' : (cur.photo_path || '');
+            if (photoFile && photoFile.size > 0) {
+              photoPath = await uploadPrivateImage('prayer-banners', photoFile);
+            }
+            await upsertPrayerBanner(key, cur.title || defTitle, content, photoPath);
             closeModal();
             showToast('저장되었습니다.', 'success');
             await renderPrayerView(container, new URLSearchParams());
           } catch (err) {
             showToast(err.message, 'error');
+            submitBtn.disabled = false;
+            submitBtn.textContent = '저장';
           }
         });
       });
