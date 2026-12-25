@@ -640,7 +640,9 @@ function renderStaffCheck(bodyEl, ctx) {
               <div class="row-between">
                 <div class="row-gap">
                   <strong>${escapeHtml(m.display_name)}T</strong>
-                  ${m.class_name ? `<span class="badge">${escapeHtml(m.class_name)}</span>` : `<span class="badge">${escapeHtml(m.position || '임원')}</span>`}
+                  ${m.position ? `<span class="badge">${escapeHtml(m.position)}</span>` : ''}
+                  ${m.class_name ? `<span class="badge">${escapeHtml(m.class_name)}</span>` : ''}
+                  ${!m.position && !m.class_name ? `<span class="badge">${m.role_hint === 'admin' ? '임원' : '교사'}</span>` : ''}
                   ${complete ? `<span class="badge badge-success">입력완료</span>` : `<span class="badge badge-warning">미완료</span>`}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>

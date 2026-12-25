@@ -37,8 +37,8 @@ export function renderPhotoBox(photoPath, label = '사진', sizeClass = 'photo-t
   if (photoPath) {
     return `<img class="${sizeClass}" data-media-path="${escapeHtml(photoPath)}" alt="${escapeHtml(label)}">`;
   }
-  const initial = escapeHtml((label || '-').slice(0, 2));
-  return `<span class="photo-placeholder ${sizeClass}">${initial}</span>`;
+  const fullLabel = escapeHtml(label || '-');
+  return `<span class="photo-placeholder ${sizeClass}">${fullLabel}</span>`;
 }
 
 export function openModal(title, bodyHtml) {
