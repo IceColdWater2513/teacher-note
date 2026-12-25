@@ -123,8 +123,8 @@ export async function renderBibleView(container, params) {
               </tr>
             </thead>
             <tbody>
-              ${filteredStudents
-                .map((st) => {
+              ${(() => {
+                const renderRow = (st) => {
                   let wkCnt = 0;
                   const cells = weekDates
                     .map((d) => {
@@ -152,8 +152,22 @@ export async function renderBibleView(container, params) {
                       <td style="text-align:center;font-weight:700;">${wkCnt} / 7</td>
                     </tr>
                   `;
-                })
-                .join('')}
+                };
+
+                if (selectedClass !== 'ALL') {
+                  return filteredStudents.map(renderRow).join('');
+                }
+                return classes
+                  .map((cls) => {
+                    const grp = filteredStudents.filter((s) => s.class_name === cls);
+                    if (grp.length === 0) return '';
+                    return `
+                      <tr class="class-group-row"><td colspan="10">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+                      ${grp.map(renderRow).join('')}
+                    `;
+                  })
+                  .join('');
+              })()}
             </tbody>
           </table>
         </div>
@@ -233,9 +247,8 @@ export async function renderBibleView(container, params) {
             <table class="data-table">
               <thead><tr><th>학생</th><th>분반</th><th>누적 읽기 일수</th><th>연속 읽기</th><th>읽기율</th></tr></thead>
               <tbody>
-                ${studentRows
-                  .map(
-                    ({ st, stat }) => `
+                ${(() => {
+                  const renderRow = ({ st, stat }) => `
                     <tr>
                       <td><strong>${escapeHtml(st.name)}</strong> ${st.gender ? `(${st.gender})` : ''}</td>
                       <td>${escapeHtml(st.class_name)}</td>
@@ -243,9 +256,21 @@ export async function renderBibleView(container, params) {
                       <td>${stat.streak}일</td>
                       <td>${stat.pct}%</td>
                     </tr>
-                  `,
-                  )
-                  .join('')}
+                  `;
+                  if (selectedClass !== 'ALL') {
+                    return studentRows.map(renderRow).join('');
+                  }
+                  return classes
+                    .map((cls) => {
+                      const grp = studentRows.filter((r) => r.st.class_name === cls);
+                      if (grp.length === 0) return '';
+                      return `
+                        <tr class="class-group-row"><td colspan="5">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+                        ${grp.map(renderRow).join('')}
+                      `;
+                    })
+                    .join('');
+                })()}
               </tbody>
             </table>
           </div>

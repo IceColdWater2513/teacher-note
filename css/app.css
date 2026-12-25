@@ -439,6 +439,30 @@
   border-bottom: 0;
 }
 
+.class-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--color-primary);
+  color: #ffffff;
+  padding: 7px 12px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  margin: 14px 0 8px;
+}
+
+.class-group-header:first-child {
+  margin-top: 0;
+}
+
+.data-table tr.class-group-row td {
+  background: var(--color-primary);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 6px 10px;
+}
+
 .dues-table th,
 .dues-table td {
   padding: 5px 4px;

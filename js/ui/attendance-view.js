@@ -305,8 +305,8 @@ function renderStudentCheck(bodyEl, ctx) {
     </div>
 
     <div id="stu-att-list">
-      ${students
-        .map((st) => {
+      ${(() => {
+        const renderCard = (st) => {
           const rec = stuWeekMap.get(`${st.id}_${selectedWeek}`) || {
             student_id: st.id,
             week_sunday: selectedWeek,
@@ -394,8 +394,31 @@ function renderStudentCheck(bodyEl, ctx) {
               </div>
             </div>
           `;
-        })
-        .join('')}
+        };
+
+        if (selectedClass !== 'ALL') {
+          return students.map(renderCard).join('');
+        }
+
+        // 전체 분반 조회 시 분반별 헤더 바 구분
+        const classOrder = [...new Set([...classes, ...students.map((s) => s.class_name)])];
+        return classOrder
+          .map((cls) => {
+            const grp = students.filter((s) => s.class_name === cls);
+            if (grp.length === 0) return '';
+            const doneCnt = grp.filter((st) =>
+              isStudentWeekComplete(stuWeekMap.get(`${st.id}_${selectedWeek}`)),
+            ).length;
+            return `
+              <div class="class-group-header">
+                <span>${escapeHtml(cls || '미배정')} (${grp.length}명)</span>
+                <span>입력완료 ${doneCnt} / ${grp.length}명</span>
+              </div>
+              ${grp.map(renderCard).join('')}
+            `;
+          })
+          .join('');
+      })()}
     </div>
   `;
 
@@ -535,8 +558,8 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, onCh
           </tr>
         </thead>
         <tbody>
-          ${students
-            .map((st) => {
+          ${(() => {
+            const renderRow = (st) => {
               const s = computeEntityAttendanceStats(
                 stuByStudent.get(st.id) || [],
                 STUDENT_SESSIONS,
@@ -559,8 +582,22 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, onCh
                   <td>${fmtStat(s.extras.memoryVerse)}</td>
                 </tr>
               `;
-            })
-            .join('')}
+            };
+
+            if (selectedClass !== 'ALL') {
+              return students.map(renderRow).join('');
+            }
+            return classes
+              .map((cls) => {
+                const grp = students.filter((s) => s.class_name === cls);
+                if (grp.length === 0) return '';
+                return `
+                  <tr class="class-group-row"><td colspan="13">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+                  ${grp.map(renderRow).join('')}
+                `;
+              })
+              .join('');
+          })()}
         </tbody>
       </table>
     </div>
