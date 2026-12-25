@@ -502,6 +502,14 @@ export async function saveRow(table, payload, id = null) {
   return data;
 }
 
+export async function insertRows(table, rows) {
+  if (!Array.isArray(rows) || rows.length === 0) return [];
+  const sb = reqClient();
+  const { data, error } = await sb.from(table).insert(rows).select();
+  assertNoError(error, '일괄 등록 실패');
+  return data || [];
+}
+
 export async function deleteRow(table, id) {
   const sb = reqClient();
   const { error } = await sb.from(table).delete().eq('id', id);

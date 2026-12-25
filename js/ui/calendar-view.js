@@ -9,6 +9,7 @@ import {
 import {
   deleteMeditationOverride,
   deleteRow,
+  insertRows,
   listTable,
   loadMeditationSchedule,
   saveMeditationConfig,
@@ -119,7 +120,10 @@ export async function renderCalendarView(container) {
             <h2 class="card-title">${viewYear}년 ${viewMonth}월</h2>
             <button type="button" class="btn btn-secondary btn-sm" id="cal-next">다음달</button>
           </div>
-          <button type="button" class="btn btn-sm" id="btn-new-event">일정 추가</button>
+          <div class="row-gap">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-events">여러 일정 입력(표)</button>
+            <button type="button" class="btn btn-sm" id="btn-new-event">일정 추가</button>
+          </div>
         </div>
 
         <div class="toolbar">
@@ -218,6 +222,9 @@ export async function renderCalendarView(container) {
     const openAdd = () => openEventModal(null, selectedDate, () => renderCalendarView(container));
     container.querySelector('#btn-new-event')?.addEventListener('click', openAdd);
     container.querySelector('#btn-add-on-day')?.addEventListener('click', openAdd);
+    container.querySelector('#btn-bulk-events')?.addEventListener('click', () => {
+      openBulkEventsModal(selectedDate, () => renderCalendarView(container));
+    });
 
     container.querySelectorAll('[data-evedit]').forEach((b) => {
       b.addEventListener('click', () => {
@@ -267,9 +274,21 @@ function openEventModal(existing, defaultDate, onSaved) {
         </div>
         <div class="field"><label>메모 (선택)</label><textarea name="memo" rows="3">${escapeHtml(existing?.memo || '')}</textarea></div>
         <button type="submit" class="btn btn-block">저장</button>
+        ${
+          !existing
+            ? `<div style="margin-top:8px;text-align:center;">
+                 <button type="button" class="btn btn-secondary btn-sm" id="btn-switch-bulk">여러 일정을 표로 한꺼번에 입력하기</button>
+               </div>`
+            : ''
+        }
       </form>
     `,
   );
+
+  modal.querySelector('#btn-switch-bulk')?.addEventListener('click', () => {
+    closeModal();
+    openBulkEventsModal(defaultDate, onSaved);
+  });
 
   modal.querySelector('#cal-event-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -297,6 +316,192 @@ function openEventModal(existing, defaultDate, onSaved) {
       showToast(err.message, 'error');
     }
   });
+}
+
+function openBulkEventsModal(defaultDate, onSaved) {
+  const modal = openModal('여러 일정 일괄 입력 (표 형식)', '');
+  const panel = modal.querySelector('.modal-panel');
+  panel?.classList.add('modal-wide');
+
+  const tagOptions = (selectedKey = 'youth') =>
+    TAGS.map(
+      (t) =>
+        `<option value="${t.key}" ${selectedKey === t.key ? 'selected' : ''}>${t.label}</option>`,
+    ).join('');
+
+  const createRowHtml = (dateVal = '', tagVal = 'youth') => `
+    <tr>
+      <td style="text-align:center;font-size:0.76rem;color:var(--color-text-muted);" data-row-num></td>
+      <td style="min-width:160px;"><input type="text" data-col="title" placeholder="일정제목 (필수)"></td>
+      <td style="min-width:128px;"><input type="date" data-col="event_date" value="${escapeHtml(dateVal)}"></td>
+      <td style="min-width:102px;"><input type="time" data-col="event_time"></td>
+      <td style="min-width:128px;"><select data-col="tag">${tagOptions(tagVal)}</select></td>
+      <td style="min-width:150px;"><input type="text" data-col="memo" placeholder="메모 (선택)"></td>
+      <td style="text-align:center;min-width:52px;"><button type="button" class="btn btn-danger btn-sm" data-row-del>삭제</button></td>
+    </tr>
+  `;
+
+  modal.querySelector('.modal-body').innerHTML = `
+    <p class="card-desc" style="margin-bottom:10px;">
+      일정제목이 비어 있는 줄은 저장 시 자동으로 건너뜁니다. 아래 <strong>+ 1행 / + 5행 추가</strong>로 원하는 만큼 늘려 한 번에 저장하세요.
+    </p>
+    <div class="toolbar">
+      <button type="button" class="btn btn-secondary btn-sm" id="bulk-add-1">+ 1행 추가</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="bulk-add-5">+ 5행 추가</button>
+      <span style="margin-left:auto;font-size:0.8rem;font-weight:700;">전체 태그 일괄 적용:</span>
+      <select id="bulk-tag-all">${tagOptions('youth')}</select>
+      <button type="button" class="btn btn-secondary btn-sm" id="bulk-apply-tag">적용</button>
+    </div>
+
+    <div class="table-wrap">
+      <table class="data-table bulk-table">
+        <thead>
+          <tr>
+            <th style="text-align:center;width:36px;">#</th>
+            <th>일정제목 (필수)</th>
+            <th>날짜 (필수)</th>
+            <th>시간 (선택)</th>
+            <th>태그 (필수)</th>
+            <th>메모 (선택)</th>
+            <th style="text-align:center;">삭제</th>
+          </tr>
+        </thead>
+        <tbody id="bulk-tbody">
+          ${Array.from({ length: 5 }, (_, i) => createRowHtml(i === 0 ? defaultDate : '', 'youth')).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="row-between" style="margin-top:12px;">
+      <span class="meta-line" id="bulk-count-info">입력된 일정: 0건</span>
+      <div class="row-gap">
+        <button type="button" class="btn btn-secondary" data-modal-close>취소</button>
+        <button type="button" class="btn" id="bulk-save-btn">일괄 저장</button>
+      </div>
+    </div>
+  `;
+
+  const tbody = modal.querySelector('#bulk-tbody');
+  const countInfo = modal.querySelector('#bulk-count-info');
+  const saveBtn = modal.querySelector('#bulk-save-btn');
+
+  const refreshRowMeta = () => {
+    const trs = [...tbody.querySelectorAll('tr')];
+    let filled = 0;
+    trs.forEach((tr, idx) => {
+      const numCell = tr.querySelector('[data-row-num]');
+      if (numCell) numCell.textContent = String(idx + 1);
+      const title = tr.querySelector('[data-col="title"]')?.value.trim() || '';
+      if (title) filled++;
+    });
+    countInfo.textContent = `입력된 일정: ${filled}건`;
+  };
+
+  const addRows = (n) => {
+    const defaultTag = modal.querySelector('#bulk-tag-all').value || 'youth';
+    const html = Array.from({ length: n }, () => createRowHtml('', defaultTag)).join('');
+    tbody.insertAdjacentHTML('beforeend', html);
+    refreshRowMeta();
+  };
+
+  tbody.addEventListener('input', (e) => {
+    const tr = e.target.closest('tr');
+    if (tr) tr.classList.remove('row-invalid');
+    refreshRowMeta();
+  });
+
+  tbody.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-row-del]');
+    if (!delBtn) return;
+    const trs = tbody.querySelectorAll('tr');
+    if (trs.length <= 1) {
+      const tr = delBtn.closest('tr');
+      tr.querySelectorAll('input').forEach((inp) => { inp.value = ''; });
+      tr.classList.remove('row-invalid');
+    } else {
+      delBtn.closest('tr').remove();
+    }
+    refreshRowMeta();
+  });
+
+  modal.querySelector('#bulk-add-1').addEventListener('click', () => addRows(1));
+  modal.querySelector('#bulk-add-5').addEventListener('click', () => addRows(5));
+
+  modal.querySelector('#bulk-apply-tag').addEventListener('click', () => {
+    const tagVal = modal.querySelector('#bulk-tag-all').value;
+    tbody.querySelectorAll('select[data-col="tag"]').forEach((sel) => {
+      sel.value = tagVal;
+    });
+    showToast(`모든 행 태그를 '${TAG_LABEL[tagVal]}'(으)로 변경했습니다.`, 'info');
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    const trs = [...tbody.querySelectorAll('tr')];
+    const payloads = [];
+    let firstInvalidRow = null;
+    let invalidReason = '';
+
+    trs.forEach((tr, idx) => {
+      tr.classList.remove('row-invalid');
+      const title = tr.querySelector('[data-col="title"]').value.trim();
+      const event_date = tr.querySelector('[data-col="event_date"]').value;
+      const event_time = tr.querySelector('[data-col="event_time"]').value;
+      const tag = tr.querySelector('[data-col="tag"]').value || 'church';
+      const memo = tr.querySelector('[data-col="memo"]').value.trim();
+
+      if (!title && !memo) return; // 빈 줄은 자동 건너뜀
+
+      if (!title) {
+        tr.classList.add('row-invalid');
+        if (!firstInvalidRow) {
+          firstInvalidRow = idx + 1;
+          invalidReason = `${idx + 1}번 행의 일정제목을 입력해 주세요.`;
+        }
+        return;
+      }
+      if (!event_date) {
+        tr.classList.add('row-invalid');
+        if (!firstInvalidRow) {
+          firstInvalidRow = idx + 1;
+          invalidReason = `${idx + 1}번 행의 날짜를 선택해 주세요.`;
+        }
+        return;
+      }
+
+      payloads.push({
+        title,
+        event_date,
+        event_time,
+        tag,
+        memo,
+        author_member_id: state.activeMember?.id || null,
+      });
+    });
+
+    if (firstInvalidRow) {
+      showToast(invalidReason, 'error', 3600);
+      return;
+    }
+    if (payloads.length === 0) {
+      showToast('저장할 일정을 1개 이상 입력해 주세요.', 'error');
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = '저장 중...';
+    try {
+      await insertRows('teacher_calendar_events', payloads);
+      closeModal();
+      showToast(`${payloads.length}개의 일정이 한꺼번에 등록되었습니다.`, 'success', 3500);
+      onSaved();
+    } catch (err) {
+      showToast(err.message, 'error', 3600);
+      saveBtn.disabled = false;
+      saveBtn.textContent = '일괄 저장';
+    }
+  });
+
+  refreshRowMeta();
 }
 
 function openMeditationRotationModal(config, onSaved) {

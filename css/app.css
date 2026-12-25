@@ -794,6 +794,36 @@
   padding: 16px;
 }
 
+.modal-panel.modal-wide {
+  max-width: 920px;
+}
+
+.bulk-table th,
+.bulk-table td {
+  padding: 4px;
+  vertical-align: middle;
+}
+
+.bulk-table input,
+.bulk-table select {
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 6px;
+  border: 1px solid var(--color-border);
+  background: #ffffff;
+  font-size: 0.82rem;
+  outline: none;
+}
+
+.bulk-table input:focus,
+.bulk-table select:focus {
+  border-color: var(--color-primary);
+}
+
+.bulk-table tr.row-invalid td {
+  background: var(--color-danger-bg);
+}
+
 .modal-header {
   display: flex;
   align-items: center;
