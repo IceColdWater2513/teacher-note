@@ -71,7 +71,8 @@
 │     ├─ teachers-view.js               # 교사 명단/상세(연나이·만나이 + 임원 특이사항/심방/출석통계)
 │     ├─ posts-views.js                 # 심방(학생+임원교사), 전도, 기도(상단 합심/토요 + 학생), 묵상릴레이
 │     ├─ calendar-view.js               # 캘린더(5색 태그 + 2027 기본 정기일정) + 이번주/다음주 묵상순번 및 자동 로테이션
-│     └─ settings-view.js               # 사용자 변경, 로그아웃, 알림 켜기/끄기, iOS 안내, 임원 직접 푸시
+│     ├─ settings-view.js               # 사용자 변경, 로그아웃, 알림 켜기/끄기, iOS 안내, 임원 직접 푸시
+│     └─ push-target-picker.js          # 공용 푸시 수신 대상 선택기(전체/일반/임원/일부 교사 선택)
 ├─ supabase/
 │  ├─ config.toml                       # Edge Functions 3종 verify_jwt = false
 │  ├─ schema.sql                        # 22개 테이블 + SECURITY DEFINER + RPC + RLS + GRANT + Storage + 2027 기본일정
@@ -169,6 +170,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-26 (v2.19)`: `공지사항` 푸시 발송에도 **일부 교사 선택** 기능 적용 — 공용 수신 대상 선택기(`js/ui/push-target-picker.js`)로 분리하고, 공지 카드 `푸시 발송 [임원]` 클릭 시 제목·내용·수신 대상(`전체/일반/임원/일부 교사 선택`)을 선택해 보내는 모달 추가.
 - `2026-12-26 (v2.18)`: `설정` 화면 임원 전용 푸시 알림 직접 발송에 **일부 교사 선택** 기능 추가 — 교사 체크박스 명단, `전체 선택 / 알림ON만 선택 / 선택 해제` 버튼, 구독 상태(`알림ON`/`미구독`) 표시, `teacher-send-push` Edge Function `target_role: 'selected'` 빈 선택 방어 로직 추가 및 재배포.
 - `2026-12-26 (v2.17)`: O/△/X 출석표 기간 필터의 `1~3월` 및 `2027 전체`에도 `2026-12-27`(`26/12/27`)을 포함하도록 변경.
 - `2026-12-26 (v2.16)`: 출석부(학생·교사) 선택 주차 및 미입력 경고·출석 통계·월요일 08:00 리마인더(`teacher-cron-remind`)에 `2026-12-27` 주일 추가. O/△/X 출석표에서는 `경과·기록 주차`에만 `26/12/27`로 표시되고 `1~3월` 및 `2027 전체` 등 2027 기간 필터에는 포함되지 않도록 분리.

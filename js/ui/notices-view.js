@@ -14,7 +14,7 @@ import {
   uploadPrivateAttachment,
   uploadPrivateImage,
 } from '../services/media-service.js';
-import { sendPushNotification } from '../services/push-service.js';
+import { loadSubscribedMemberIds, sendPushNotification } from '../services/push-service.js';
 import {
   adminBadgeHtml,
   canEditPost,
@@ -24,6 +24,7 @@ import {
   openModal,
   showToast,
 } from './components.js';
+import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 
 export async function renderNoticesView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">공지사항을 불러오는 중...</p></div>`;
@@ -146,7 +147,7 @@ export async function renderNoticesView(container) {
                             }
                             ${
                               isAdmin()
-                                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="push" data-id="${n.id}">전체 푸시 ${adminBadgeHtml('임원')}</button>
+                                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="push" data-id="${n.id}">푸시 발송 ${adminBadgeHtml('임원')}</button>
                                    <button type="button" class="btn btn-secondary btn-sm" data-action="pin" data-id="${n.id}">${n.is_pinned ? '고정 해제' : '상단 고정'}</button>`
                                 : ''
                             }
@@ -261,27 +262,75 @@ export async function renderNoticesView(container) {
             btn.disabled = false;
           }
         } else if (action === 'push') {
-          if (!window.confirm(`"${item.title}" 공지를 모든 교사에게 푸시 알림으로 발송할까요?`)) return;
-          btn.disabled = true;
-          try {
-            const res = await sendPushNotification({
-              title: `[공지] ${item.title}`,
-              body: (item.content || '교사수첩에서 공지사항을 확인해 주세요.').slice(0, 140),
-              url: '#notices',
-              targetRole: 'all',
-            });
-            showToast(`발송 완료 (성공 ${res.sent} / 실패 ${res.failed} / 정리 ${res.cleaned})`, 'success', 3500);
-          } catch (err) {
-            showToast(err.message, 'error', 3500);
-          } finally {
-            btn.disabled = false;
-          }
+          await openNoticePushModal(item);
         }
       });
     });
   };
 
   render();
+}
+
+async function openNoticePushModal(item) {
+  const defaultTitle = `[공지] ${item.title}`;
+  const defaultBody = (item.content || '교사수첩에서 공지사항을 확인해 주세요.').slice(0, 140);
+  const subInfo = await loadSubscribedMemberIds();
+
+  const modal = openModal(
+    '공지사항 푸시 발송 (임원 전용)',
+    `
+      <form id="notice-push-form">
+        ${buildPushTargetPickerHtml('npush')}
+        <div class="field">
+          <label for="npush-title">알림 제목</label>
+          <input id="npush-title" type="text" required value="${escapeHtml(defaultTitle)}">
+        </div>
+        <div class="field">
+          <label for="npush-body">알림 내용</label>
+          <textarea id="npush-body" rows="3" required>${escapeHtml(defaultBody)}</textarea>
+        </div>
+        <button id="npush-submit" type="submit" class="btn btn-block">푸시 발송하기</button>
+      </form>
+    `,
+  );
+
+  const picker = bindPushTargetPicker(modal, subInfo, 'npush');
+
+  modal.querySelector('#notice-push-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { targetRole, targetMemberIds } = picker.getValue();
+    const title = modal.querySelector('#npush-title').value.trim();
+    const body = modal.querySelector('#npush-body').value.trim();
+    const submitBtn = modal.querySelector('#npush-submit');
+
+    if (!title || !body) return;
+    if (targetRole === 'selected' && targetMemberIds.length === 0) {
+      showToast('발송할 교사를 1명 이상 선택해 주세요.', 'error');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '발송 중...';
+    try {
+      const res = await sendPushNotification({
+        title,
+        body,
+        url: '#notices',
+        targetRole,
+        targetMemberIds,
+      });
+      if (res.total === 0) {
+        showToast('선택한 대상 중 알림을 켠 기기가 없습니다.', 'info', 3600);
+      } else {
+        showToast(`발송 완료 (성공 ${res.sent} / 실패 ${res.failed} / 정리 ${res.cleaned})`, 'success', 3600);
+      }
+      closeModal();
+    } catch (err) {
+      showToast(err.message, 'error', 3600);
+      submitBtn.disabled = false;
+      submitBtn.textContent = '푸시 발송하기';
+    }
+  });
 }
 
 function openNoticeModal(existing, nextTopPinOrder, onSaved) {
