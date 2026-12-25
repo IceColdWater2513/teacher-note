@@ -14,13 +14,14 @@ import {
   isStudentWeekComplete,
 } from '../core/stats-utils.js';
 import {
+  bulkSetStaffDuesForYear,
   bulkSetStaffNoMeeting,
   bulkSetStudentNoMeeting,
   deleteBuddyPair,
   loadAllStaffAttendance,
   loadAllStudentAttendance,
   loadBuddyPairs,
-  loadStaffDues,
+  loadStaffDuesForYear,
   loadStaffFines,
   saveBuddyPair,
   toggleFinePaid,
@@ -67,8 +68,7 @@ export async function renderAttendanceView(container, params) {
     ? params.get('week')
     : defaultWeek;
   let selectedClass = params.get('class') || myClass || 'ALL';
-  let selectedMonth = getTodayStr().slice(0, 7);
-  if (!selectedMonth.startsWith('2027-')) selectedMonth = '2027-01';
+  let selectedYear = '2027';
 
   container.innerHTML = `<div class="card"><p class="card-desc">출석부 데이터를 불러오는 중...</p></div>`;
 
@@ -79,21 +79,21 @@ export async function renderAttendanceView(container, params) {
     isAdmin() ? loadStaffFines() : Promise.resolve([]),
   ]);
 
-  let duesMonthList = isAdmin() ? await loadStaffDues(selectedMonth) : [];
+  let duesYearList = isAdmin() ? await loadStaffDuesForYear(selectedYear) : [];
 
   const reloadAll = async () => {
-    const [a1, a2, bp, fn, dm] = await Promise.all([
+    const [a1, a2, bp, fn, dy] = await Promise.all([
       loadAllStudentAttendance(),
       isAdmin() ? loadAllStaffAttendance() : Promise.resolve([]),
       isAdmin() ? loadBuddyPairs() : Promise.resolve([]),
       isAdmin() ? loadStaffFines() : Promise.resolve([]),
-      isAdmin() ? loadStaffDues(selectedMonth) : Promise.resolve([]),
+      isAdmin() ? loadStaffDuesForYear(selectedYear) : Promise.resolve([]),
     ]);
     stuAttAll.length = 0; stuAttAll.push(...a1);
     staffAttAll.length = 0; staffAttAll.push(...a2);
     buddyPairs.length = 0; buddyPairs.push(...bp);
     finesAll.length = 0; finesAll.push(...fn);
-    duesMonthList = dm;
+    duesYearList = dy;
     render();
   };
 
@@ -261,13 +261,13 @@ export async function renderAttendanceView(container, params) {
         renderStaffStats(bodyEl, { staffByMember });
       } else {
         renderStaffFinance(bodyEl, {
-          selectedMonth,
-          duesMonthList,
+          selectedYear,
+          duesYearList,
           finesAll,
           buddyPairs,
-          onChangeMonth: async (ym) => {
-            selectedMonth = ym;
-            duesMonthList = await loadStaffDues(selectedMonth);
+          onChangeYear: async (yr) => {
+            selectedYear = yr;
+            duesYearList = await loadStaffDuesForYear(selectedYear);
             render();
           },
           onReload: reloadAll,
@@ -848,8 +848,8 @@ function renderStaffStats(bodyEl, { staffByMember }) {
 }
 
 function renderStaffFinance(bodyEl, ctx) {
-  const { selectedMonth, duesMonthList, finesAll, buddyPairs } = ctx;
-  const duesMap = new Map(duesMonthList.map((d) => [d.member_id, d]));
+  const { selectedYear, duesYearList, finesAll, buddyPairs } = ctx;
+  const duesMap = new Map(duesYearList.map((d) => [`${d.member_id}_${d.year_month}`, d]));
 
   // 교사별 미납/총 벌금·지각비 집계
   const fineSummary = new Map();
@@ -861,7 +861,20 @@ function renderStaffFinance(bodyEl, ctx) {
     else s.unpaid += f.amount;
   }
 
-  const months2027 = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, '0')}`);
+  const monthCols = Array.from({ length: 12 }, (_, i) => ({
+    label: `${i + 1}월`,
+    ym: `${selectedYear}-${String(i + 1).padStart(2, '0')}`,
+  }));
+
+  const monthTotals = monthCols.map((mc) => {
+    let sum = 0;
+    for (const m of state.members) {
+      const d = duesMap.get(`${m.id}_${mc.ym}`);
+      if (d?.is_paid) sum += Number(d.amount || 0);
+    }
+    return sum;
+  });
+  const grandTotal = monthTotals.reduce((a, b) => a + b, 0);
 
   const fineTypeLabel = {
     late_self: '본인 지각비',
@@ -873,39 +886,73 @@ function renderStaffFinance(bodyEl, ctx) {
   bodyEl.innerHTML = `
     <section class="card card-admin">
       <div class="card-header">
-        <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">월별 교사회비 납부 체크</h3></div>
-        <select id="dues-month-sel">
-          ${months2027.map((ym) => `<option value="${ym}" ${ym === selectedMonth ? 'selected' : ''}>${ym}</option>`).join('')}
+        <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">${selectedYear}년 교사회비 현황표 (연간)</h3></div>
+        <select id="dues-year-sel">
+          ${['2026', '2027', '2028'].map((y) => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}년</option>`).join('')}
         </select>
       </div>
+      <p class="card-desc" style="margin-bottom:8px;">
+        각 월 칸을 눌러 <strong>3,000원</strong> 또는 <strong>5,000원</strong> 납부를 선택할 수 있습니다. (미납은 <code>-</code> 표시, 금액 미표시)
+      </p>
       <div class="table-wrap">
-        <table class="data-table">
+        <table class="data-table dues-table">
           <thead>
-            <tr><th>교사</th><th>구분</th><th>회비</th><th>납부 상태</th><th>처리</th></tr>
+            <tr>
+              <th>교사</th>
+              <th>구분</th>
+              ${monthCols.map((mc) => `<th>${mc.label}</th>`).join('')}
+              <th>합계</th>
+              <th>연납</th>
+            </tr>
           </thead>
           <tbody>
             ${state.members
               .map((m) => {
-                const isWorker = m.employment_status === '직장인';
-                const amt = isWorker ? 5000 : 3000;
-                const d = duesMap.get(m.id);
-                const paid = Boolean(d?.is_paid);
+                let paidMonths = 0;
+                let rowSum = 0;
+                const cells = monthCols
+                  .map((mc) => {
+                    const d = duesMap.get(`${m.id}_${mc.ym}`);
+                    const paid = Boolean(d?.is_paid);
+                    const amt = paid ? Number(d.amount || 0) : 0;
+                    if (paid) {
+                      paidMonths++;
+                      rowSum += amt;
+                    }
+                    return `
+                      <td>
+                        <button
+                          type="button"
+                          class="dues-cell-btn ${paid ? 'paid' : ''}"
+                          data-dues-cell="${m.id}"
+                          data-dues-ym="${mc.ym}"
+                          data-dues-paid="${paid}"
+                          data-dues-amt="${amt}"
+                        >${paid ? amt.toLocaleString() : '-'}</button>
+                      </td>
+                    `;
+                  })
+                  .join('');
+
                 return `
                   <tr>
                     <td><strong>${escapeHtml(m.display_name)}T</strong></td>
                     <td>${escapeHtml(m.employment_status || '비직장인')}</td>
-                    <td>${amt.toLocaleString()}원</td>
-                    <td>${paid ? `<span class="badge badge-success">납부완료</span>` : `<span class="badge badge-warning">미납</span>`}</td>
-                    <td>
-                      <button type="button" class="btn ${paid ? 'btn-secondary' : ''} btn-sm" data-toggle-dues="${m.id}" data-amt="${amt}" data-paid="${paid}">
-                        ${paid ? '미납으로 변경' : '납부완료 체크'}
-                      </button>
-                    </td>
+                    ${cells}
+                    <td><strong>${paidMonths}/12</strong><br>${rowSum > 0 ? `${rowSum.toLocaleString()}원` : '-'}</td>
+                    <td><button type="button" class="btn btn-secondary btn-sm" data-dues-annual="${m.id}">연납</button></td>
                   </tr>
                 `;
               })
               .join('')}
           </tbody>
+          <tfoot>
+            <tr style="background:var(--color-surface-sub);font-weight:700;">
+              <td colspan="2">월별 납부 합계</td>
+              ${monthTotals.map((s) => `<td>${s > 0 ? s.toLocaleString() : '-'}</td>`).join('')}
+              <td colspan="2">${grandTotal.toLocaleString()}원</td>
+            </tr>
+          </tfoot>
         </table>
       </div>
     </section>
@@ -995,22 +1042,109 @@ function renderStaffFinance(bodyEl, ctx) {
     </section>
   `;
 
-  bodyEl.querySelector('#dues-month-sel')?.addEventListener('change', (e) => ctx.onChangeMonth(e.target.value));
+  bodyEl.querySelector('#dues-year-sel')?.addEventListener('change', (e) => ctx.onChangeYear(e.target.value));
 
-  bodyEl.querySelectorAll('[data-toggle-dues]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      try {
-        await toggleStaffDues(
-          btn.dataset.toggleDues,
-          selectedMonth,
-          Number(btn.dataset.amt),
-          btn.dataset.paid !== 'true',
-        );
-        showToast('회비 상태가 변경되었습니다.', 'success');
-        await ctx.onReload();
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
+  bodyEl.querySelectorAll('[data-dues-cell]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const memberId = btn.dataset.duesCell;
+      const ym = btn.dataset.duesYm;
+      const isPaid = btn.dataset.duesPaid === 'true';
+      const curAmt = Number(btn.dataset.duesAmt || 0);
+      const member = state.membersById.get(memberId);
+      const mName = member ? `${member.display_name}T` : '교사';
+      const empLabel = member?.employment_status || '비직장인';
+
+      const modal = openModal(
+        `${mName} · ${ym} 교사회비`,
+        `
+          <p class="card-desc" style="margin-bottom:12px;">
+            현재 구분: <strong>${escapeHtml(empLabel)}</strong> (현재 상태: ${isPaid ? `납부완료 ${curAmt.toLocaleString()}원` : '미납'})
+          </p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="btn btn-block" data-pick-amt="3000">3,000원 납부 체크</button>
+            <button type="button" class="btn btn-block" data-pick-amt="5000">5,000원 납부 체크</button>
+            ${
+              isPaid
+                ? `<button type="button" class="btn btn-danger btn-block" data-pick-unpaid="true">미납 처리 (금액 해제)</button>`
+                : ''
+            }
+          </div>
+        `,
+      );
+
+      modal.querySelectorAll('[data-pick-amt]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          try {
+            await toggleStaffDues(memberId, ym, Number(b.dataset.pickAmt), true);
+            closeModal();
+            showToast(`${mName} ${ym} ${Number(b.dataset.pickAmt).toLocaleString()}원 납부 저장`, 'success');
+            await ctx.onReload();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      modal.querySelector('[data-pick-unpaid]')?.addEventListener('click', async () => {
+        try {
+          await toggleStaffDues(memberId, ym, 0, false);
+          closeModal();
+          showToast(`${mName} ${ym} 미납 처리되었습니다.`, 'info');
+          await ctx.onReload();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+  });
+
+  bodyEl.querySelectorAll('[data-dues-annual]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const memberId = btn.dataset.duesAnnual;
+      const member = state.membersById.get(memberId);
+      const mName = member ? `${member.display_name}T` : '교사';
+      const empLabel = member?.employment_status || '비직장인';
+
+      const modal = openModal(
+        `${mName} · ${selectedYear}년 연납 일괄 체크`,
+        `
+          <p class="card-desc" style="margin-bottom:12px;">
+            현재 구분: <strong>${escapeHtml(empLabel)}</strong><br>
+            선택한 금액으로 ${selectedYear}년 1월~12월 전체를 한 번에 처리합니다.
+          </p>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            <button type="button" class="btn btn-block" data-ann-amt="3000">1~12월 전체 3,000원 납부 (연 36,000원)</button>
+            <button type="button" class="btn btn-block" data-ann-amt="5000">1~12월 전체 5,000원 납부 (연 60,000원)</button>
+            <button type="button" class="btn btn-danger btn-block" data-ann-clear="true">1~12월 전체 미납 처리</button>
+          </div>
+        `,
+      );
+
+      modal.querySelectorAll('[data-ann-amt]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const amt = Number(b.dataset.annAmt);
+          try {
+            await bulkSetStaffDuesForYear(memberId, selectedYear, amt, true);
+            closeModal();
+            showToast(`${mName} ${selectedYear}년 전체 ${amt.toLocaleString()}원 연납 완료`, 'success');
+            await ctx.onReload();
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      modal.querySelector('[data-ann-clear]')?.addEventListener('click', async () => {
+        if (!window.confirm(`${mName} ${selectedYear}년 1~12월을 모두 미납으로 변경할까요?`)) return;
+        try {
+          await bulkSetStaffDuesForYear(memberId, selectedYear, 0, false);
+          closeModal();
+          showToast(`${mName} ${selectedYear}년 전체 미납 처리 완료`, 'info');
+          await ctx.onReload();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
     });
   });
 

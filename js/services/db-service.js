@@ -371,6 +371,35 @@ export async function loadStaffDues(yearMonth) {
   return data || [];
 }
 
+export async function loadStaffDuesForYear(year) {
+  if (state.role !== 'admin') return [];
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_staff_dues')
+    .select('*')
+    .like('year_month', `${year}-%`)
+    .order('year_month', { ascending: true });
+  assertNoError(error, '연간 교사회비 조회 실패');
+  return data || [];
+}
+
+export async function bulkSetStaffDuesForYear(memberId, year, amount, isPaid) {
+  const sb = reqClient();
+  const nowIso = isPaid ? new Date().toISOString() : null;
+  const rows = Array.from({ length: 12 }, (_, i) => ({
+    member_id: memberId,
+    year_month: `${year}-${String(i + 1).padStart(2, '0')}`,
+    amount,
+    is_paid: isPaid,
+    paid_at: nowIso,
+    updated_by_member_id: state.activeMember?.id || null,
+  }));
+  const { error } = await sb
+    .from('teacher_staff_dues')
+    .upsert(rows, { onConflict: 'member_id,year_month' });
+  assertNoError(error, '연간 회비 일괄 저장 실패');
+}
+
 export async function toggleStaffDues(memberId, yearMonth, amount, isPaid) {
   const sb = reqClient();
   const { error } = await sb.from('teacher_staff_dues').upsert(
