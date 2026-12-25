@@ -464,6 +464,59 @@
   padding: 6px 10px;
 }
 
+.matrix-table th,
+.matrix-table td {
+  padding: 4px 5px;
+  font-size: 0.76rem;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.matrix-table th.sticky-col,
+.matrix-table td.sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #ffffff;
+  text-align: left;
+  padding: 4px 8px;
+  border-right: 1px solid var(--color-border-strong);
+}
+
+.matrix-table thead th.sticky-col {
+  background: var(--color-surface-sub);
+  z-index: 3;
+}
+
+.sym-cell {
+  font-weight: 700;
+  min-width: 26px;
+}
+
+.sym-o {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.sym-tri {
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.sym-x {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.sym-nm {
+  background: var(--color-surface-sub);
+  color: var(--color-text-muted);
+}
+
+.sym-empty {
+  color: #c5cbd5;
+}
+
 .dues-table th,
 .dues-table td {
   padding: 5px 4px;

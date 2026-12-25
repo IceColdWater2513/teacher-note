@@ -244,7 +244,14 @@ export async function renderAttendanceView(container, params) {
           onReload: reloadAll,
         });
       } else {
-        renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, onChangeClass: (c) => { selectedClass = c; render(); } });
+        renderStudentStats(bodyEl, {
+          classes,
+          selectedClass,
+          stuByStudent,
+          stuAttAll,
+          stuWeekMap,
+          onChangeClass: (c) => { selectedClass = c; render(); },
+        });
       }
     } else if (isAdmin()) {
       if (subMode === 'check') {
@@ -258,7 +265,7 @@ export async function renderAttendanceView(container, params) {
           onReload: reloadAll,
         });
       } else if (subMode === 'stats') {
-        renderStaffStats(bodyEl, { staffByMember });
+        renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap });
       } else {
         renderStaffFinance(bodyEl, {
           selectedYear,
@@ -521,7 +528,177 @@ function renderStudentCheck(bodyEl, ctx) {
   });
 }
 
-function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, onChangeClass }) {
+const STUDENT_MATRIX_ITEMS = [
+  { key: 'sat_status', short: '토', label: '토요교제', kind: 'attendance' },
+  { key: 'sun_am_status', short: '공', label: '공과(주일오전)', kind: 'attendance' },
+  { key: 'sun_pm_status', short: '묵', label: '묵상교제(주일오후)', kind: 'attendance' },
+  { key: 'chambit', short: '빛', label: '참빛', kind: 'chambit' },
+  { key: 'offering', short: '헌', label: '헌금', kind: 'bool' },
+  { key: 'memory_verse', short: '암', label: '암송', kind: 'bool' },
+];
+
+const STAFF_MATRIX_ITEMS = [
+  { key: 'wed_status', short: '수', label: '수요 교사모임', kind: 'attendance' },
+  { key: 'thu_status', short: '목', label: '목요 참빛모임', kind: 'attendance' },
+  { key: 'sat_prayer_status', short: '기', label: '토요 기도모임', kind: 'attendance' },
+  { key: 'sat_fellowship_status', short: '토', label: '토요교제', kind: 'attendance' },
+  { key: 'sun_am_status', short: '오전', label: '주일 오전', kind: 'attendance' },
+  { key: 'sun_pm_status', short: '오후', label: '주일 오후', kind: 'attendance' },
+  { key: 'lesson_plan_done', short: '지도', label: '분반지도안', kind: 'bool' },
+];
+
+function getSymbolInfo(val, kind) {
+  if (kind === 'attendance') {
+    if (val === 'present') return { text: 'O', cls: 'sym-o', title: '출석' };
+    if (val === 'late') return { text: '△', cls: 'sym-tri', title: '지각' };
+    if (val === 'absent') return { text: 'X', cls: 'sym-x', title: '결석' };
+    if (val === 'no_meeting') return { text: '-', cls: 'sym-nm', title: '모임없음' };
+    return { text: '', cls: 'sym-empty', title: '미입력' };
+  }
+  if (kind === 'chambit') {
+    if (val === 'written') return { text: 'O', cls: 'sym-o', title: '작성했음' };
+    if (val === 'brought') return { text: '△', cls: 'sym-tri', title: '가지고는 왔음' };
+    if (val === 'none') return { text: 'X', cls: 'sym-x', title: '없음' };
+    return { text: '', cls: 'sym-empty', title: '미입력' };
+  }
+  if (val === true) return { text: 'O', cls: 'sym-o', title: 'O' };
+  if (val === false) return { text: 'X', cls: 'sym-x', title: 'X' };
+  return { text: '', cls: 'sym-empty', title: '미입력' };
+}
+
+function getMatrixWeeks(allRows, rangeKey) {
+  const all2027 = getSundays2027();
+  if (rangeKey === 'ALL') return all2027;
+  if (rangeKey === 'Q1') return all2027.filter((s) => s.slice(5, 7) <= '03');
+  if (rangeKey === 'Q2') return all2027.filter((s) => s.slice(5, 7) >= '04' && s.slice(5, 7) <= '06');
+  if (rangeKey === 'Q3') return all2027.filter((s) => s.slice(5, 7) >= '07' && s.slice(5, 7) <= '09');
+  if (rangeKey === 'Q4') return all2027.filter((s) => s.slice(5, 7) >= '10');
+
+  // 기본('recent'): 기록이 있는 주일 + 2027 경과 주일 (없으면 2027년 첫 4주 표시)
+  const set = new Set(getElapsedSundays2027(true));
+  for (const r of allRows || []) {
+    if (r.week_sunday) set.add(r.week_sunday);
+  }
+  const sorted = [...set].sort();
+  return sorted.length > 0 ? sorted : all2027.slice(0, 4);
+}
+
+function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabel, groupByClass, classes, weekMap, allRows, items, stateKeyPrefix }) {
+  let rangeKey = 'recent';
+  let itemKey = 'ALL';
+
+  const draw = () => {
+    const weeks = getMatrixWeeks(allRows, rangeKey);
+    const activeItems = itemKey === 'ALL' ? items : items.filter((it) => it.key === itemKey);
+    const isMulti = activeItems.length > 1;
+    const totalCols = 1 + weeks.length * activeItems.length;
+
+    const headHtml = isMulti
+      ? `<tr>
+           <th class="sticky-col" rowspan="2">${entityLabel}</th>
+           ${weeks.map((w) => `<th colspan="${activeItems.length}">${w.slice(5).replace('-', '/')}</th>`).join('')}
+         </tr>
+         <tr>
+           ${weeks.map(() => activeItems.map((it) => `<th title="${it.label}">${it.short}</th>`).join('')).join('')}
+         </tr>`
+      : `<tr>
+           <th class="sticky-col">${entityLabel}</th>
+           ${weeks.map((w) => `<th>${w.slice(5).replace('-', '/')}</th>`).join('')}
+         </tr>`;
+
+    const renderEntityRow = (ent) => {
+      const cells = weeks
+        .map((w) => {
+          const rec = weekMap.get(`${ent.id}_${w}`);
+          return activeItems
+            .map((it) => {
+              const sym = getSymbolInfo(rec ? rec[it.key] : undefined, it.kind);
+              let tip = `${w} ${it.label}: ${sym.title}`;
+              if (rec && it.kind === 'attendance') {
+                const prefix = it.key.replace('_status', '');
+                const detail = rec[`${prefix}_detail`];
+                const lateMemo = rec[`${prefix}_late_memo`] || detail?.late_memo || '';
+                const absReason = rec[`${prefix}_absent_reason`] || detail?.absent_reason || '';
+                const absMemo = rec[`${prefix}_absent_memo`] || detail?.absent_memo || '';
+                if (rec[it.key] === 'late' && lateMemo) tip += ` (${lateMemo})`;
+                if (rec[it.key] === 'absent' && (absReason || absMemo)) {
+                  tip += ` (${[absReason, absMemo].filter(Boolean).join(' - ')})`;
+                }
+              }
+              return `<td class="sym-cell ${sym.cls}" title="${escapeHtml(tip)}">${sym.text}</td>`;
+            })
+            .join('');
+        })
+        .join('');
+
+      const nameText = entityLabel === '교사'
+        ? `${escapeHtml(ent.display_name)}T`
+        : `${escapeHtml(ent.name)}${ent.gender ? `(${ent.gender})` : ''}`;
+      return `<tr><td class="sticky-col"><strong>${nameText}</strong></td>${cells}</tr>`;
+    };
+
+    const bodyHtml = !groupByClass
+      ? entities.map(renderEntityRow).join('')
+      : classes
+          .map((cls) => {
+            const grp = entities.filter((e) => e.class_name === cls);
+            if (grp.length === 0) return '';
+            return `
+              <tr class="class-group-row"><td colspan="${totalCols}">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+              ${grp.map(renderEntityRow).join('')}
+            `;
+          })
+          .join('');
+
+    mountEl.innerHTML = `
+      <section class="card ${isAdminCard ? 'card-admin' : ''}" style="margin-top:12px;">
+        <div class="card-header">
+          <div class="row-gap">
+            ${isAdminCard ? adminBadgeHtml() : ''}
+            <h3 class="card-title">${title}</h3>
+          </div>
+          <div class="row-gap">
+            <select id="${stateKeyPrefix}-mat-item">
+              <option value="ALL" ${itemKey === 'ALL' ? 'selected' : ''}>전체 항목</option>
+              ${items.map((it) => `<option value="${it.key}" ${itemKey === it.key ? 'selected' : ''}>${it.label}</option>`).join('')}
+            </select>
+            <select id="${stateKeyPrefix}-mat-range">
+              <option value="recent" ${rangeKey === 'recent' ? 'selected' : ''}>경과·기록 주차</option>
+              <option value="Q1" ${rangeKey === 'Q1' ? 'selected' : ''}>1~3월</option>
+              <option value="Q2" ${rangeKey === 'Q2' ? 'selected' : ''}>4~6월</option>
+              <option value="Q3" ${rangeKey === 'Q3' ? 'selected' : ''}>7~9월</option>
+              <option value="Q4" ${rangeKey === 'Q4' ? 'selected' : ''}>10~12월</option>
+              <option value="ALL" ${rangeKey === 'ALL' ? 'selected' : ''}>2027 전체</option>
+            </select>
+          </div>
+        </div>
+        <p class="card-desc" style="margin-bottom:8px;">
+          범례: <span class="badge sym-o">O 출석·작성</span> <span class="badge sym-tri">△ 지각·지참</span> <span class="badge sym-x">X 결석·없음</span> <span class="badge sym-nm">- 모임없음</span>
+          ${isMulti ? ` · 약칭: ${items.map((it) => `${it.short}=${it.label}`).join(', ')}` : ''}
+        </p>
+        <div class="table-wrap">
+          <table class="data-table matrix-table">
+            <thead>${headHtml}</thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
+        </div>
+      </section>
+    `;
+
+    mountEl.querySelector(`#${stateKeyPrefix}-mat-item`)?.addEventListener('change', (e) => {
+      itemKey = e.target.value;
+      draw();
+    });
+    mountEl.querySelector(`#${stateKeyPrefix}-mat-range`)?.addEventListener('change', (e) => {
+      rangeKey = e.target.value;
+      draw();
+    });
+  };
+
+  draw();
+}
+
+function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuAttAll, stuWeekMap, onChangeClass }) {
   const students = state.students.filter(
     (s) => selectedClass === 'ALL' || s.class_name === selectedClass,
   );
@@ -601,9 +778,22 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, onCh
         </tbody>
       </table>
     </div>
+    <div id="stu-matrix-mount"></div>
   `;
 
   bodyEl.querySelector('#stat-class-sel')?.addEventListener('change', (e) => onChangeClass(e.target.value));
+  renderMatrixSection(bodyEl.querySelector('#stu-matrix-mount'), {
+    title: '날짜별 · 항목별 출석표 (O / △ / X)',
+    isAdminCard: false,
+    entities: students,
+    entityLabel: '학생',
+    groupByClass: selectedClass === 'ALL',
+    classes,
+    weekMap: stuWeekMap,
+    allRows: stuAttAll,
+    items: STUDENT_MATRIX_ITEMS,
+    stateKeyPrefix: 'stu',
+  });
 }
 
 function renderStaffCheck(bodyEl, ctx) {
@@ -826,7 +1016,7 @@ function renderStaffCheck(bodyEl, ctx) {
   });
 }
 
-function renderStaffStats(bodyEl, { staffByMember }) {
+function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) {
   bodyEl.innerHTML = `
     <div class="card card-admin">
       <div class="row-gap">
@@ -883,7 +1073,21 @@ function renderStaffStats(bodyEl, { staffByMember }) {
         </tbody>
       </table>
     </div>
+    <div id="staff-matrix-mount"></div>
   `;
+
+  renderMatrixSection(bodyEl.querySelector('#staff-matrix-mount'), {
+    title: '날짜별 · 항목별 교사 출석표 (O / △ / X)',
+    isAdminCard: true,
+    entities: state.members,
+    entityLabel: '교사',
+    groupByClass: false,
+    classes: [],
+    weekMap: staffWeekMap,
+    allRows: staffAttAll,
+    items: STAFF_MATRIX_ITEMS,
+    stateKeyPrefix: 'staff',
+  });
 }
 
 function renderStaffFinance(bodyEl, ctx) {
