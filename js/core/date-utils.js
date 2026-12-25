@@ -49,10 +49,25 @@ export function getSundays2027() {
   return list;
 }
 
-// 2027년 시작부터 '이번 주 주일'까지 (출석 미입력 경고 검사 대상 주일)
+// 출석부 입력 대상 전체 주일 (2026-12-27 + 2027년 전체 주일)
+export function getAttendanceSundays() {
+  return ['2026-12-27', ...getSundays2027()];
+}
+
+// 2027년 시작부터 '이번 주 주일'까지
 export function getElapsedSundays2027(includeCurrent = true) {
   const currentSun = getCurrentWeekSunday();
   const all = getSundays2027();
+  if (includeCurrent) {
+    return all.filter((s) => s <= currentSun);
+  }
+  return all.filter((s) => s < currentSun);
+}
+
+// 출석부 경과 주일 (2026-12-27부터 '이번 주 주일'까지 — 미입력 경고 및 '경과·기록 주차' 기준)
+export function getElapsedAttendanceSundays(includeCurrent = true) {
+  const currentSun = getCurrentWeekSunday();
+  const all = getAttendanceSundays();
   if (includeCurrent) {
     return all.filter((s) => s <= currentSun);
   }

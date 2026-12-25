@@ -1,7 +1,8 @@
 import { state, getMemberName } from '../core/state.js';
 import {
+  getAttendanceSundays,
   getCurrentWeekSunday,
-  getElapsedSundays2027,
+  getElapsedAttendanceSundays,
   getSundays2027,
   getTodayStr,
 } from '../core/date-utils.js';
@@ -52,7 +53,7 @@ const CHAMBIT_OPTIONS = [
 ];
 
 export async function renderAttendanceView(container, params) {
-  const sundays = getSundays2027();
+  const sundays = getAttendanceSundays();
   const defaultWeek = sundays.includes(getCurrentWeekSunday())
     ? getCurrentWeekSunday()
     : sundays[0];
@@ -103,7 +104,7 @@ export async function renderAttendanceView(container, params) {
       if (b === myClass) return 1;
       return a.localeCompare(b, 'ko');
     });
-    const elapsedSundays = getElapsedSundays2027(true);
+    const elapsedSundays = getElapsedAttendanceSundays(true);
 
     // 학생 출석 맵 & 통계 계산
     const stuByStudent = new Map();
@@ -652,8 +653,8 @@ function getMatrixWeeks(allRows, rangeKey) {
   if (rangeKey === 'Q3') return all2027.filter((s) => s.slice(5, 7) >= '07' && s.slice(5, 7) <= '09');
   if (rangeKey === 'Q4') return all2027.filter((s) => s.slice(5, 7) >= '10');
 
-  // 기본('recent'): 기록이 있는 주일 + 2027 경과 주일 (없으면 2027년 첫 4주 표시)
-  const set = new Set(getElapsedSundays2027(true));
+  // 기본('recent'): 2026-12-27 포함 경과 주일 + 기록이 있는 주일 (없으면 2027년 첫 4주 표시)
+  const set = new Set(getElapsedAttendanceSundays(true));
   for (const r of allRows || []) {
     if (r.week_sunday) set.add(r.week_sunday);
   }
@@ -671,17 +672,20 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
     const isMulti = activeItems.length > 1;
     const totalCols = 1 + weeks.length * activeItems.length;
 
+    const fmtMatrixColDate = (w) =>
+      w.startsWith('2027-') ? w.slice(5).replace('-', '/') : w.slice(2).replaceAll('-', '/');
+
     const headHtml = isMulti
       ? `<tr>
            <th class="sticky-col" rowspan="2">${entityLabel}</th>
-           ${weeks.map((w) => `<th colspan="${activeItems.length}">${w.slice(5).replace('-', '/')}</th>`).join('')}
+           ${weeks.map((w) => `<th colspan="${activeItems.length}">${fmtMatrixColDate(w)}</th>`).join('')}
          </tr>
          <tr>
            ${weeks.map(() => activeItems.map((it) => `<th title="${it.label}">${it.short}</th>`).join('')).join('')}
          </tr>`
       : `<tr>
            <th class="sticky-col">${entityLabel}</th>
-           ${weeks.map((w) => `<th>${w.slice(5).replace('-', '/')}</th>`).join('')}
+           ${weeks.map((w) => `<th>${fmtMatrixColDate(w)}</th>`).join('')}
          </tr>`;
 
     const renderEntityRow = (ent) => {

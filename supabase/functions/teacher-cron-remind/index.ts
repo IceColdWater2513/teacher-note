@@ -24,7 +24,7 @@ async function timingSafeEqualStr(a: string, b: string): Promise<boolean> {
   return diff === 0;
 }
 
-// KST(UTC+9) 기준 오늘 날짜와 2027년 시작(2027-01-03) 이후 지나간 주일 목록 생성
+// KST(UTC+9) 기준 출석부 시작 주일(2026-12-27) 이후 지나간 주일 목록 생성
 function getPastSundays2027Kst(): string[] {
   const now = new Date();
   const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
@@ -33,7 +33,7 @@ function getPastSundays2027Kst(): string[] {
   const d = kst.getUTCDate();
   const todayUtc = new Date(Date.UTC(y, m, d));
 
-  const start = new Date(Date.UTC(2027, 0, 3)); // 2027-01-03 (첫 주일)
+  const start = new Date(Date.UTC(2026, 11, 27)); // 2026-12-27 (출석부 시작 주일)
   const endLimit = new Date(Date.UTC(2027, 11, 31));
   const cutoff = todayUtc < endLimit ? todayUtc : endLimit;
 
@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
     const pastSundays = getPastSundays2027Kst();
     if (pastSundays.length === 0) {
       return jsonResponse(req, {
-        message: "2027년 첫 주일(2027-01-03) 이전이므로 발송 대상이 없습니다.",
+        message: "출석부 시작 주일(2026-12-27) 이전이므로 발송 대상이 없습니다.",
         sent: 0,
         cleaned: 0,
       });
