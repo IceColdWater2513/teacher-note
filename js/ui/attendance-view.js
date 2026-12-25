@@ -56,12 +56,17 @@ export async function renderAttendanceView(container, params) {
     ? getCurrentWeekSunday()
     : sundays[0];
 
+  const myClass =
+    state.activeMember?.class_name ||
+    state.membersById.get(state.activeMember?.id)?.class_name ||
+    '';
+
   let mode = params.get('mode') === 'staff' && isAdmin() ? 'staff' : 'student';
   let subMode = params.get('sub') || 'check'; // check | stats | finance(staff)
   let selectedWeek = params.get('week') && sundays.includes(params.get('week'))
     ? params.get('week')
     : defaultWeek;
-  let selectedClass = params.get('class') || state.activeMember?.class_name || 'ALL';
+  let selectedClass = params.get('class') || myClass || 'ALL';
   let selectedMonth = getTodayStr().slice(0, 7);
   if (!selectedMonth.startsWith('2027-')) selectedMonth = '2027-01';
 
@@ -93,7 +98,11 @@ export async function renderAttendanceView(container, params) {
   };
 
   const render = () => {
-    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))];
+    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
+      if (a === myClass) return -1;
+      if (b === myClass) return 1;
+      return a.localeCompare(b, 'ko');
+    });
     const elapsedSundays = getElapsedSundays2027(true);
 
     // 학생 출석 맵 & 통계 계산
@@ -106,7 +115,6 @@ export async function renderAttendanceView(container, params) {
     }
 
     // 내 분반 학생 미입력 경고 계산 (A4: 6항목 전부 입력)
-    const myClass = state.activeMember?.class_name || '';
     const myMissing = [];
     if (myClass && elapsedSundays.length > 0) {
       const myStudents = state.students.filter((s) => s.class_name === myClass);

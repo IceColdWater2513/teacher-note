@@ -7,14 +7,22 @@ import { escapeHtml, showToast } from './components.js';
 export async function renderBibleView(container, params) {
   container.innerHTML = `<div class="card"><p class="card-desc">성경읽기표를 불러오는 중...</p></div>`;
 
+  const myClass =
+    state.activeMember?.class_name ||
+    state.membersById.get(state.activeMember?.id)?.class_name ||
+    '';
   const allRecords = await loadAllBibleReading();
   let subMode = params.get('sub') || 'daily'; // daily | stats
   let selectedDate = params.get('date') || getTodayStr();
-  let selectedClass = params.get('class') || state.activeMember?.class_name || 'ALL';
+  let selectedClass = params.get('class') || myClass || 'ALL';
   let search = params.get('search') || '';
 
   const render = () => {
-    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))];
+    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
+      if (a === myClass) return -1;
+      if (b === myClass) return 1;
+      return a.localeCompare(b, 'ko');
+    });
     const recMap = new Map();
     const byStudent = new Map();
     const allTrackedDates = new Set();

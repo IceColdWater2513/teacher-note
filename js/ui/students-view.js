@@ -49,9 +49,14 @@ export async function renderStudentsView(container, params) {
     bibleByStudent.get(r.student_id).push(r);
   }
 
+  const myClass =
+    state.activeMember?.class_name ||
+    state.membersById.get(state.activeMember?.id)?.class_name ||
+    '';
+
   let selectedId = params.get('id') || '';
   let search = '';
-  let classFilter = 'ALL';
+  let classFilter = params.get('class') || myClass || 'ALL';
   let gradeFilter = 'ALL';
 
   const today = getTodayStr();
@@ -69,7 +74,11 @@ export async function renderStudentsView(container, params) {
       selectedId = '';
     }
 
-    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))];
+    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
+      if (a === myClass) return -1;
+      if (b === myClass) return 1;
+      return a.localeCompare(b, 'ko');
+    });
     const q = search.trim().toLowerCase();
     const list = state.students.filter((st) => {
       if (classFilter !== 'ALL' && st.class_name !== classFilter) return false;
