@@ -348,7 +348,7 @@ function openLessonsModal(lessonsMap, onSaved) {
         </div>
         <div class="field">
           <label for="l-verse">암송 구절</label>
-          <textarea id="l-verse" rows="4" placeholder="예: 신명기 17장 19절&#10;평생에 자기 옆에 두고..."></textarea>
+          <textarea id="l-verse" rows="4" placeholder="예: 평생에 자기 옆에 두고 읽어서 ... (신 17:19)"></textarea>
         </div>
         <button type="submit" class="btn btn-block" id="l-submit">해당 주 저장</button>
       </form>
