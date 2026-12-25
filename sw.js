@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v11';
+const CACHE_NAME = 'teacher-note-v12';
 
 const APP_SHELL = [
   './',
@@ -64,7 +64,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let title = '중랑교회 중고등부 교사수첩';
+  let title = '2027 중고등부 교사수첩';
   let body = '새 알림이 도착했습니다.';
   let url = './';
 

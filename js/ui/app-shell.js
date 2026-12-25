@@ -24,7 +24,7 @@ export async function renderAppShell(root, { onLogout }) {
   root.innerHTML = `
     <div class="top-sticky">
       <header class="app-header">
-        <h1 class="header-brand">2027 교사수첩</h1>
+        <h1 class="header-brand">2027 중고등부 교사수첩</h1>
         <div class="header-actions">
           <span class="header-user-label">${memberName}T [${roleText}]</span>
           <button type="button" class="header-btn ${tab === 'settings' ? 'active' : ''}" id="hdr-settings">설정·알림</button>

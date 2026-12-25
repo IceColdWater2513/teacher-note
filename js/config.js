@@ -3,7 +3,7 @@
 //       절대 이 파일이나 프론트엔드 코드에 넣지 마세요.
 
 export const APP_CONFIG = {
-  APP_NAME: '중랑교회 중고등부 교사수첩',
+  APP_NAME: '2027 중고등부 교사수첩',
   REPO_NAME: 'teacher-note',
 
   // Supabase 공개 연결 정보 (RLS로 보호됨)
