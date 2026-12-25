@@ -7,6 +7,7 @@ import {
   isIosDevice,
   isPushSupported,
   isStandalonePwa,
+  loadSubscribedMemberIds,
   sendPushNotification,
 } from '../services/push-service.js';
 import { adminBadgeHtml, escapeHtml, isAdmin, showToast } from './components.js';
@@ -14,6 +15,9 @@ import { adminBadgeHtml, escapeHtml, isAdmin, showToast } from './components.js'
 export async function renderSettingsView(container, { onLogout }) {
   const memberName = escapeHtml(state.activeMember?.display_name || '교사');
   const iosNeedsInstall = isIosDevice() && !isStandalonePwa();
+  let subInfo = isAdmin()
+    ? await loadSubscribedMemberIds()
+    : { loaded: false, memberIds: new Set() };
 
   container.innerHTML = `
     <section class="card card-strong">
@@ -65,7 +69,20 @@ export async function renderSettingsView(container, { onLogout }) {
               <option value="all">전체 교사</option>
               <option value="teacher">일반 교사만</option>
               <option value="admin">임원 교사만</option>
+              <option value="selected">일부 교사 선택</option>
             </select>
+          </div>
+          <div id="push-member-picker" class="field push-member-picker" hidden>
+            <div class="row-between" style="flex-wrap:wrap;gap:6px;">
+              <strong id="push-selected-count" style="font-size:0.84rem;">발송 대상 교사 선택 (0명)</strong>
+              <div class="row-gap">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-push-sel-all">전체 선택</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-push-sel-sub">알림ON만 선택</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-push-sel-none">선택 해제</button>
+              </div>
+            </div>
+            <div id="push-member-grid" class="push-member-grid"></div>
+            <p class="meta-line" style="margin-top:6px;">※ 알림ON 표시가 없는 교사는 아직 해당 기기에서 알림을 켜지 않아 발송되지 않습니다.</p>
           </div>
           <div class="field">
             <label for="push-title">알림 제목</label>
@@ -95,6 +112,83 @@ export async function renderSettingsView(container, { onLogout }) {
   const statusEl = container.querySelector('#push-status');
   const enableBtn = container.querySelector('#btn-enable-push');
   const disableBtn = container.querySelector('#btn-disable-push');
+  const targetSel = container.querySelector('#push-target');
+  const pickerEl = container.querySelector('#push-member-picker');
+  const gridEl = container.querySelector('#push-member-grid');
+  const countEl = container.querySelector('#push-selected-count');
+  const selSubBtn = container.querySelector('#btn-push-sel-sub');
+
+  const selectedIds = new Set();
+
+  const updatePickerSummary = () => {
+    if (!countEl || !gridEl) return;
+    countEl.textContent = `발송 대상 교사 선택 (${selectedIds.size}명)`;
+    gridEl.querySelectorAll('.push-member-item').forEach((item) => {
+      const cb = item.querySelector('input[type="checkbox"]');
+      const checked = cb && selectedIds.has(cb.value);
+      if (cb) cb.checked = Boolean(checked);
+      item.classList.toggle('selected', Boolean(checked));
+    });
+  };
+
+  const renderMemberGrid = () => {
+    if (!gridEl) return;
+    if (selSubBtn) selSubBtn.hidden = !subInfo.loaded;
+    gridEl.innerHTML = state.members
+      .map((m) => {
+        const isSub = subInfo.memberIds.has(m.id);
+        const badge = subInfo.loaded
+          ? isSub
+            ? `<span class="badge badge-success">알림ON</span>`
+            : `<span class="badge">미구독</span>`
+          : '';
+        return `
+          <label class="push-member-item ${selectedIds.has(m.id) ? 'selected' : ''}">
+            <span class="push-member-item-left">
+              <input type="checkbox" value="${escapeHtml(m.id)}" ${selectedIds.has(m.id) ? 'checked' : ''}>
+              <span class="push-member-name">${escapeHtml(m.display_name)}T</span>
+            </span>
+            ${badge}
+          </label>
+        `;
+      })
+      .join('');
+
+    gridEl.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        if (cb.checked) selectedIds.add(cb.value);
+        else selectedIds.delete(cb.value);
+        updatePickerSummary();
+      });
+    });
+    updatePickerSummary();
+  };
+
+  const syncPickerVisibility = () => {
+    if (!pickerEl || !targetSel) return;
+    pickerEl.hidden = targetSel.value !== 'selected';
+  };
+
+  if (isAdmin()) {
+    renderMemberGrid();
+    syncPickerVisibility();
+    targetSel?.addEventListener('change', syncPickerVisibility);
+    container.querySelector('#btn-push-sel-all')?.addEventListener('click', () => {
+      state.members.forEach((m) => selectedIds.add(m.id));
+      updatePickerSummary();
+    });
+    container.querySelector('#btn-push-sel-sub')?.addEventListener('click', () => {
+      selectedIds.clear();
+      state.members.forEach((m) => {
+        if (subInfo.memberIds.has(m.id)) selectedIds.add(m.id);
+      });
+      updatePickerSummary();
+    });
+    container.querySelector('#btn-push-sel-none')?.addEventListener('click', () => {
+      selectedIds.clear();
+      updatePickerSummary();
+    });
+  }
 
   const refreshPushUi = async () => {
     if (!isPushSupported()) {
@@ -129,6 +223,10 @@ export async function renderSettingsView(container, { onLogout }) {
       await enablePushNotifications(state.activeMember?.id || null);
       showToast('푸시 알림이 켜졌습니다.', 'success');
       await refreshPushUi();
+      if (isAdmin()) {
+        subInfo = await loadSubscribedMemberIds();
+        renderMemberGrid();
+      }
     } catch (err) {
       showToast(err.message || '알림을 켜지 못했습니다.', 'error', 3600);
     } finally {
@@ -142,6 +240,10 @@ export async function renderSettingsView(container, { onLogout }) {
       await disablePushNotifications();
       showToast('이 기기의 알림이 꺼졌습니다.', 'info');
       await refreshPushUi();
+      if (isAdmin()) {
+        subInfo = await loadSubscribedMemberIds();
+        renderMemberGrid();
+      }
     } catch (err) {
       showToast(err.message || '알림 해제 실패', 'error');
     } finally {
@@ -152,18 +254,38 @@ export async function renderSettingsView(container, { onLogout }) {
   const sendForm = container.querySelector('#push-send-form');
   sendForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const targetRole = container.querySelector('#push-target').value;
+    const targetRole = targetSel.value;
     const title = container.querySelector('#push-title').value.trim();
     const body = container.querySelector('#push-body').value.trim();
     const btn = container.querySelector('#btn-send-push');
 
     if (!title || !body) return;
+
+    const targetMemberIds = targetRole === 'selected' ? [...selectedIds] : [];
+    if (targetRole === 'selected' && targetMemberIds.length === 0) {
+      showToast('발송할 교사를 1명 이상 선택해 주세요.', 'error');
+      return;
+    }
+
     btn.disabled = true;
     btn.textContent = '발송 중...';
     try {
-      const res = await sendPushNotification({ title, body, url: './', targetRole });
-      showToast(`발송 완료 (성공 ${res.sent} / 실패 ${res.failed} / 정리 ${res.cleaned})`, 'success', 3600);
+      const res = await sendPushNotification({
+        title,
+        body,
+        url: './',
+        targetRole,
+        targetMemberIds,
+      });
+      if (res.total === 0) {
+        showToast('선택한 대상 중 알림을 켠 기기가 없습니다.', 'info', 3600);
+      } else {
+        showToast(`발송 완료 (성공 ${res.sent} / 실패 ${res.failed} / 정리 ${res.cleaned})`, 'success', 3600);
+      }
       sendForm.reset();
+      selectedIds.clear();
+      updatePickerSummary();
+      syncPickerVisibility();
     } catch (err) {
       showToast(err.message, 'error', 3600);
     } finally {

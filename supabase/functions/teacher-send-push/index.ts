@@ -17,7 +17,7 @@ interface PushRequestBody {
   title?: string;
   body?: string;
   url?: string;
-  target_role?: "all" | "teacher" | "admin";
+  target_role?: "all" | "teacher" | "admin" | "selected";
   target_member_ids?: string[];
 }
 
@@ -107,20 +107,36 @@ Deno.serve(async (req: Request) => {
     const title = typeof payload?.title === "string" ? payload.title.trim() : "";
     const body = typeof payload?.body === "string" ? payload.body.trim() : "";
     const rawUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
+    const rawTargetRole = payload?.target_role;
     const targetRole =
-      payload?.target_role === "teacher" || payload?.target_role === "admin"
-        ? payload.target_role
+      rawTargetRole === "teacher" ||
+      rawTargetRole === "admin" ||
+      rawTargetRole === "selected"
+        ? rawTargetRole
         : "all";
     const targetMemberIds = Array.isArray(payload?.target_member_ids)
-      ? payload.target_member_ids.filter(
-          (id): id is string => typeof id === "string" && UUID_REGEX.test(id),
-        )
+      ? [
+          ...new Set(
+            payload.target_member_ids.filter(
+              (id): id is string =>
+                typeof id === "string" && UUID_REGEX.test(id),
+            ),
+          ),
+        ]
       : [];
 
     if (!title || !body) {
       return jsonResponse(
         req,
         { error: "알림 제목과 내용을 입력해 주세요." },
+        400,
+      );
+    }
+
+    if (targetRole === "selected" && targetMemberIds.length === 0) {
+      return jsonResponse(
+        req,
+        { error: "발송할 교사를 1명 이상 선택해 주세요." },
         400,
       );
     }

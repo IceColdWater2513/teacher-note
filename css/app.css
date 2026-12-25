@@ -944,3 +944,57 @@
   background: var(--color-success);
   border-color: var(--color-success);
 }
+
+/* Push target member picker */
+.push-member-picker {
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle, #f9fafb);
+  padding: 10px;
+}
+
+.push-member-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.push-member-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+}
+
+.push-member-item.selected {
+  border-color: var(--color-primary);
+  background: #f3f4f6;
+  font-weight: 700;
+}
+
+.push-member-item-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.push-member-item input[type='checkbox'] {
+  width: auto;
+  min-height: auto;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.push-member-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

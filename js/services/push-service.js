@@ -132,6 +132,24 @@ export async function disablePushNotifications() {
   }
 }
 
+export async function loadSubscribedMemberIds() {
+  const supabase = getSupabase();
+  if (!supabase) return { loaded: false, memberIds: new Set() };
+  try {
+    const { data, error } = await supabase
+      .from('teacher_push_subs')
+      .select('member_id');
+    if (error) return { loaded: false, memberIds: new Set() };
+    const set = new Set();
+    for (const row of data || []) {
+      if (row.member_id) set.add(row.member_id);
+    }
+    return { loaded: true, memberIds: set };
+  } catch {
+    return { loaded: false, memberIds: new Set() };
+  }
+}
+
 export async function sendPushNotification({
   title,
   body,
