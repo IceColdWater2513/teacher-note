@@ -4,6 +4,7 @@ import {
   deleteRow,
   listTable,
   loadWeeklyLessons,
+  savePinnedNoticeOrder,
   saveRow,
   saveWeeklyLesson,
 } from '../services/db-service.js';
@@ -32,11 +33,23 @@ export async function renderNoticesView(container) {
     loadWeeklyLessons(),
   ]);
 
-  // 상단 고정 우선 정렬
+  // 상단 고정 우선 정렬 (고정 공지는 pin_order 오름차순 → 최신순)
   notices.sort((a, b) => {
     if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+    if (a.is_pinned && b.is_pinned) {
+      const ao = Number.isFinite(Number(a.pin_order)) ? Number(a.pin_order) : 0;
+      const bo = Number.isFinite(Number(b.pin_order)) ? Number(b.pin_order) : 0;
+      if (ao !== bo) return ao - bo;
+    }
     return (b.created_at || '').localeCompare(a.created_at || '');
   });
+
+  const pinnedNotices = notices.filter((n) => n.is_pinned);
+  const pinnedIndexMap = new Map(pinnedNotices.map((n, idx) => [n.id, idx]));
+  const getNextTopPinOrder = () => {
+    if (pinnedNotices.length === 0) return 1;
+    return Math.min(...pinnedNotices.map((p) => Number(p.pin_order) || 0)) - 1;
+  };
 
   const thisSun = getCurrentWeekSunday();
   const prevSun = addDays(thisSun, -7);
@@ -92,7 +105,14 @@ export async function renderNoticesView(container) {
       <section class="card">
         <div class="card-header">
           <h2 class="card-title">공지사항 (${filtered.length})</h2>
-          <button type="button" class="btn btn-sm" id="btn-new-notice">공지 작성</button>
+          <div class="row-gap">
+            ${
+              isAdmin()
+                ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-pin-order">고정 순서 조정 ${adminBadgeHtml('임원')}</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-sm" id="btn-new-notice">공지 작성</button>
+          </div>
         </div>
 
         <div class="toolbar">
@@ -108,14 +128,22 @@ export async function renderNoticesView(container) {
                     const author = getMemberName(n.author_member_id);
                     const dateStr = (n.created_at || '').slice(0, 10);
                     const editable = canEditPost(n.author_member_id);
+                    const pinIdx = pinnedIndexMap.get(n.id);
+                    const showInlineOrder = isAdmin() && n.is_pinned && !q && pinnedNotices.length > 1;
                     return `
                       <article class="list-row ${n.is_pinned ? 'card-strong' : ''}">
                         <div class="row-between">
                           <div class="row-gap">
-                            ${n.is_pinned ? `<span class="badge badge-pinned">중요 고정</span>` : ''}
+                            ${n.is_pinned ? `<span class="badge badge-pinned">중요 고정${pinnedNotices.length > 1 ? ` #${pinIdx + 1}` : ''}</span>` : ''}
                             <strong>${escapeHtml(n.title)}</strong>
                           </div>
                           <div class="row-gap">
+                            ${
+                              showInlineOrder
+                                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="pin-up" data-id="${n.id}" title="위로 이동 (임원 전용)" ${pinIdx === 0 ? 'disabled' : ''}>▲</button>
+                                   <button type="button" class="btn btn-secondary btn-sm" data-action="pin-down" data-id="${n.id}" title="아래로 이동 (임원 전용)" ${pinIdx === pinnedNotices.length - 1 ? 'disabled' : ''}>▼</button>`
+                                : ''
+                            }
                             ${
                               isAdmin()
                                 ? `<button type="button" class="btn btn-secondary btn-sm" data-action="push" data-id="${n.id}">전체 푸시 ${adminBadgeHtml('임원')}</button>
@@ -162,7 +190,11 @@ export async function renderNoticesView(container) {
     });
 
     container.querySelector('#btn-new-notice')?.addEventListener('click', () => {
-      openNoticeModal(null, () => renderNoticesView(container));
+      openNoticeModal(null, getNextTopPinOrder(), () => renderNoticesView(container));
+    });
+
+    container.querySelector('#btn-pin-order')?.addEventListener('click', () => {
+      openPinOrderModal(pinnedNotices, () => renderNoticesView(container));
     });
 
     container.querySelector('#btn-edit-lessons')?.addEventListener('click', () => {
@@ -187,7 +219,7 @@ export async function renderNoticesView(container) {
         if (!item) return;
 
         if (action === 'edit') {
-          openNoticeModal(item, () => renderNoticesView(container));
+          openNoticeModal(item, getNextTopPinOrder(), () => renderNoticesView(container));
         } else if (action === 'delete') {
           if (!window.confirm('이 공지사항을 삭제할까요?')) return;
           try {
@@ -199,11 +231,34 @@ export async function renderNoticesView(container) {
           }
         } else if (action === 'pin') {
           try {
-            await saveRow('teacher_notices', { is_pinned: !item.is_pinned }, item.id);
+            const nextPinned = !item.is_pinned;
+            await saveRow(
+              'teacher_notices',
+              {
+                is_pinned: nextPinned,
+                pin_order: nextPinned ? getNextTopPinOrder() : 0,
+              },
+              item.id,
+            );
             showToast(item.is_pinned ? '고정이 해제되었습니다.' : '상단에 고정되었습니다.', 'success');
             await renderNoticesView(container);
           } catch (err) {
             showToast(err.message, 'error');
+          }
+        } else if (action === 'pin-up' || action === 'pin-down') {
+          const curIdx = pinnedIndexMap.get(item.id);
+          const targetIdx = action === 'pin-up' ? curIdx - 1 : curIdx + 1;
+          if (curIdx == null || targetIdx < 0 || targetIdx >= pinnedNotices.length) return;
+          btn.disabled = true;
+          try {
+            const ids = pinnedNotices.map((p) => p.id);
+            [ids[curIdx], ids[targetIdx]] = [ids[targetIdx], ids[curIdx]];
+            await savePinnedNoticeOrder(ids);
+            showToast('상단 고정 순서가 변경되었습니다.', 'success');
+            await renderNoticesView(container);
+          } catch (err) {
+            showToast(err.message, 'error');
+            btn.disabled = false;
           }
         } else if (action === 'push') {
           if (!window.confirm(`"${item.title}" 공지를 모든 교사에게 푸시 알림으로 발송할까요?`)) return;
@@ -229,7 +284,7 @@ export async function renderNoticesView(container) {
   render();
 }
 
-function openNoticeModal(existing, onSaved) {
+function openNoticeModal(existing, nextTopPinOrder, onSaved) {
   const modal = openModal(
     existing ? '공지사항 수정' : '공지사항 작성',
     `
@@ -304,6 +359,11 @@ function openNoticeModal(existing, onSaved) {
       };
       if (isAdmin() && pinnedEl) {
         payload.is_pinned = pinnedEl.checked;
+        if (pinnedEl.checked && !existing?.is_pinned) {
+          payload.pin_order = nextTopPinOrder;
+        } else if (!pinnedEl.checked && existing?.is_pinned) {
+          payload.pin_order = 0;
+        }
       }
       if (!existing) {
         payload.author_member_id = state.activeMember?.id || null;
@@ -319,6 +379,87 @@ function openNoticeModal(existing, onSaved) {
       submitBtn.textContent = '저장';
     }
   });
+}
+
+function openPinOrderModal(pinnedNotices, onSaved) {
+  let orderList = [...pinnedNotices];
+
+  const modal = openModal(
+    '상단 고정 공지 순서 조정 (임원 전용)',
+    `
+      <div id="pin-order-wrap"></div>
+    `,
+  );
+
+  const wrap = modal.querySelector('#pin-order-wrap');
+
+  const renderModalList = () => {
+    if (orderList.length < 2) {
+      wrap.innerHTML = `
+        <p class="card-desc">상단 고정된 공지사항이 2개 이상일 때 순서를 조정할 수 있습니다. (현재 ${orderList.length}개 고정됨)</p>
+        ${
+          orderList.length === 1
+            ? `<div class="list-row" style="margin-top:8px;"><strong>1. ${escapeHtml(orderList[0].title)}</strong></div>`
+            : ''
+        }
+      `;
+      return;
+    }
+
+    wrap.innerHTML = `
+      <p class="card-desc" style="margin-bottom:10px;">▲ / ▼ 버튼으로 상단 고정 공지의 노출 순서를 조정한 뒤 <strong>순서 저장</strong>을 눌러주세요.</p>
+      <div class="item-list">
+        ${orderList
+          .map(
+            (n, idx) => `
+              <div class="list-row row-between">
+                <div>
+                  <strong>${idx + 1}. ${escapeHtml(n.title)}</strong>
+                  <div class="meta-line">작성자: ${escapeHtml(getMemberName(n.author_member_id))} · ${escapeHtml((n.created_at || '').slice(0, 10))}</div>
+                </div>
+                <div class="row-gap">
+                  <button type="button" class="btn btn-secondary btn-sm" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>▲</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-move="down" data-idx="${idx}" ${idx === orderList.length - 1 ? 'disabled' : ''}>▼</button>
+                </div>
+              </div>
+            `,
+          )
+          .join('')}
+      </div>
+      <div style="margin-top:12px;">
+        <button type="button" class="btn btn-block" id="btn-save-pin-order">순서 저장</button>
+      </div>
+    `;
+
+    wrap.querySelectorAll('[data-move]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.idx);
+        const dir = btn.dataset.move === 'up' ? -1 : 1;
+        const target = idx + dir;
+        if (target < 0 || target >= orderList.length) return;
+        [orderList[idx], orderList[target]] = [orderList[target], orderList[idx]];
+        renderModalList();
+      });
+    });
+
+    wrap.querySelector('#btn-save-pin-order')?.addEventListener('click', async () => {
+      const saveBtn = wrap.querySelector('#btn-save-pin-order');
+      saveBtn.disabled = true;
+      saveBtn.textContent = '저장 중...';
+      try {
+        await savePinnedNoticeOrder(orderList.map((n) => n.id));
+        closeModal();
+        showToast('상단 고정 공지 순서가 저장되었습니다.', 'success');
+        onSaved();
+      } catch (err) {
+        showToast(err.message, 'error');
+        saveBtn.disabled = false;
+        saveBtn.textContent = '순서 저장';
+      }
+    });
+  };
+
+  renderModalList();
 }
 
 function openLessonsModal(lessonsMap, onSaved) {

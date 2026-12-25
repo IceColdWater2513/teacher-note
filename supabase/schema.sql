@@ -472,6 +472,7 @@ create table if not exists public.teacher_notices (
   attachment_path text not null default '',
   attachment_name text not null default '',
   is_pinned boolean not null default false,
+  pin_order integer not null default 0,
   author_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -482,8 +483,9 @@ create trigger trg_teacher_notices_updated_at
   before update on public.teacher_notices
   for each row execute function public.teacher_set_updated_at();
 
-create index if not exists idx_teacher_notices_pinned_created
-  on public.teacher_notices (is_pinned desc, created_at desc);
+drop index if exists public.idx_teacher_notices_pinned_created;
+create index if not exists idx_teacher_notices_pinned_order_created
+  on public.teacher_notices (is_pinned desc, pin_order asc, created_at desc);
 
 -- 기기 단위 Web Push 구독 테이블 (endpoint UNIQUE)
 create table if not exists public.teacher_push_subs (
@@ -544,7 +546,7 @@ revoke all on function public.is_teacher_admin() from public, anon;
 grant execute on function public.is_teacher() to authenticated;
 grant execute on function public.is_teacher_admin() to authenticated;
 
--- 공지사항 상단 고정(is_pinned)은 임원 교사만 변경 가능하도록 DB 트리거로 강제
+-- 공지사항 상단 고정(is_pinned) 및 순서(pin_order)는 임원 교사만 변경 가능하도록 DB 트리거로 강제
 create or replace function public.teacher_guard_notice_pin()
 returns trigger
 language plpgsql
@@ -556,12 +558,14 @@ begin
     return new;
   end if;
 
-  if tg_op = 'INSERT' and new.is_pinned = true and not public.is_teacher_admin() then
+  if tg_op = 'INSERT' and (new.is_pinned = true or coalesce(new.pin_order, 0) <> 0) and not public.is_teacher_admin() then
     raise exception 'Only admin teachers can pin notices' using errcode = '42501';
   end if;
 
-  if tg_op = 'UPDATE' and new.is_pinned is distinct from old.is_pinned and not public.is_teacher_admin() then
-    raise exception 'Only admin teachers can change notice pin status' using errcode = '42501';
+  if tg_op = 'UPDATE'
+     and (new.is_pinned is distinct from old.is_pinned or new.pin_order is distinct from old.pin_order)
+     and not public.is_teacher_admin() then
+    raise exception 'Only admin teachers can change notice pin status or order' using errcode = '42501';
   end if;
 
   return new;

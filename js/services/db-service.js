@@ -527,6 +527,26 @@ export async function deleteRow(table, id) {
   assertNoError(error, '삭제 실패');
 }
 
+export async function savePinnedNoticeOrder(orderedIds) {
+  if (state.role !== 'admin') {
+    throw new Error('임원 교사만 상단 고정 공지 순서를 변경할 수 있습니다.');
+  }
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) return;
+  const sb = reqClient();
+  const results = await Promise.all(
+    orderedIds.map((id, idx) =>
+      sb
+        .from('teacher_notices')
+        .update({ pin_order: idx + 1 })
+        .eq('id', id)
+        .eq('is_pinned', true),
+    ),
+  );
+  for (const res of results) {
+    assertNoError(res.error, '상단 고정 순서 저장 실패');
+  }
+}
+
 export async function upsertPrayerBanner(key, title, content, photoPath = '') {
   const sb = reqClient();
   const { error } = await sb.from('teacher_prayer_banners').upsert(

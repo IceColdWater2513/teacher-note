@@ -24,7 +24,7 @@
      - **사용자 변경 / 로그아웃**: 반드시 `supabase.auth.signOut({ scope: 'local' })`만 호출
   6. **권한 분리**:
      - 임원 전용 데이터(`teacher_member_private_notes`, `teacher_buddy_pairs`, `teacher_staff_attendance`, `teacher_staff_dues`, `teacher_staff_fines`, `teacher_staff_visitations`, `teacher-media/staff-visitations/*`)는 **DB/Storage RLS 레벨에서 `is_teacher_admin()`으로 원천 차단**
-     - 공지 상단 고정(`is_pinned`)은 DB 트리거 `teacher_guard_notice_pin()`으로 임원만 변경 가능
+     - 공지 상단 고정(`is_pinned`) 및 고정 순서(`pin_order`)는 DB 트리거 `teacher_guard_notice_pin()`으로 임원만 변경 가능
      - 게시글 수정·삭제는 UI에서 본인 작성글 + 임원만 노출, 학생·교사 정보 수정은 전체 교사 허용(추가·삭제는 임원만)
   7. **푸시 권한 UX**: 페이지 로드 시 자동 권한 요청 금지 — 설정 화면의 **'알림 켜기' 버튼 클릭 시에만** `Notification.requestPermission()` 호출
   8. **향후 달란트 통장 연동 대비**: `teacher_student_attendance` (`week_sunday`, `talent_settled`, `talent_points`) 및 `teacher_bible_reading` (`read_date`, `week_sunday`)를 주일 날짜 기준으로 정규화 저장
@@ -169,6 +169,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-26 (v2.15)`: 공지사항 상단 고정 공지 **순서 조정 기능(임원 전용)** 추가 — `teacher_notices.pin_order` 컬럼 및 DB 트리거(`teacher_guard_notice_pin`) 확장, 고정 공지 카드 내 즉시 `▲`/`▼` 이동 버튼 및 헤더 `고정 순서 조정` 일괄 정렬 모달 제공.
 - `2026-12-26 (v2.14)`: 전체 기능/보안/흐름 심층 점검 및 7건 버그·UX 수정 — ① 전체 `모임없음` 주 미완료 오탐 수정(프론트 + `teacher-cron-remind` 재배포), ② 출석부 개별 저장 시 타 카드 미저장 값 보존 및 `변경 항목 일괄 저장` 버튼 추가, ③ 출결 상태 변경 시 이전 지각/결석 메모 잔존 정리, ④ `공과·암송 관리`에 2026년 12월 기존 주차 포함, ⑤ 본인 교사 정보 수정 시 `activeMember`/localStorage 즉시 동기화, ⑥ 교사(임원)·학생 상세 화면에 주차별 `O/△/X` 출석표 추가, ⑦ 묵상순번 관리에서 제외된 교사 재추가 지원.
 - `2026-12-26 (v2.13)`: `출석부 > 통계 · 표`(학생·임원 교사 공통)에 **날짜별·항목별 O / △ / X 출석표** 매트릭스 추가(항목 필터 `전체/개별`, 기간 필터 `경과·기록/분기/2027 전체`, 고정 이름 열, `전체 분반` 시 분반 구분 행, 셀 마우스오버 메모 툴팁).
 - `2026-12-26 (v2.12)`: 홈페이지 이름 및 상단 좌측 헤더명을 `2027 중고등부 교사수첩`으로 통일(`manifest.json`, `index.html`, `js/config.js`, `app-shell.js`), 모바일 헤더 줄바꿈 대응, PWA 아이콘 텍스트를 `교사수첩`(2줄)으로 교체.
