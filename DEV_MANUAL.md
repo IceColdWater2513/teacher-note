@@ -6,7 +6,7 @@
 ## 1. 프로젝트 개요 및 핵심 제약사항
 
 - **프로젝트명**: 중랑교회 중고등부 교사수첩 (2027, 교사 내부 전용 PWA)
-- **로컬 작업 경로**: `G:\내 드라이브\(AI 작업) 중고등부\2027 교사수첩`
+- **로컬 작업 경로**: `G:\내 드라이브\AI 작업\교회\2027 교사수첩`
 - **GitHub 저장소**: `IceColdWater2513/teacher-note` (Public)
 - **배포 URL**: `https://icecoldwater2513.github.io/teacher-note/` (하위 경로 배포)
 - **Supabase 프로젝트 Ref**: `vcuwgaspweevhxuylabt` (`https://vcuwgaspweevhxuylabt.supabase.co`, 기존 무료 프로젝트 공유)
@@ -133,7 +133,7 @@
 ### CLI 배포 명령어 (Windows PowerShell 기준)
 
 ```powershell
-Set-Location "G:\내 드라이브\(AI 작업) 중고등부\2027 교사수첩"
+Set-Location "G:\내 드라이브\AI 작업\교회\2027 교사수첩"
 
 # 1. VAPID 키쌍 생성 (publicKey -> js/config.js, privateJWK -> Secrets)
 npx.cmd @pushforge/builder vapid
@@ -170,6 +170,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-26 (docs)`: 로컬 작업 폴더 이동 반영 (`G:\내 드라이브\AI 작업\교회\2027 교사수첩`).
 - `2026-12-26 (v2.19)`: `공지사항` 푸시 발송에도 **일부 교사 선택** 기능 적용 — 공용 수신 대상 선택기(`js/ui/push-target-picker.js`)로 분리하고, 공지 카드 `푸시 발송 [임원]` 클릭 시 제목·내용·수신 대상(`전체/일반/임원/일부 교사 선택`)을 선택해 보내는 모달 추가.
 - `2026-12-26 (v2.18)`: `설정` 화면 임원 전용 푸시 알림 직접 발송에 **일부 교사 선택** 기능 추가 — 교사 체크박스 명단, `전체 선택 / 알림ON만 선택 / 선택 해제` 버튼, 구독 상태(`알림ON`/`미구독`) 표시, `teacher-send-push` Edge Function `target_role: 'selected'` 빈 선택 방어 로직 추가 및 재배포.
 - `2026-12-26 (v2.17)`: O/△/X 출석표 기간 필터의 `1~3월` 및 `2027 전체`에도 `2026-12-27`(`26/12/27`)을 포함하도록 변경.
