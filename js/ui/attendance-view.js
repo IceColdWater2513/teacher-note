@@ -1,5 +1,6 @@
 import { state, getMemberName } from '../core/state.js';
 import {
+  addDays,
   getAttendanceSundays,
   getCurrentWeekSunday,
   getElapsedAttendanceSundays,
@@ -62,6 +63,29 @@ const LESSON_PLAN_OPTIONS = [
   { v: 'excused', l: '사유 미작성(O)', cls: 'active-late' },
   { v: 'no_lesson', l: '공과 미운영(O)', cls: 'active-muted' },
 ];
+
+function getSessionDateStr(weekSunday, sessionKey) {
+  if (!weekSunday) return '';
+  if (sessionKey === 'wed_status' || sessionKey === 'wed') return addDays(weekSunday, -4);
+  if (sessionKey === 'thu_status' || sessionKey === 'thu') return addDays(weekSunday, -3);
+  if (
+    sessionKey === 'sat_status' ||
+    sessionKey === 'sat' ||
+    sessionKey === 'sat_prayer_status' ||
+    sessionKey === 'sat_prayer' ||
+    sessionKey === 'sat_fellowship_status' ||
+    sessionKey === 'sat_fellowship'
+  ) {
+    return addDays(weekSunday, -1);
+  }
+  return '';
+}
+
+function fmtSessionDateTag(weekSunday, sessionKey) {
+  const ymd = getSessionDateStr(weekSunday, sessionKey);
+  if (!ymd) return '';
+  return ` (${ymd.slice(5).replace('-', '/')})`;
+}
 
 function resolveLessonPlanStatus(rec) {
   if (!rec) return '';
@@ -334,7 +358,7 @@ function renderStudentCheck(bodyEl, ctx) {
         <label for="stu-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
         <select id="stu-bulk-nm-target">
           <option value="ALL">전체(3개 모임 모두)</option>
-          <option value="sat_status">토요교제만</option>
+          <option value="sat_status">토요교제${fmtSessionDateTag(selectedWeek, 'sat_status')}만</option>
           <option value="sun_am_status">공과(주일오전)만</option>
           <option value="sun_pm_status">묵상교제(주일오후)만</option>
         </select>
@@ -404,7 +428,7 @@ function renderStudentCheck(bodyEl, ctx) {
               </div>
 
               <div class="att-session-grid">
-                ${sessionBlock('sat', '토요교제')}
+                ${sessionBlock('sat', `토요교제${fmtSessionDateTag(selectedWeek, 'sat')}`)}
                 ${sessionBlock('sun_am', '공과 (주일 오전)')}
                 ${sessionBlock('sun_pm', '묵상교제 (주일 오후)')}
               </div>
@@ -792,7 +816,8 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
           return activeItems
             .map((it) => {
               const sym = getSymbolInfo(rec ? rec[it.key] : undefined, it.kind, rec);
-              let tip = `${w} ${it.label}: ${sym.title}`;
+              const tipDate = getSessionDateStr(w, it.key) || w;
+              let tip = `${tipDate} ${it.label}: ${sym.title}`;
               if (rec && it.kind === 'attendance') {
                 const prefix = it.key.replace('_status', '');
                 const detail = rec[`${prefix}_detail`];
@@ -992,7 +1017,7 @@ function renderStaffCheck(bodyEl, ctx) {
         <label for="staff-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
         <select id="staff-bulk-nm-target">
           <option value="ALL">전체(6개 모임 모두)</option>
-          ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${s.label}만</option>`).join('')}
+          ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${s.label}${fmtSessionDateTag(selectedWeek, s.key)}만</option>`).join('')}
         </select>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nolesson">전체 교사 '공과 미운영(O)'</button>
@@ -1023,7 +1048,7 @@ function renderStaffCheck(bodyEl, ctx) {
 
             return `
               <div class="att-box">
-                <div class="att-box-label">${s.label}</div>
+                <div class="att-box-label">${s.label}${fmtSessionDateTag(selectedWeek, s.key)}</div>
                 <div class="seg-group">
                   ${STATUS_OPTIONS.map(
                     (o) =>
