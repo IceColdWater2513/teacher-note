@@ -55,21 +55,11 @@ export async function renderTeachersView(container, params) {
     }
 
     const teams = [...new Set(state.members.map((m) => m.team_name).filter(Boolean))];
-    const q = search.trim().toLowerCase();
-    const list = state.members.filter((m) => {
-      if (teamFilter !== 'ALL' && m.team_name !== teamFilter) return false;
-      if (q) {
-        const priv = isAdmin() ? privateNotesMap.get(m.id)?.special_note || '' : '';
-        const hay = `${m.display_name} ${m.class_name} ${m.team_name} ${m.position} ${m.district || ''} ${m.youth_dept || ''} ${m.extra_service || ''} ${m.phone} ${m.mbti} ${priv}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
 
     container.innerHTML = `
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">교사 명단 (${list.length}명)</h2>
+          <h2 class="card-title">교사 명단 (<span id="tm-count">0</span>명)</h2>
           ${
             isAdmin()
               ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-sm" id="btn-add-member">교사 추가</button></div>`
@@ -85,51 +75,70 @@ export async function renderTeachersView(container, params) {
           </select>
         </div>
 
-        <div class="item-list">
-          ${list
-            .map((m) => {
-              const attStat = isAdmin()
-                ? computeEntityAttendanceStats(attByMember.get(m.id) || [], STAFF_SESSIONS, 'staff')
-                : null;
-              return `
-                <div class="list-row list-row-clickable row-between" data-open-member="${m.id}">
-                  <div class="row-gap">
-                    ${renderPhotoBox(m.photo_path, m.display_name, 'photo-thumb')}
-                    <div>
-                      <div class="row-gap">
-                        <strong>${escapeHtml(m.display_name)}T</strong>
-                        ${m.position ? `<span class="badge">${escapeHtml(m.position)}</span>` : ''}
-                        ${m.class_name ? `<span class="badge">${escapeHtml(m.class_name)}</span>` : ''}
-                        ${m.team_name ? `<span class="badge">${escapeHtml(m.team_name)}</span>` : ''}
-                        ${attStat?.hasAbsentWarning ? `<span class="badge badge-danger">경고(${attStat.fullAbsentStreak}주 연속 결석) · 임원</span>` : ''}
-                      </div>
-                      <div class="meta-line">
-                        ${m.phone ? escapeHtml(m.phone) : '연락처 미등록'} · 나이: ${formatAgePair(m.birth_date)} · ${escapeHtml(m.employment_status || '비직장인')}
-                      </div>
-                    </div>
-                  </div>
-                  <span class="meta-line">상세보기</span>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
+        <div class="item-list" id="tm-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
-
     container.querySelector('#tm-search')?.addEventListener('input', (e) => {
       search = e.target.value;
-      render();
-      const el = container.querySelector('#tm-search');
-      if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
+      renderList();
     });
-    container.querySelector('#tm-team')?.addEventListener('change', (e) => { teamFilter = e.target.value; render(); });
+    container.querySelector('#tm-team')?.addEventListener('change', (e) => { teamFilter = e.target.value; renderList(); });
     container.querySelector('#btn-add-member')?.addEventListener('click', () => {
       openMemberModal(null, () => renderTeachersView(container, new URLSearchParams()));
     });
-    container.querySelectorAll('[data-open-member]').forEach((row) => {
+
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = search.trim().toLowerCase();
+    const list = state.members.filter((m) => {
+      if (teamFilter !== 'ALL' && m.team_name !== teamFilter) return false;
+      if (q) {
+        const priv = isAdmin() ? privateNotesMap.get(m.id)?.special_note || '' : '';
+        const hay = `${m.display_name} ${m.class_name} ${m.team_name} ${m.position} ${m.district || ''} ${m.youth_dept || ''} ${m.extra_service || ''} ${m.phone} ${m.mbti} ${priv}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = container.querySelector('#tm-count');
+    if (countEl) countEl.textContent = String(list.length);
+    const listEl = container.querySelector('#tm-list');
+    if (!listEl) return;
+
+    listEl.innerHTML = list
+      .map((m) => {
+        const attStat = isAdmin()
+          ? computeEntityAttendanceStats(attByMember.get(m.id) || [], STAFF_SESSIONS, 'staff')
+          : null;
+        return `
+          <div class="list-row list-row-clickable row-between" data-open-member="${m.id}">
+            <div class="row-gap">
+              ${renderPhotoBox(m.photo_path, m.display_name, 'photo-thumb')}
+              <div>
+                <div class="row-gap">
+                  <strong>${escapeHtml(m.display_name)}T</strong>
+                  ${m.position ? `<span class="badge">${escapeHtml(m.position)}</span>` : ''}
+                  ${m.class_name ? `<span class="badge">${escapeHtml(m.class_name)}</span>` : ''}
+                  ${m.team_name ? `<span class="badge">${escapeHtml(m.team_name)}</span>` : ''}
+                  ${attStat?.hasAbsentWarning ? `<span class="badge badge-danger">경고(${attStat.fullAbsentStreak}주 연속 결석) · 임원</span>` : ''}
+                </div>
+                <div class="meta-line">
+                  ${m.phone ? escapeHtml(m.phone) : '연락처 미등록'} · 나이: ${formatAgePair(m.birth_date)} · ${escapeHtml(m.employment_status || '비직장인')}
+                </div>
+              </div>
+            </div>
+            <span class="meta-line">상세보기</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    hydratePrivateImages(listEl);
+
+    listEl.querySelectorAll('[data-open-member]').forEach((row) => {
       row.addEventListener('click', () => {
         selectedId = row.dataset.openMember;
         render();

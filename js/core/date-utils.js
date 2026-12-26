@@ -59,7 +59,7 @@ export function getElapsedSundays2027(includeCurrent = true) {
   return all.filter((s) => s < currentSun);
 }
 
-// 생년월일 기준 "연나이(만나이)" 자동 계산 (예: "27세(만 25세)")
+// 생년월일 기준 "연나이(세는나이)(만나이)" 자동 계산 (예: 생일 전 "31세(만 29세)", 생일 후 "31세(만 30세)")
 export function formatAgePair(birthDateStr) {
   if (!birthDateStr || !/^\d{4}-\d{2}-\d{2}$/.test(birthDateStr)) return '-';
   const today = getKstNow();
@@ -68,10 +68,11 @@ export function formatAgePair(birthDateStr) {
   const cd = today.getUTCDate();
   const [by, bm, bd] = birthDateStr.split('-').map(Number);
 
-  const yearAge = cy - by;
+  const ageDiff = cy - by;
+  const koreanAge = ageDiff + 1;
   const hadBirthday = cm > bm || (cm === bm && cd >= bd);
-  const manAge = hadBirthday ? yearAge : yearAge - 1;
-  return `${yearAge}세(만 ${manAge}세)`;
+  const manAge = hadBirthday ? ageDiff : ageDiff - 1;
+  return `${koreanAge}세(만 ${manAge}세)`;
 }
 
 // 묵상순번 자동 로테이션 계산 (특정 주 수동 교체 우선 적용)

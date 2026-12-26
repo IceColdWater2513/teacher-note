@@ -23,6 +23,67 @@ export async function renderBibleView(container, params) {
       if (b === myClass) return 1;
       return a.localeCompare(b, 'ko');
     });
+    const weekSunday = getWeekSundayForDate(selectedDate);
+
+    container.innerHTML = `
+      <div class="subtabs">
+        <button type="button" class="subtab-btn ${subMode === 'daily' ? 'active' : ''}" data-sub="daily">일별 · 주간 체크</button>
+        <button type="button" class="subtab-btn ${subMode === 'stats' ? 'active' : ''}" data-sub="stats">전체 · 분반별 · 학생별 통계</button>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <label for="b-date" style="font-size:0.82rem;font-weight:700;">날짜</label>
+          <input id="b-date" type="date" value="${escapeHtml(selectedDate)}">
+          <select id="b-class">
+            <option value="ALL" ${selectedClass === 'ALL' ? 'selected' : ''}>전체 분반</option>
+            ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+          </select>
+          <input id="b-search" type="search" placeholder="학생 이름 검색" value="${escapeHtml(search)}" style="flex:1;min-width:140px;">
+        </div>
+        <p class="card-desc" id="bible-week-note">※ 주일 기준(${weekSunday})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.</p>
+      </div>
+
+      <div id="bible-body"></div>
+    `;
+
+    container.querySelectorAll('[data-sub]').forEach((b) => {
+      b.addEventListener('click', () => {
+        subMode = b.dataset.sub;
+        container.querySelectorAll('[data-sub]').forEach((el) => {
+          el.classList.toggle('active', el.dataset.sub === subMode);
+        });
+        renderBody();
+      });
+    });
+    container.querySelector('#b-date')?.addEventListener('change', (e) => {
+      if (e.target.value) {
+        selectedDate = e.target.value;
+        const noteEl = container.querySelector('#bible-week-note');
+        if (noteEl) {
+          noteEl.textContent = `※ 주일 기준(${getWeekSundayForDate(selectedDate)})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.`;
+        }
+        renderBody();
+      }
+    });
+    container.querySelector('#b-class')?.addEventListener('change', (e) => {
+      selectedClass = e.target.value;
+      renderBody();
+    });
+    container.querySelector('#b-search')?.addEventListener('input', (e) => {
+      search = e.target.value;
+      renderBody();
+    });
+
+    renderBody();
+  };
+
+  const renderBody = () => {
+    const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
+      if (a === myClass) return -1;
+      if (b === myClass) return 1;
+      return a.localeCompare(b, 'ko');
+    });
     const recMap = new Map();
     const byStudent = new Map();
     const allTrackedDates = new Set();
@@ -54,55 +115,8 @@ export async function renderBibleView(container, params) {
     const nowD = new Date((today < '2027-01-01' ? '2027-01-01' : today) + 'T00:00:00Z');
     const elapsedDays = Math.max(1, Math.floor((nowD - start2027) / 86400000) + 1);
 
-    container.innerHTML = `
-      <div class="subtabs">
-        <button type="button" class="subtab-btn ${subMode === 'daily' ? 'active' : ''}" data-sub="daily">일별 · 주간 체크</button>
-        <button type="button" class="subtab-btn ${subMode === 'stats' ? 'active' : ''}" data-sub="stats">전체 · 분반별 · 학생별 통계</button>
-      </div>
-
-      <div class="card">
-        <div class="toolbar">
-          <label for="b-date" style="font-size:0.82rem;font-weight:700;">날짜</label>
-          <input id="b-date" type="date" value="${escapeHtml(selectedDate)}">
-          <select id="b-class">
-            <option value="ALL" ${selectedClass === 'ALL' ? 'selected' : ''}>전체 분반</option>
-            ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
-          </select>
-          <input id="b-search" type="search" placeholder="학생 이름 검색" value="${escapeHtml(search)}" style="flex:1;min-width:140px;">
-        </div>
-        <p class="card-desc">※ 주일 기준(${weekSunday})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.</p>
-      </div>
-
-      <div id="bible-body"></div>
-    `;
-
-    container.querySelectorAll('[data-sub]').forEach((b) => {
-      b.addEventListener('click', () => {
-        subMode = b.dataset.sub;
-        render();
-      });
-    });
-    container.querySelector('#b-date')?.addEventListener('change', (e) => {
-      if (e.target.value) {
-        selectedDate = e.target.value;
-        render();
-      }
-    });
-    container.querySelector('#b-class')?.addEventListener('change', (e) => {
-      selectedClass = e.target.value;
-      render();
-    });
-    container.querySelector('#b-search')?.addEventListener('input', (e) => {
-      search = e.target.value;
-      render();
-      const el = container.querySelector('#b-search');
-      if (el) {
-        el.focus();
-        el.setSelectionRange(search.length, search.length);
-      }
-    });
-
     const bodyEl = container.querySelector('#bible-body');
+    if (!bodyEl) return;
 
     if (subMode === 'daily') {
       const dowNames = ['월', '화', '수', '목', '금', '토', '주일'];
@@ -188,7 +202,7 @@ export async function renderBibleView(container, params) {
             );
             if (existing) existing.is_read = nextVal;
             else allRecords.push({ student_id: sid, read_date: dt, week_sunday: ws, is_read: nextVal });
-            render();
+            renderBody();
           } catch (err) {
             showToast(err.message, 'error');
             btn.disabled = false;

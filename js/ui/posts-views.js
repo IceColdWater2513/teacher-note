@@ -101,26 +101,6 @@ export async function renderVisitationView(container, params) {
       (s) => classFilter === 'ALL' || s.class_name === classFilter,
     );
 
-    const q = search.trim().toLowerCase();
-    const list = (mode === 'student' ? stuPosts : staffPosts).filter((p) => {
-      if (mode === 'student') {
-        if (classFilter !== 'ALL') {
-          const stClass = state.studentsById.get(p.student_id)?.class_name || '';
-          if (stClass !== classFilter) return false;
-        }
-        if (filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
-      }
-      if (mode === 'staff' && filterMember !== 'ALL' && p.target_member_id !== filterMember) return false;
-      if (q) {
-        const target = mode === 'student'
-          ? getStudentLabel(p.student_id, '')
-          : getMemberName(p.target_member_id, '');
-        const author = getMemberName(p.author_member_id, '');
-        if (!`${target} ${author} ${p.content} ${p.visit_date}`.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-
     container.innerHTML = `
       ${
         isAdmin()
@@ -135,7 +115,7 @@ export async function renderVisitationView(container, params) {
         <div class="card-header">
           <div class="row-gap">
             ${mode === 'staff' ? adminBadgeHtml() : ''}
-            <h2 class="card-title">${mode === 'student' ? '학생 심방기록' : '교사 심방기록'} (${list.length})</h2>
+            <h2 class="card-title">${mode === 'student' ? '학생 심방기록' : '교사 심방기록'} (<span id="v-count">0</span>)</h2>
           </div>
           <button type="button" class="btn btn-sm" id="btn-new-visit">심방 작성</button>
         </div>
@@ -159,52 +139,98 @@ export async function renderVisitationView(container, params) {
           }
         </div>
 
-        <div class="item-list">
-          ${
-            list.length === 0
-              ? `<p class="card-desc">등록된 심방기록이 없습니다.</p>`
-              : list
-                  .map((p) => {
-                    const target = mode === 'student'
-                      ? getStudentLabel(p.student_id)
-                      : `${getMemberName(p.target_member_id)}T`;
-                    const editable = canEditPost(p.author_member_id);
-                    return `
-                      <article class="list-row">
-                        <div class="row-between">
-                          <div class="row-gap">
-                            <strong>${escapeHtml(target)}</strong>
-                            <span class="badge">${p.visit_date}</span>
-                          </div>
-                          ${
-                            editable
-                              ? `<div class="row-gap">
-                                   <button type="button" class="btn btn-secondary btn-sm" data-vedit="${p.id}">수정</button>
-                                   <button type="button" class="btn btn-danger btn-sm" data-vdel="${p.id}">삭제</button>
-                                 </div>`
-                              : ''
-                          }
-                        </div>
-                        <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
-                        ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                        ${renderPhotoWithDownloadHtml(p.photo_path, '심방 사진', `visit_${p.visit_date || 'photo'}.jpg`)}
-                        ${renderCommentsSectionHtml(
-                          mode === 'staff' ? 'staff_visitation' : 'student_visitation',
-                          p.id,
-                          (mode === 'staff' ? staffCommentsMap : stuCommentsMap).get(String(p.id)) || [],
-                        )}
-                      </article>
-                    `;
-                  })
-                  .join('')
-          }
-        </div>
+        <div class="item-list" id="v-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
-    bindMediaDownloadButtons(container);
-    bindCommentsInContainer(container, {
+    container.querySelectorAll('[data-vmode]').forEach((b) => {
+      b.addEventListener('click', () => { mode = b.dataset.vmode; render(); });
+    });
+    container.querySelector('#v-search')?.addEventListener('input', (e) => {
+      search = e.target.value;
+      renderList();
+    });
+    container.querySelector('#v-filter-class')?.addEventListener('change', (e) => {
+      classFilter = e.target.value;
+      filterStudent = 'ALL';
+      render();
+    });
+    container.querySelector('#v-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; renderList(); });
+    container.querySelector('#v-filter-mb')?.addEventListener('change', (e) => { filterMember = e.target.value; renderList(); });
+    container.querySelector('#btn-new-visit')?.addEventListener('click', () => {
+      openVisitModal(mode, null, () => renderVisitationView(container, new URLSearchParams({ mode })));
+    });
+
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = search.trim().toLowerCase();
+    const list = (mode === 'student' ? stuPosts : staffPosts).filter((p) => {
+      if (mode === 'student') {
+        if (classFilter !== 'ALL') {
+          const stClass = state.studentsById.get(p.student_id)?.class_name || '';
+          if (stClass !== classFilter) return false;
+        }
+        if (filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
+      }
+      if (mode === 'staff' && filterMember !== 'ALL' && p.target_member_id !== filterMember) return false;
+      if (q) {
+        const target = mode === 'student'
+          ? getStudentLabel(p.student_id, '')
+          : getMemberName(p.target_member_id, '');
+        const author = getMemberName(p.author_member_id, '');
+        if (!`${target} ${author} ${p.content} ${p.visit_date}`.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = container.querySelector('#v-count');
+    if (countEl) countEl.textContent = String(list.length);
+    const listEl = container.querySelector('#v-list');
+    if (!listEl) return;
+
+    listEl.innerHTML =
+      list.length === 0
+        ? `<p class="card-desc">등록된 심방기록이 없습니다.</p>`
+        : list
+            .map((p) => {
+              const target = mode === 'student'
+                ? getStudentLabel(p.student_id)
+                : `${getMemberName(p.target_member_id)}T`;
+              const editable = canEditPost(p.author_member_id);
+              return `
+                <article class="list-row">
+                  <div class="row-between">
+                    <div class="row-gap">
+                      <strong>${escapeHtml(target)}</strong>
+                      <span class="badge">${p.visit_date}</span>
+                    </div>
+                    ${
+                      editable
+                        ? `<div class="row-gap">
+                             <button type="button" class="btn btn-secondary btn-sm" data-vedit="${p.id}">수정</button>
+                             <button type="button" class="btn btn-danger btn-sm" data-vdel="${p.id}">삭제</button>
+                           </div>`
+                        : ''
+                    }
+                  </div>
+                  <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
+                  ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
+                  ${renderPhotoWithDownloadHtml(p.photo_path, '심방 사진', `visit_${p.visit_date || 'photo'}.jpg`)}
+                  ${renderCommentsSectionHtml(
+                    mode === 'staff' ? 'staff_visitation' : 'student_visitation',
+                    p.id,
+                    (mode === 'staff' ? staffCommentsMap : stuCommentsMap).get(String(p.id)) || [],
+                  )}
+                </article>
+              `;
+            })
+            .join('');
+
+    hydratePrivateImages(listEl);
+    bindMediaDownloadButtons(listEl);
+    bindCommentsInContainer(listEl, {
       postType: mode === 'staff' ? 'staff_visitation' : 'student_visitation',
       commentsMap: mode === 'staff' ? staffCommentsMap : stuCommentsMap,
       getPostMeta: (pid) => {
@@ -221,26 +247,7 @@ export async function renderVisitationView(container, params) {
       },
     });
 
-    container.querySelectorAll('[data-vmode]').forEach((b) => {
-      b.addEventListener('click', () => { mode = b.dataset.vmode; render(); });
-    });
-    container.querySelector('#v-search')?.addEventListener('input', (e) => {
-      search = e.target.value; render();
-      const el = container.querySelector('#v-search');
-      if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
-    });
-    container.querySelector('#v-filter-class')?.addEventListener('change', (e) => {
-      classFilter = e.target.value;
-      filterStudent = 'ALL';
-      render();
-    });
-    container.querySelector('#v-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; render(); });
-    container.querySelector('#v-filter-mb')?.addEventListener('change', (e) => { filterMember = e.target.value; render(); });
-    container.querySelector('#btn-new-visit')?.addEventListener('click', () => {
-      openVisitModal(mode, null, () => renderVisitationView(container, new URLSearchParams({ mode })));
-    });
-
-    container.querySelectorAll('[data-vedit]').forEach((btn) => {
+    listEl.querySelectorAll('[data-vedit]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const src = mode === 'student' ? stuPosts : staffPosts;
         const item = src.find((x) => x.id === btn.dataset.vedit);
@@ -248,7 +255,7 @@ export async function renderVisitationView(container, params) {
       });
     });
 
-    container.querySelectorAll('[data-vdel]').forEach((btn) => {
+    listEl.querySelectorAll('[data-vdel]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!window.confirm('이 심방기록을 삭제할까요?')) return;
         try {
@@ -425,27 +432,10 @@ export async function renderEvangelismView(container, params) {
       (m) => classFilter === 'ALL' || m.class_name === classFilter,
     );
 
-    const q = search.trim().toLowerCase();
-    const list = posts.filter((p) => {
-      if (classFilter !== 'ALL' && getInducerClass(p) !== classFilter) return false;
-      if (filterInducer.startsWith('student:')) {
-        if (p.evangelizer_student_id !== filterInducer.slice(8)) return false;
-      } else if (filterInducer.startsWith('member:')) {
-        if (p.evangelizer_member_id !== filterInducer.slice(7)) return false;
-      }
-      if (q) {
-        const inducer = getInducerLabel(p);
-        const author = getMemberName(p.author_member_id, '');
-        const hay = `${inducer} ${p.target_name} ${p.target_grade} ${p.target_relation} ${p.content} ${author} ${p.event_date}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-
     container.innerHTML = `
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">전도기록 (${list.length})</h2>
+          <h2 class="card-title">전도기록 (<span id="ev-count">0</span>)</h2>
           <button type="button" class="btn btn-sm" id="btn-new-evang">전도기록 작성</button>
         </div>
         <div class="toolbar">
@@ -473,52 +463,94 @@ export async function renderEvangelismView(container, params) {
           </select>
         </div>
 
-        <div class="item-list">
-          ${
-            list.length === 0
-              ? `<p class="card-desc">등록된 전도기록이 없습니다.</p>`
-              : list
-                  .map((p) => {
-                    const inducer = getInducerLabel(p);
-                    const editable = canEditPost(p.author_member_id);
-                    return `
-                      <article class="list-row">
-                        <div class="row-between">
-                          <div class="row-gap">
-                            <strong>인도자: ${escapeHtml(inducer)}</strong>
-                            <span class="badge">${p.event_date}</span>
-                          </div>
-                          ${
-                            editable
-                              ? `<div class="row-gap">
-                                   <button type="button" class="btn btn-secondary btn-sm" data-evedit="${p.id}">수정</button>
-                                   <button type="button" class="btn btn-danger btn-sm" data-evdel="${p.id}">삭제</button>
-                                 </div>`
-                              : ''
-                          }
-                        </div>
-                        <div class="meta-line">
-                          전도대상자: ${escapeHtml(p.target_name || '-')}
-                          ${p.target_gender ? ` · ${escapeHtml(p.target_gender)}` : ''}
-                          ${p.target_grade ? ` · ${escapeHtml(p.target_grade)}` : ''}
-                          ${p.target_relation ? ` · 관계: ${escapeHtml(p.target_relation)}` : ''}
-                          · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}
-                        </div>
-                        ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                        ${renderPhotoWithDownloadHtml(p.photo_path, '전도 사진', `evang_${p.event_date || 'photo'}.jpg`)}
-                        ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [])}
-                      </article>
-                    `;
-                  })
-                  .join('')
-          }
-        </div>
+        <div class="item-list" id="ev-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
-    bindMediaDownloadButtons(container);
-    bindCommentsInContainer(container, {
+    container.querySelector('#ev-search')?.addEventListener('input', (e) => {
+      search = e.target.value;
+      renderList();
+    });
+    container.querySelector('#ev-filter-class')?.addEventListener('change', (e) => {
+      classFilter = e.target.value;
+      filterInducer = 'ALL';
+      render();
+    });
+    container.querySelector('#ev-filter-inducer')?.addEventListener('change', (e) => {
+      filterInducer = e.target.value;
+      renderList();
+    });
+    container.querySelector('#btn-new-evang')?.addEventListener('click', () => {
+      openEvangModal(null, () => renderEvangelismView(container, new URLSearchParams()));
+    });
+
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = search.trim().toLowerCase();
+    const list = posts.filter((p) => {
+      if (classFilter !== 'ALL' && getInducerClass(p) !== classFilter) return false;
+      if (filterInducer.startsWith('student:')) {
+        if (p.evangelizer_student_id !== filterInducer.slice(8)) return false;
+      } else if (filterInducer.startsWith('member:')) {
+        if (p.evangelizer_member_id !== filterInducer.slice(7)) return false;
+      }
+      if (q) {
+        const inducer = getInducerLabel(p);
+        const author = getMemberName(p.author_member_id, '');
+        const hay = `${inducer} ${p.target_name} ${p.target_grade} ${p.target_relation} ${p.content} ${author} ${p.event_date}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = container.querySelector('#ev-count');
+    if (countEl) countEl.textContent = String(list.length);
+    const listEl = container.querySelector('#ev-list');
+    if (!listEl) return;
+
+    listEl.innerHTML =
+      list.length === 0
+        ? `<p class="card-desc">등록된 전도기록이 없습니다.</p>`
+        : list
+            .map((p) => {
+              const inducer = getInducerLabel(p);
+              const editable = canEditPost(p.author_member_id);
+              return `
+                <article class="list-row">
+                  <div class="row-between">
+                    <div class="row-gap">
+                      <strong>인도자: ${escapeHtml(inducer)}</strong>
+                      <span class="badge">${p.event_date}</span>
+                    </div>
+                    ${
+                      editable
+                        ? `<div class="row-gap">
+                             <button type="button" class="btn btn-secondary btn-sm" data-evedit="${p.id}">수정</button>
+                             <button type="button" class="btn btn-danger btn-sm" data-evdel="${p.id}">삭제</button>
+                           </div>`
+                        : ''
+                    }
+                  </div>
+                  <div class="meta-line">
+                    전도대상자: ${escapeHtml(p.target_name || '-')}
+                    ${p.target_gender ? ` · ${escapeHtml(p.target_gender)}` : ''}
+                    ${p.target_grade ? ` · ${escapeHtml(p.target_grade)}` : ''}
+                    ${p.target_relation ? ` · 관계: ${escapeHtml(p.target_relation)}` : ''}
+                    · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}
+                  </div>
+                  ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
+                  ${renderPhotoWithDownloadHtml(p.photo_path, '전도 사진', `evang_${p.event_date || 'photo'}.jpg`)}
+                  ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [])}
+                </article>
+              `;
+            })
+            .join('');
+
+    hydratePrivateImages(listEl);
+    bindMediaDownloadButtons(listEl);
+    bindCommentsInContainer(listEl, {
       postType: 'evangelism',
       commentsMap: evCommentsMap,
       getPostMeta: (pid) => {
@@ -530,30 +562,13 @@ export async function renderEvangelismView(container, params) {
         };
       },
     });
-    container.querySelector('#ev-search')?.addEventListener('input', (e) => {
-      search = e.target.value; render();
-      const el = container.querySelector('#ev-search');
-      if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
-    });
-    container.querySelector('#ev-filter-class')?.addEventListener('change', (e) => {
-      classFilter = e.target.value;
-      filterInducer = 'ALL';
-      render();
-    });
-    container.querySelector('#ev-filter-inducer')?.addEventListener('change', (e) => {
-      filterInducer = e.target.value;
-      render();
-    });
-    container.querySelector('#btn-new-evang')?.addEventListener('click', () => {
-      openEvangModal(null, () => renderEvangelismView(container, new URLSearchParams()));
-    });
-    container.querySelectorAll('[data-evedit]').forEach((b) => {
+    listEl.querySelectorAll('[data-evedit]').forEach((b) => {
       b.addEventListener('click', () => {
         const item = posts.find((x) => x.id === b.dataset.evedit);
         if (item) openEvangModal(item, () => renderEvangelismView(container, new URLSearchParams()));
       });
     });
-    container.querySelectorAll('[data-evdel]').forEach((b) => {
+    listEl.querySelectorAll('[data-evdel]').forEach((b) => {
       b.addEventListener('click', async () => {
         if (!window.confirm('이 전도기록을 삭제할까요?')) return;
         try {
@@ -727,24 +742,15 @@ export async function renderPrayerView(container, params) {
   };
 
   const render = () => {
-    const q = search.trim().toLowerCase();
-    const list = prayers.filter((p) => {
-      if (filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
-      if (q) {
-        const st = p.student_id ? getStudentLabel(p.student_id, '') : '일반';
-        const author = getMemberName(p.author_member_id, '');
-        if (!`${st} ${author} ${p.content}`.toLowerCase().includes(q)) return false;
-      }
-      return true;
-    });
-
     container.innerHTML = `
-      ${renderBanner('family_evangelism', '교사 가족전도 합심기도')}
-      ${renderBanner('sat_prayer', '토요 기도모임 기도제목')}
+      <div id="prayer-banners-wrap">
+        ${renderBanner('family_evangelism', '교사 가족전도 합심기도')}
+        ${renderBanner('sat_prayer', '토요 기도모임 기도제목')}
+      </div>
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">학생 기도제목 (${list.length})</h2>
+          <h2 class="card-title">학생 기도제목 (<span id="pr-count">0</span>)</h2>
           <button type="button" class="btn btn-sm" id="btn-new-prayer">기도제목 작성</button>
         </div>
         <div class="toolbar">
@@ -755,44 +761,14 @@ export async function renderPrayerView(container, params) {
           </select>
         </div>
 
-        <div class="item-list">
-          ${
-            list.length === 0
-              ? `<p class="card-desc">등록된 학생 기도제목이 없습니다.</p>`
-              : list
-                  .map((p) => {
-                    const editable = canEditPost(p.author_member_id);
-                    return `
-                      <article class="list-row">
-                        <div class="row-between">
-                          <div class="row-gap">
-                            <strong>${p.student_id ? escapeHtml(getStudentLabel(p.student_id)) : '학생 미지정'}</strong>
-                            <span class="badge">${(p.created_at || '').slice(0, 10)}</span>
-                          </div>
-                          ${
-                            editable
-                              ? `<div class="row-gap">
-                                   <button type="button" class="btn btn-secondary btn-sm" data-pedit="${p.id}">수정</button>
-                                   <button type="button" class="btn btn-danger btn-sm" data-pdel="${p.id}">삭제</button>
-                                 </div>`
-                              : ''
-                          }
-                        </div>
-                        <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
-                        <p class="post-body">${escapeHtml(p.content)}</p>
-                        ${renderCommentsSectionHtml('student_prayer', p.id, prayerCommentsMap.get(String(p.id)) || [])}
-                      </article>
-                    `;
-                  })
-                  .join('')
-          }
-        </div>
+        <div class="item-list" id="pr-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
-    bindMediaDownloadButtons(container);
-    bindCommentsInContainer(container, {
+    const bannersWrap = container.querySelector('#prayer-banners-wrap');
+    hydratePrivateImages(bannersWrap);
+    bindMediaDownloadButtons(bannersWrap);
+    bindCommentsInContainer(bannersWrap, {
       postType: 'prayer_banner',
       commentsMap: bannerCommentsMap,
       getPostMeta: (pid) => {
@@ -801,18 +777,6 @@ export async function renderPrayerView(container, params) {
           authorMemberId: b?.updated_by_member_id || null,
           targetUrl: '#prayer',
           label: b?.title || (pid === 'family_evangelism' ? '교사 가족전도 합심기도' : '토요 기도모임 기도제목'),
-        };
-      },
-    });
-    bindCommentsInContainer(container, {
-      postType: 'student_prayer',
-      commentsMap: prayerCommentsMap,
-      getPostMeta: (pid) => {
-        const post = prayers.find((x) => String(x.id) === String(pid));
-        return {
-          authorMemberId: post?.author_member_id || null,
-          targetUrl: '#prayer',
-          label: post?.student_id ? `${getStudentLabel(post.student_id)} 기도제목` : '학생 기도제목',
         };
       },
     });
@@ -884,21 +848,83 @@ export async function renderPrayerView(container, params) {
     });
 
     container.querySelector('#pr-search')?.addEventListener('input', (e) => {
-      search = e.target.value; render();
-      const el = container.querySelector('#pr-search');
-      if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
+      search = e.target.value;
+      renderList();
     });
-    container.querySelector('#pr-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; render(); });
+    container.querySelector('#pr-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; renderList(); });
     container.querySelector('#btn-new-prayer')?.addEventListener('click', () => {
       openPrayerModal(null, () => renderPrayerView(container, new URLSearchParams()));
     });
-    container.querySelectorAll('[data-pedit]').forEach((b) => {
+
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = search.trim().toLowerCase();
+    const list = prayers.filter((p) => {
+      if (filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
+      if (q) {
+        const st = p.student_id ? getStudentLabel(p.student_id, '') : '일반';
+        const author = getMemberName(p.author_member_id, '');
+        if (!`${st} ${author} ${p.content}`.toLowerCase().includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = container.querySelector('#pr-count');
+    if (countEl) countEl.textContent = String(list.length);
+    const listEl = container.querySelector('#pr-list');
+    if (!listEl) return;
+
+    listEl.innerHTML =
+      list.length === 0
+        ? `<p class="card-desc">등록된 학생 기도제목이 없습니다.</p>`
+        : list
+            .map((p) => {
+              const editable = canEditPost(p.author_member_id);
+              return `
+                <article class="list-row">
+                  <div class="row-between">
+                    <div class="row-gap">
+                      <strong>${p.student_id ? escapeHtml(getStudentLabel(p.student_id)) : '학생 미지정'}</strong>
+                      <span class="badge">${(p.created_at || '').slice(0, 10)}</span>
+                    </div>
+                    ${
+                      editable
+                        ? `<div class="row-gap">
+                             <button type="button" class="btn btn-secondary btn-sm" data-pedit="${p.id}">수정</button>
+                             <button type="button" class="btn btn-danger btn-sm" data-pdel="${p.id}">삭제</button>
+                           </div>`
+                        : ''
+                    }
+                  </div>
+                  <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
+                  <p class="post-body">${escapeHtml(p.content)}</p>
+                  ${renderCommentsSectionHtml('student_prayer', p.id, prayerCommentsMap.get(String(p.id)) || [])}
+                </article>
+              `;
+            })
+            .join('');
+
+    bindCommentsInContainer(listEl, {
+      postType: 'student_prayer',
+      commentsMap: prayerCommentsMap,
+      getPostMeta: (pid) => {
+        const post = prayers.find((x) => String(x.id) === String(pid));
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: '#prayer',
+          label: post?.student_id ? `${getStudentLabel(post.student_id)} 기도제목` : '학생 기도제목',
+        };
+      },
+    });
+    listEl.querySelectorAll('[data-pedit]').forEach((b) => {
       b.addEventListener('click', () => {
         const item = prayers.find((x) => x.id === b.dataset.pedit);
         if (item) openPrayerModal(item, () => renderPrayerView(container, new URLSearchParams()));
       });
     });
-    container.querySelectorAll('[data-pdel]').forEach((b) => {
+    listEl.querySelectorAll('[data-pdel]').forEach((b) => {
       b.addEventListener('click', async () => {
         if (!window.confirm('이 기도제목을 삭제할까요?')) return;
         try {
@@ -992,13 +1018,6 @@ export async function renderMeditationView(container) {
   let search = '';
 
   const render = () => {
-    const q = search.trim().toLowerCase();
-    const list = posts.filter((p) => {
-      if (!q) return true;
-      const author = getMemberName(p.author_member_id, '');
-      return `${author} ${p.post_date} ${p.content}`.toLowerCase().includes(q);
-    });
-
     container.innerHTML = `
       <section class="card card-strong">
         <div class="card-header">
@@ -1010,50 +1029,73 @@ export async function renderMeditationView(container) {
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">묵상릴레이 게시판 (${list.length})</h2>
+          <h2 class="card-title">묵상릴레이 게시판 (<span id="med-count">0</span>)</h2>
           <button type="button" class="btn btn-sm" id="btn-new-med">묵상 작성</button>
         </div>
         <div class="toolbar">
           <input id="med-search" type="search" placeholder="작성자, 날짜, 내용 검색" value="${escapeHtml(search)}" style="flex:1;min-width:160px;">
         </div>
-        <div class="item-list">
-          ${
-            list.length === 0
-              ? `<p class="card-desc">등록된 묵상릴레이가 없습니다.</p>`
-              : list
-                  .map((p) => {
-                    const editable = canEditPost(p.author_member_id);
-                    return `
-                      <article class="list-row">
-                        <div class="row-between">
-                          <div class="row-gap">
-                            <strong>작성자: ${escapeHtml(getMemberName(p.author_member_id))}T</strong>
-                            <span class="badge">${p.post_date}</span>
-                          </div>
-                          ${
-                            editable
-                              ? `<div class="row-gap">
-                                   <button type="button" class="btn btn-secondary btn-sm" data-medit="${p.id}">수정</button>
-                                   <button type="button" class="btn btn-danger btn-sm" data-mdel="${p.id}">삭제</button>
-                                 </div>`
-                              : ''
-                          }
-                        </div>
-                        ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                        ${renderPhotoWithDownloadHtml(p.photo_path, '묵상 사진', `meditation_${p.post_date || 'photo'}.jpg`)}
-                        ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [])}
-                      </article>
-                    `;
-                  })
-                  .join('')
-          }
-        </div>
+        <div class="item-list" id="med-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
-    bindMediaDownloadButtons(container);
-    bindCommentsInContainer(container, {
+    container.querySelector('#med-search')?.addEventListener('input', (e) => {
+      search = e.target.value;
+      renderList();
+    });
+    container.querySelector('#btn-new-med')?.addEventListener('click', () => {
+      openMeditationModal(null, () => renderMeditationView(container));
+    });
+
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = search.trim().toLowerCase();
+    const list = posts.filter((p) => {
+      if (!q) return true;
+      const author = getMemberName(p.author_member_id, '');
+      return `${author} ${p.post_date} ${p.content}`.toLowerCase().includes(q);
+    });
+
+    const countEl = container.querySelector('#med-count');
+    if (countEl) countEl.textContent = String(list.length);
+    const listEl = container.querySelector('#med-list');
+    if (!listEl) return;
+
+    listEl.innerHTML =
+      list.length === 0
+        ? `<p class="card-desc">등록된 묵상릴레이가 없습니다.</p>`
+        : list
+            .map((p) => {
+              const editable = canEditPost(p.author_member_id);
+              return `
+                <article class="list-row">
+                  <div class="row-between">
+                    <div class="row-gap">
+                      <strong>작성자: ${escapeHtml(getMemberName(p.author_member_id))}T</strong>
+                      <span class="badge">${p.post_date}</span>
+                    </div>
+                    ${
+                      editable
+                        ? `<div class="row-gap">
+                             <button type="button" class="btn btn-secondary btn-sm" data-medit="${p.id}">수정</button>
+                             <button type="button" class="btn btn-danger btn-sm" data-mdel="${p.id}">삭제</button>
+                           </div>`
+                        : ''
+                    }
+                  </div>
+                  ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
+                  ${renderPhotoWithDownloadHtml(p.photo_path, '묵상 사진', `meditation_${p.post_date || 'photo'}.jpg`)}
+                  ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [])}
+                </article>
+              `;
+            })
+            .join('');
+
+    hydratePrivateImages(listEl);
+    bindMediaDownloadButtons(listEl);
+    bindCommentsInContainer(listEl, {
       postType: 'meditation_relay',
       commentsMap: medCommentsMap,
       getPostMeta: (pid) => {
@@ -1065,21 +1107,13 @@ export async function renderMeditationView(container) {
         };
       },
     });
-    container.querySelector('#med-search')?.addEventListener('input', (e) => {
-      search = e.target.value; render();
-      const el = container.querySelector('#med-search');
-      if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
-    });
-    container.querySelector('#btn-new-med')?.addEventListener('click', () => {
-      openMeditationModal(null, () => renderMeditationView(container));
-    });
-    container.querySelectorAll('[data-medit]').forEach((b) => {
+    listEl.querySelectorAll('[data-medit]').forEach((b) => {
       b.addEventListener('click', () => {
         const item = posts.find((x) => x.id === b.dataset.medit);
         if (item) openMeditationModal(item, () => renderMeditationView(container));
       });
     });
-    container.querySelectorAll('[data-mdel]').forEach((b) => {
+    listEl.querySelectorAll('[data-mdel]').forEach((b) => {
       b.addEventListener('click', async () => {
         if (!window.confirm('이 묵상릴레이를 삭제할까요?')) return;
         try {

@@ -79,21 +79,11 @@ export async function renderStudentsView(container, params) {
       if (b === myClass) return 1;
       return a.localeCompare(b, 'ko');
     });
-    const q = search.trim().toLowerCase();
-    const list = state.students.filter((st) => {
-      if (classFilter !== 'ALL' && st.class_name !== classFilter) return false;
-      if (gradeFilter !== 'ALL' && st.grade !== gradeFilter) return false;
-      if (q) {
-        const hay = `${st.name} ${st.class_name} ${st.team_name} ${st.school} ${st.parents} ${st.district || ''} ${st.phone}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
 
     container.innerHTML = `
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">학생 명단 (${list.length}명)</h2>
+          <h2 class="card-title">학생 명단 (<span id="st-count">0</span>명)</h2>
           ${
             isAdmin()
               ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-sm" id="btn-add-student">학생 추가</button></div>`
@@ -113,55 +103,74 @@ export async function renderStudentsView(container, params) {
           </select>
         </div>
 
-        <div class="item-list">
-          ${list
-            .map((st) => {
-              const attStat = computeEntityAttendanceStats(
-                attByStudent.get(st.id) || [],
-                STUDENT_SESSIONS,
-                'student',
-              );
-              return `
-                <div class="list-row list-row-clickable row-between" data-open-student="${st.id}">
-                  <div class="row-gap">
-                    ${renderPhotoBox(st.photo_path, st.name, 'photo-thumb')}
-                    <div>
-                      <div class="row-gap">
-                        <strong>${escapeHtml(st.name)}</strong>
-                        ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
-                        <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
-                        ${st.team_name ? `<span class="badge">${escapeHtml(st.team_name)}</span>` : ''}
-                        ${attStat.hasAbsentWarning ? `<span class="badge badge-danger">경고(${attStat.fullAbsentStreak}주 연속 결석)</span>` : ''}
-                      </div>
-                      <div class="meta-line">
-                        ${st.phone ? `연락처: ${escapeHtml(st.phone)}` : '연락처 미등록'}
-                        ${st.parents ? ` · 부모님: ${escapeHtml(st.parents)}` : ''}
-                      </div>
-                    </div>
-                  </div>
-                  <span class="meta-line">상세보기</span>
-                </div>
-              `;
-            })
-            .join('')}
-        </div>
+        <div class="item-list" id="st-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
-
     container.querySelector('#st-search')?.addEventListener('input', (e) => {
       search = e.target.value;
-      render();
-      const el = container.querySelector('#st-search');
-      if (el) { el.focus(); el.setSelectionRange(search.length, search.length); }
+      renderList();
     });
-    container.querySelector('#st-class')?.addEventListener('change', (e) => { classFilter = e.target.value; render(); });
-    container.querySelector('#st-grade')?.addEventListener('change', (e) => { gradeFilter = e.target.value; render(); });
+    container.querySelector('#st-class')?.addEventListener('change', (e) => { classFilter = e.target.value; renderList(); });
+    container.querySelector('#st-grade')?.addEventListener('change', (e) => { gradeFilter = e.target.value; renderList(); });
     container.querySelector('#btn-add-student')?.addEventListener('click', () => {
       openStudentModal(null, () => renderStudentsView(container, new URLSearchParams()));
     });
-    container.querySelectorAll('[data-open-student]').forEach((row) => {
+
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = search.trim().toLowerCase();
+    const list = state.students.filter((st) => {
+      if (classFilter !== 'ALL' && st.class_name !== classFilter) return false;
+      if (gradeFilter !== 'ALL' && st.grade !== gradeFilter) return false;
+      if (q) {
+        const hay = `${st.name} ${st.class_name} ${st.team_name} ${st.school} ${st.parents} ${st.district || ''} ${st.phone}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const countEl = container.querySelector('#st-count');
+    if (countEl) countEl.textContent = String(list.length);
+    const listEl = container.querySelector('#st-list');
+    if (!listEl) return;
+
+    listEl.innerHTML = list
+      .map((st) => {
+        const attStat = computeEntityAttendanceStats(
+          attByStudent.get(st.id) || [],
+          STUDENT_SESSIONS,
+          'student',
+        );
+        return `
+          <div class="list-row list-row-clickable row-between" data-open-student="${st.id}">
+            <div class="row-gap">
+              ${renderPhotoBox(st.photo_path, st.name, 'photo-thumb')}
+              <div>
+                <div class="row-gap">
+                  <strong>${escapeHtml(st.name)}</strong>
+                  ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
+                  <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
+                  ${st.team_name ? `<span class="badge">${escapeHtml(st.team_name)}</span>` : ''}
+                  ${attStat.hasAbsentWarning ? `<span class="badge badge-danger">경고(${attStat.fullAbsentStreak}주 연속 결석)</span>` : ''}
+                </div>
+                <div class="meta-line">
+                  ${st.phone ? `연락처: ${escapeHtml(st.phone)}` : '연락처 미등록'}
+                  ${st.parents ? ` · 부모님: ${escapeHtml(st.parents)}` : ''}
+                </div>
+              </div>
+            </div>
+            <span class="meta-line">상세보기</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    hydratePrivateImages(listEl);
+
+    listEl.querySelectorAll('[data-open-student]').forEach((row) => {
       row.addEventListener('click', () => {
         selectedId = row.dataset.openStudent;
         render();

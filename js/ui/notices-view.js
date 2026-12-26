@@ -69,17 +69,6 @@ export async function renderNoticesView(container) {
   let searchQuery = '';
 
   const render = () => {
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = notices.filter((n) => {
-      if (!q) return true;
-      const author = getMemberName(n.author_member_id, '').toLowerCase();
-      return (
-        (n.title || '').toLowerCase().includes(q) ||
-        (n.content || '').toLowerCase().includes(q) ||
-        author.includes(q)
-      );
-    });
-
     const lessonBox = (label, sun, isCurrent = false) => {
       const row = lessonsMap.get(sun);
       return `
@@ -124,7 +113,7 @@ export async function renderNoticesView(container) {
 
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">공지사항 (${filtered.length})</h2>
+          <h2 class="card-title">공지사항 (<span id="notice-count">0</span>)</h2>
           <div class="row-gap">
             ${
               isAdmin()
@@ -139,97 +128,15 @@ export async function renderNoticesView(container) {
           <input id="notice-search" type="search" placeholder="제목, 내용, 작성자 검색" value="${escapeHtml(searchQuery)}" style="flex:1;min-width:180px;">
         </div>
 
-        <div class="item-list">
-          ${
-            filtered.length === 0
-              ? `<p class="card-desc">등록된 공지사항이 없습니다.</p>`
-              : filtered
-                  .map((n) => {
-                    const author = getMemberName(n.author_member_id);
-                    const dateStr = (n.created_at || '').slice(0, 10);
-                    const editable = canEditPost(n.author_member_id);
-                    const pinIdx = pinnedIndexMap.get(n.id);
-                    const showInlineOrder = isAdmin() && n.is_pinned && !q && pinnedNotices.length > 1;
-                    return `
-                      <article class="list-row ${n.is_pinned ? 'card-strong' : ''}">
-                        <div class="row-between">
-                          <div class="row-gap">
-                            ${n.is_pinned ? `<span class="badge badge-pinned">중요 고정${pinnedNotices.length > 1 ? ` #${pinIdx + 1}` : ''}</span>` : ''}
-                            <strong>${escapeHtml(n.title)}</strong>
-                          </div>
-                          <div class="row-gap">
-                            ${
-                              showInlineOrder
-                                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="pin-up" data-id="${n.id}" title="위로 이동 (임원 전용)" ${pinIdx === 0 ? 'disabled' : ''}>▲</button>
-                                   <button type="button" class="btn btn-secondary btn-sm" data-action="pin-down" data-id="${n.id}" title="아래로 이동 (임원 전용)" ${pinIdx === pinnedNotices.length - 1 ? 'disabled' : ''}>▼</button>`
-                                : ''
-                            }
-                            ${
-                              isAdmin()
-                                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="push" data-id="${n.id}">푸시 발송 ${adminBadgeHtml('임원')}</button>
-                                   <button type="button" class="btn btn-secondary btn-sm" data-action="pin" data-id="${n.id}">${n.is_pinned ? '고정 해제' : '상단 고정'}</button>`
-                                : ''
-                            }
-                            ${
-                              editable
-                                ? `<button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${n.id}">수정</button>
-                                   <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${n.id}">삭제</button>`
-                                : ''
-                            }
-                          </div>
-                        </div>
-                        <div class="meta-line">작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</div>
-                        ${n.content ? `<p class="post-body">${escapeHtml(n.content)}</p>` : ''}
-                        ${
-                          n.photo_path
-                            ? `<div class="media-block">
-                                 <img class="post-photo" data-media-path="${escapeHtml(n.photo_path)}" alt="공지 사진">
-                                 <div class="media-actions">
-                                   <button type="button" class="btn btn-secondary btn-xs" data-action="download" data-path="${escapeHtml(n.photo_path)}" data-name="${escapeHtml(`${n.title || 'notice'}_photo.jpg`)}">사진 다운로드</button>
-                                 </div>
-                               </div>`
-                            : ''
-                        }
-                        ${
-                          n.attachment_path
-                            ? `<div class="meta-line" style="margin-top:8px;">
-                                 첨부파일: <button type="button" class="btn btn-secondary btn-sm" data-action="download" data-path="${escapeHtml(n.attachment_path)}" data-name="${escapeHtml(n.attachment_name || '첨부파일')}">${escapeHtml(n.attachment_name || '첨부파일 다운로드')} (다운로드)</button>
-                               </div>`
-                            : ''
-                        }
-                        ${renderCommentsSectionHtml('notice', n.id, commentsMap.get(String(n.id)) || [])}
-                      </article>
-                    `;
-                  })
-                  .join('')
-          }
-        </div>
+        <div class="item-list" id="notice-list"></div>
       </section>
     `;
 
-    hydratePrivateImages(container);
     renderNotificationsPanel(container.querySelector('#notif-center-mount'));
-    bindCommentsInContainer(container, {
-      postType: 'notice',
-      commentsMap,
-      getPostMeta: (pid) => {
-        const post = notices.find((x) => String(x.id) === String(pid));
-        return {
-          authorMemberId: post?.author_member_id || null,
-          targetUrl: '#notices',
-          label: `공지 "${post?.title || ''}"`,
-        };
-      },
-    });
 
     container.querySelector('#notice-search')?.addEventListener('input', (e) => {
       searchQuery = e.target.value;
-      render();
-      const input = container.querySelector('#notice-search');
-      if (input) {
-        input.focus();
-        input.setSelectionRange(searchQuery.length, searchQuery.length);
-      }
+      renderList();
     });
 
     container.querySelectorAll('[data-open-lesson]').forEach((box) => {
@@ -255,7 +162,104 @@ export async function renderNoticesView(container) {
       openLessonsModal(lessonsMap, () => renderNoticesView(container));
     });
 
-    container.querySelectorAll('[data-action]').forEach((btn) => {
+    renderList();
+  };
+
+  const renderList = () => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = notices.filter((n) => {
+      if (!q) return true;
+      const author = getMemberName(n.author_member_id, '').toLowerCase();
+      return (
+        (n.title || '').toLowerCase().includes(q) ||
+        (n.content || '').toLowerCase().includes(q) ||
+        author.includes(q)
+      );
+    });
+
+    const countEl = container.querySelector('#notice-count');
+    if (countEl) countEl.textContent = String(filtered.length);
+    const listEl = container.querySelector('#notice-list');
+    if (!listEl) return;
+
+    listEl.innerHTML =
+      filtered.length === 0
+        ? `<p class="card-desc">등록된 공지사항이 없습니다.</p>`
+        : filtered
+            .map((n) => {
+              const author = getMemberName(n.author_member_id);
+              const dateStr = (n.created_at || '').slice(0, 10);
+              const editable = canEditPost(n.author_member_id);
+              const pinIdx = pinnedIndexMap.get(n.id);
+              const showInlineOrder = isAdmin() && n.is_pinned && !q && pinnedNotices.length > 1;
+              return `
+                <article class="list-row ${n.is_pinned ? 'card-strong' : ''}">
+                  <div class="row-between">
+                    <div class="row-gap">
+                      ${n.is_pinned ? `<span class="badge badge-pinned">중요 고정${pinnedNotices.length > 1 ? ` #${pinIdx + 1}` : ''}</span>` : ''}
+                      <strong>${escapeHtml(n.title)}</strong>
+                    </div>
+                    <div class="row-gap">
+                      ${
+                        showInlineOrder
+                          ? `<button type="button" class="btn btn-secondary btn-sm" data-action="pin-up" data-id="${n.id}" title="위로 이동 (임원 전용)" ${pinIdx === 0 ? 'disabled' : ''}>▲</button>
+                             <button type="button" class="btn btn-secondary btn-sm" data-action="pin-down" data-id="${n.id}" title="아래로 이동 (임원 전용)" ${pinIdx === pinnedNotices.length - 1 ? 'disabled' : ''}>▼</button>`
+                          : ''
+                      }
+                      ${
+                        isAdmin()
+                          ? `<button type="button" class="btn btn-secondary btn-sm" data-action="push" data-id="${n.id}">푸시 발송 ${adminBadgeHtml('임원')}</button>
+                             <button type="button" class="btn btn-secondary btn-sm" data-action="pin" data-id="${n.id}">${n.is_pinned ? '고정 해제' : '상단 고정'}</button>`
+                          : ''
+                      }
+                      ${
+                        editable
+                          ? `<button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${n.id}">수정</button>
+                             <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${n.id}">삭제</button>`
+                          : ''
+                      }
+                    </div>
+                  </div>
+                  <div class="meta-line">작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</div>
+                  ${n.content ? `<p class="post-body">${escapeHtml(n.content)}</p>` : ''}
+                  ${
+                    n.photo_path
+                      ? `<div class="media-block">
+                           <img class="post-photo" data-media-path="${escapeHtml(n.photo_path)}" alt="공지 사진">
+                           <div class="media-actions">
+                             <button type="button" class="btn btn-secondary btn-xs" data-action="download" data-path="${escapeHtml(n.photo_path)}" data-name="${escapeHtml(`${n.title || 'notice'}_photo.jpg`)}">사진 다운로드</button>
+                           </div>
+                         </div>`
+                      : ''
+                  }
+                  ${
+                    n.attachment_path
+                      ? `<div class="meta-line" style="margin-top:8px;">
+                           첨부파일: <button type="button" class="btn btn-secondary btn-sm" data-action="download" data-path="${escapeHtml(n.attachment_path)}" data-name="${escapeHtml(n.attachment_name || '첨부파일')}">${escapeHtml(n.attachment_name || '첨부파일 다운로드')} (다운로드)</button>
+                         </div>`
+                      : ''
+                  }
+                  ${renderCommentsSectionHtml('notice', n.id, commentsMap.get(String(n.id)) || [])}
+                </article>
+              `;
+            })
+            .join('');
+
+    hydratePrivateImages(listEl);
+    bindCommentsInContainer(listEl, {
+      postType: 'notice',
+      commentsMap,
+      getPostMeta: (pid) => {
+        const post = notices.find((x) => String(x.id) === String(pid));
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: '#notices',
+          label: `공지 "${post?.title || ''}"`,
+        };
+      },
+    });
+
+    listEl.querySelectorAll('[data-action]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const action = btn.dataset.action;
         const id = btn.dataset.id;
