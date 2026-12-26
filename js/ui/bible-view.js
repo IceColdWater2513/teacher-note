@@ -144,10 +144,10 @@ export async function renderBibleView(container, params) {
       const dowNames = ['월', '화', '수', '목', '금', '토', '주일'];
       bodyEl.innerHTML = `
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table bible-table">
             <thead>
               <tr>
-                <th>학생</th>
+                <th class="sticky-col">학생</th>
                 <th>분반</th>
                 ${weekDates
                   .map(
@@ -185,10 +185,10 @@ export async function renderBibleView(container, params) {
                     .join('');
                   return `
                     <tr data-bible-row="${st.id}">
-                      <td><strong>${escapeHtml(st.name)}</strong> ${st.gender ? `(${st.gender})` : ''}</td>
-                      <td>${escapeHtml(st.class_name)}</td>
+                      <td class="sticky-col" style="white-space:nowrap;"><strong>${escapeHtml(st.name)}</strong>${st.gender ? `(${st.gender})` : ''}</td>
+                      <td style="white-space:nowrap;">${escapeHtml(st.class_name)}</td>
                       ${cells}
-                      <td style="text-align:center;font-weight:700;" data-bible-sum="${st.id}">${wkCnt} / 7</td>
+                      <td style="text-align:center;font-weight:700;white-space:nowrap;" data-bible-sum="${st.id}">${wkCnt} / 7</td>
                     </tr>
                   `;
                 };
@@ -300,17 +300,17 @@ export async function renderBibleView(container, params) {
         <section class="card">
           <h3 class="card-title" style="margin-bottom:8px;">학생별 통계</h3>
           <div class="table-wrap">
-            <table class="data-table">
-              <thead><tr><th>학생</th><th>분반</th><th>누적 읽기 일수</th><th>연속 읽기</th><th>읽기율</th></tr></thead>
+            <table class="data-table bible-table">
+              <thead><tr><th class="sticky-col">학생</th><th>분반</th><th>누적 읽기 일수</th><th>연속 읽기</th><th>읽기율</th></tr></thead>
               <tbody>
                 ${(() => {
                   const renderRow = ({ st, stat }) => `
                     <tr>
-                      <td><strong>${escapeHtml(st.name)}</strong> ${st.gender ? `(${st.gender})` : ''}</td>
-                      <td>${escapeHtml(st.class_name)}</td>
-                      <td>${stat.totalRead}일</td>
-                      <td>${stat.streak}일</td>
-                      <td>${stat.pct}%</td>
+                      <td class="sticky-col" style="white-space:nowrap;"><strong>${escapeHtml(st.name)}</strong>${st.gender ? `(${st.gender})` : ''}</td>
+                      <td style="white-space:nowrap;">${escapeHtml(st.class_name)}</td>
+                      <td style="white-space:nowrap;">${stat.totalRead}일</td>
+                      <td style="white-space:nowrap;">${stat.streak}일</td>
+                      <td style="white-space:nowrap;">${stat.pct}%</td>
                     </tr>
                   `;
                   if (selectedClass !== 'ALL') {

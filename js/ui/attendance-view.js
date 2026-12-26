@@ -318,7 +318,7 @@ export async function renderAttendanceView(container, params) {
         <button type="button" class="subtab-btn ${subMode === 'stats' ? 'active' : ''}" data-sub="stats">통계 · 표</button>
         ${
           mode === 'staff' && isAdmin()
-            ? `<button type="button" class="subtab-btn ${subMode === 'finance' ? 'active' : ''}" data-sub="finance">회비 · 지각비 · 벌금 · 짝꿍 ${adminBadgeHtml('임원')}</button>`
+            ? `<button type="button" class="subtab-btn ${subMode === 'finance' ? 'active' : ''}" data-sub="finance">회비·벌금·짝꿍 ${adminBadgeHtml('임원')}</button>`
             : ''
         }
       </div>

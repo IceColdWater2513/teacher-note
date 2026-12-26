@@ -126,10 +126,10 @@ export async function renderTeachersView(container, params) {
           ? computeEntityAttendanceStats(attByMember.get(m.id) || [], STAFF_SESSIONS, 'staff')
           : null;
         return `
-          <div class="list-row list-row-clickable row-between" data-open-member="${m.id}">
-            <div class="row-gap">
+          <div class="list-row list-row-clickable person-row" data-open-member="${m.id}">
+            <div class="person-row-main">
               ${renderPhotoBox(m.photo_path, m.display_name, 'photo-thumb')}
-              <div>
+              <div class="person-row-info">
                 <div class="row-gap">
                   <strong>${escapeHtml(m.display_name)}T</strong>
                   ${m.position ? `<span class="badge">${escapeHtml(m.position)}</span>` : ''}
@@ -142,7 +142,7 @@ export async function renderTeachersView(container, params) {
                 </div>
               </div>
             </div>
-            <span class="meta-line">상세보기</span>
+            <span class="meta-line person-row-action">상세보기</span>
           </div>
         `;
       })

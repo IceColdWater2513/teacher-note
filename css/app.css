@@ -1626,4 +1626,50 @@ img[data-media-path]:hover {
   body.keyboard-open .app-main {
     padding-bottom: calc(24px + var(--safe-bottom));
   }
+
+  .subtab-btn {
+    padding: 7px 10px;
+    font-size: 0.78rem;
+  }
+}
+
+/* Directory person list row (keeps avatar + text + action aligned on mobile) */
+.person-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: nowrap;
+}
+
+.person-row-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+
+.person-row-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.person-row-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.bible-table .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #ffffff;
+  border-right: 1px solid var(--color-border-strong);
+}
+
+.bible-table thead .sticky-col {
+  z-index: 3;
+  background: var(--color-surface-sub);
 }

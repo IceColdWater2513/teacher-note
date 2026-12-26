@@ -226,10 +226,10 @@ export async function renderStudentsView(container, params) {
           'student',
         );
         return `
-          <div class="list-row list-row-clickable row-between" data-open-student="${st.id}">
-            <div class="row-gap">
+          <div class="list-row list-row-clickable person-row" data-open-student="${st.id}">
+            <div class="person-row-main">
               ${renderPhotoBox(st.photo_path, st.name, 'photo-thumb')}
-              <div>
+              <div class="person-row-info">
                 <div class="row-gap">
                   <strong>${escapeHtml(st.name)}</strong>
                   ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
@@ -243,7 +243,7 @@ export async function renderStudentsView(container, params) {
                 </div>
               </div>
             </div>
-            <span class="meta-line">상세보기</span>
+            <span class="meta-line person-row-action">상세보기</span>
           </div>
         `;
       })
