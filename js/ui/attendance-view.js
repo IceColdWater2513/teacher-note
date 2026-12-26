@@ -1289,7 +1289,7 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
     <div class="card card-admin">
       <div class="row-gap">
         ${adminBadgeHtml()}
-        <span class="card-desc">교사 전체 출석 통계 · 표기: <strong>누적(미연속)/전체 (연속N) 퍼센트%</strong></span>
+        <span class="card-desc">교사 전체 출석 통계 · 표기: <strong>누적(미연속)/전체 (연속N) 퍼센트%</strong> · 분반지도안은 <strong>작성(O)·미작성(X)만 집계</strong>(사유 미작성·공과 미운영은 총 개수에서 제외)</span>
       </div>
     </div>
     <div class="table-wrap">

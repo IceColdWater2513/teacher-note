@@ -6,6 +6,7 @@ import { syncPushSubscriptionIfActive } from './services/push-service.js';
 import { renderLoginView } from './ui/login-view.js';
 import { renderAppShell } from './ui/app-shell.js';
 import { closePhotoLightbox, installPhotoLightboxDelegation } from './ui/components.js';
+import { maybePromptPushOnEntry } from './ui/notifications-panel.js';
 
 const root = document.getElementById('app');
 
@@ -69,6 +70,10 @@ async function bootstrap() {
   }
 
   await renderCurrent();
+
+  if (state.session && state.activeMember && state.role) {
+    maybePromptPushOnEntry();
+  }
 }
 
 bootstrap();

@@ -161,15 +161,13 @@ export function computeEntityAttendanceStats(rowsForEntity, sessions, extraMode 
     extras.offering = calcBoolMetric(sorted.map((r) => r.offering));
     extras.memoryVerse = calcBoolMetric(sorted.map((r) => r.memory_verse));
   } else {
+    // 분반지도안 통계: 작성(O)과 미작성(X)만 집계 (사유 미작성·공과 미운영은 총 개수/분모 및 연속 계산에서 제외)
     extras.lessonPlan = calcBoolMetric(
       sorted.map((r) => {
+        if (r.lesson_plan_status === 'written') return true;
         if (r.lesson_plan_status === 'missing') return false;
-        if (
-          r.lesson_plan_status === 'written' ||
-          r.lesson_plan_status === 'excused' ||
-          r.lesson_plan_status === 'no_lesson'
-        ) {
-          return true;
+        if (r.lesson_plan_status === 'excused' || r.lesson_plan_status === 'no_lesson') {
+          return null;
         }
         return r.lesson_plan_done;
       }),
