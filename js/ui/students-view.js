@@ -14,18 +14,21 @@ import {
   loadAllStudentAttendance,
   upsertStudent,
 } from '../services/db-service.js';
-import { hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
+import { getPhotoPaths, hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
 import {
   adminBadgeHtml,
   closeModal,
   escapeHtml,
   isAdmin,
   openModal,
+  renderPhoneActionsHtml,
   renderPhotoBox,
   showToast,
 } from './components.js';
+import { bindGalleryDownloads, renderPhotoGalleryHtml } from './multi-photo.js';
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
+const savedFilter = { search: '', classFilter: null, gradeFilter: 'ALL' };
 
 export async function renderStudentsView(container, params) {
   container.innerHTML = `<div class="card"><p class="card-desc">학생 정보를 불러오는 중...</p></div>`;
@@ -55,9 +58,9 @@ export async function renderStudentsView(container, params) {
     '';
 
   let selectedId = params.get('id') || '';
-  let search = '';
-  let classFilter = params.get('class') || myClass || 'ALL';
-  let gradeFilter = 'ALL';
+  let search = savedFilter.search || '';
+  let classFilter = params.get('class') || savedFilter.classFilter || myClass || 'ALL';
+  let gradeFilter = savedFilter.gradeFilter || 'ALL';
 
   const today = getTodayStr();
   const start2027 = new Date('2027-01-01T00:00:00Z');
@@ -109,10 +112,19 @@ export async function renderStudentsView(container, params) {
 
     container.querySelector('#st-search')?.addEventListener('input', (e) => {
       search = e.target.value;
+      savedFilter.search = search;
       renderList();
     });
-    container.querySelector('#st-class')?.addEventListener('change', (e) => { classFilter = e.target.value; renderList(); });
-    container.querySelector('#st-grade')?.addEventListener('change', (e) => { gradeFilter = e.target.value; renderList(); });
+    container.querySelector('#st-class')?.addEventListener('change', (e) => {
+      classFilter = e.target.value;
+      savedFilter.classFilter = classFilter;
+      renderList();
+    });
+    container.querySelector('#st-grade')?.addEventListener('change', (e) => {
+      gradeFilter = e.target.value;
+      savedFilter.gradeFilter = gradeFilter;
+      renderList();
+    });
     container.querySelector('#btn-add-student')?.addEventListener('click', () => {
       openStudentModal(null, () => renderStudentsView(container, new URLSearchParams()));
     });
@@ -172,8 +184,7 @@ export async function renderStudentsView(container, params) {
 
     listEl.querySelectorAll('[data-open-student]').forEach((row) => {
       row.addEventListener('click', () => {
-        selectedId = row.dataset.openStudent;
-        render();
+        navigateTo('students', { id: row.dataset.openStudent });
       });
     });
   };
@@ -214,7 +225,7 @@ export async function renderStudentsView(container, params) {
         </div>
 
         <dl class="kv-grid" style="margin-top:12px;">
-          <dt>전화번호</dt><dd>${escapeHtml(st.phone || '-')}</dd>
+          <dt>전화번호</dt><dd>${renderPhoneActionsHtml(st.phone)}</dd>
           <dt>생년월일</dt><dd>${escapeHtml(st.birth_date || '-')}</dd>
           <dt>구원생일</dt><dd>${escapeHtml(st.salvation_date || '-')}</dd>
           <dt>부모님</dt><dd>${escapeHtml(st.parents || '-')}</dd>
@@ -291,9 +302,14 @@ export async function renderStudentsView(container, params) {
             ? `<p class="card-desc">등록된 심방기록이 없습니다.</p>`
             : `<div class="item-list">${stVisits
                 .slice(0, 5)
-                .map(
-                  (v) => `<div class="list-row"><div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}</div><p class="post-body">${escapeHtml(v.content)}</p></div>`,
-                )
+                .map((v) => {
+                  const vPhotos = getPhotoPaths(v);
+                  return `<div class="list-row">
+                    <div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}${vPhotos.length > 0 ? ` · <span class="badge">사진 ${vPhotos.length}장</span>` : ''}</div>
+                    ${v.content ? `<p class="post-body">${escapeHtml(v.content)}</p>` : ''}
+                    ${renderPhotoGalleryHtml(vPhotos, `${st.name} 심방 사진`, `visit_${v.visit_date || 'photo'}`)}
+                  </div>`;
+                })
                 .join('')}</div>`
         }
       </section>
@@ -308,9 +324,14 @@ export async function renderStudentsView(container, params) {
             ? `<p class="card-desc">등록된 전도기록이 없습니다.</p>`
             : `<div class="item-list">${stEvang
                 .slice(0, 5)
-                .map(
-                  (e) => `<div class="list-row"><div class="meta-line">${e.event_date} · 대상자: ${escapeHtml(e.target_name || '-')} (${escapeHtml(e.target_grade || '-')}) · 작성자: ${escapeHtml(getMemberName(e.author_member_id))}</div><p class="post-body">${escapeHtml(e.content)}</p></div>`,
-                )
+                .map((e) => {
+                  const ePhotos = getPhotoPaths(e);
+                  return `<div class="list-row">
+                    <div class="meta-line">${e.event_date} · 대상자: ${escapeHtml(e.target_name || '-')} (${escapeHtml(e.target_grade || '-')}) · 작성자: ${escapeHtml(getMemberName(e.author_member_id))}${ePhotos.length > 0 ? ` · <span class="badge">사진 ${ePhotos.length}장</span>` : ''}</div>
+                    ${e.content ? `<p class="post-body">${escapeHtml(e.content)}</p>` : ''}
+                    ${renderPhotoGalleryHtml(ePhotos, `${e.target_name || '전도'} 사진`, `evang_${e.event_date || 'photo'}`)}
+                  </div>`;
+                })
                 .join('')}</div>`
         }
       </section>
@@ -334,10 +355,10 @@ export async function renderStudentsView(container, params) {
     `;
 
     hydratePrivateImages(container);
+    bindGalleryDownloads(container);
 
     container.querySelector('#btn-st-back')?.addEventListener('click', () => {
-      selectedId = '';
-      render();
+      navigateTo('students');
     });
     container.querySelector('#btn-st-edit')?.addEventListener('click', () => {
       openStudentModal(st, () => renderStudentsView(container, new URLSearchParams({ id: st.id })));
@@ -402,7 +423,18 @@ function openStudentModal(existing, onSaved) {
         <div class="field"><label>좋아하는 것</label><input name="likes" value="${escapeHtml(existing?.likes || '')}"></div>
         <div class="field"><label>싫어하는 것</label><input name="dislikes" value="${escapeHtml(existing?.dislikes || '')}"></div>
         <div class="field"><label>특이사항</label><textarea name="special_note" rows="3">${escapeHtml(existing?.special_note || '')}</textarea></div>
-        <div class="field"><label>사진 변경/등록</label><input name="photo" type="file" accept="image/*"></div>
+        <div class="field">
+          <label>사진 변경/등록</label>
+          <input name="photo" type="file" accept="image/*">
+          ${
+            existing?.photo_path
+              ? `<label style="margin-top:6px;font-weight:500;">
+                   <input type="checkbox" name="remove_photo" style="width:auto;min-height:auto;">
+                   현재 사진 삭제
+                 </label>`
+              : ''
+          }
+        </div>
         <button type="submit" class="btn btn-block" id="st-submit">저장</button>
       </form>
     `,
@@ -415,7 +447,8 @@ function openStudentModal(existing, onSaved) {
     btn.disabled = true;
     btn.textContent = '저장 중...';
     try {
-      let photo_path = existing?.photo_path || '';
+      const removePhoto = fd.get('remove_photo') === 'on';
+      let photo_path = removePhoto ? '' : (existing?.photo_path || '');
       const photoFile = fd.get('photo');
       if (photoFile && photoFile.size > 0) {
         photo_path = await uploadPrivateImage('students', photoFile);

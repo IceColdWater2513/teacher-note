@@ -10,10 +10,43 @@ import { maybePromptPushOnEntry } from './ui/notifications-panel.js';
 
 const root = document.getElementById('app');
 
+function showSwUpdateBanner() {
+  if (document.getElementById('sw-update-bar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'sw-update-bar';
+  bar.className = 'sw-update-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `
+    <span>새 버전이 업데이트되었습니다.</span>
+    <div class="row-gap">
+      <button type="button" class="btn btn-sm" id="btn-sw-reload">새로고침</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="btn-sw-dismiss">닫기</button>
+    </div>
+  `;
+  bar.querySelector('#btn-sw-reload')?.addEventListener('click', () => window.location.reload());
+  bar.querySelector('#btn-sw-dismiss')?.addEventListener('click', () => bar.remove());
+  document.body.appendChild(bar);
+}
+
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController) {
+      showSwUpdateBanner();
+    }
+  });
   try {
-    await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing;
+      if (!installing) return;
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+          showSwUpdateBanner();
+        }
+      });
+    });
   } catch (err) {
     console.warn('Service Worker registration failed:', err);
   }

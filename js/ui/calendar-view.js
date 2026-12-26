@@ -273,7 +273,7 @@ function openEventModal(existing, defaultDate, onSaved) {
           </select>
         </div>
         <div class="field"><label>메모 (선택)</label><textarea name="memo" rows="3">${escapeHtml(existing?.memo || '')}</textarea></div>
-        <button type="submit" class="btn btn-block">저장</button>
+        <button type="submit" class="btn btn-block" id="cal-ev-submit">저장</button>
         ${
           !existing
             ? `<div style="margin-top:8px;text-align:center;">
@@ -299,6 +299,11 @@ function openEventModal(existing, defaultDate, onSaved) {
       showToast('일정제목과 날짜를 입력해 주세요.', 'error');
       return;
     }
+    const submitBtn = modal.querySelector('#cal-ev-submit');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '저장 중...';
+    }
     try {
       const payload = {
         title,
@@ -314,6 +319,10 @@ function openEventModal(existing, defaultDate, onSaved) {
       onSaved();
     } catch (err) {
       showToast(err.message, 'error');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '저장';
+      }
     }
   });
 }
@@ -596,7 +605,10 @@ function openMeditationRotationModal(config, onSaved) {
         renderBody(modal);
       });
     });
-    modal.querySelector('#btn-save-rot').addEventListener('click', async () => {
+    modal.querySelector('#btn-save-rot').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '저장 중...';
       try {
         await saveMeditationConfig(startSun, broOrder, sisOrder);
         closeModal();
@@ -604,6 +616,8 @@ function openMeditationRotationModal(config, onSaved) {
         onSaved();
       } catch (err) {
         showToast(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = '자동 순번 저장';
       }
     });
   };
@@ -628,7 +642,7 @@ function openMeditationOverrideModal(overridesMap, onSaved) {
         <div class="field"><label>자매 순번</label><select id="ov-sis"></select></div>
         <div class="field"><label>메모</label><input id="ov-memo" placeholder="예: 일정 교환"></div>
         <div class="row-gap">
-          <button type="submit" class="btn" style="flex:1;">교체 저장</button>
+          <button type="submit" class="btn" id="ov-submit" style="flex:1;">교체 저장</button>
           <button type="button" class="btn btn-danger" id="ov-reset">수동교체 해제</button>
         </div>
       </form>
@@ -651,6 +665,10 @@ function openMeditationOverrideModal(overridesMap, onSaved) {
 
   modal.querySelector('#ov-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const submitBtn = modal.querySelector('#ov-submit');
+    const resetBtn = modal.querySelector('#ov-reset');
+    if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = '저장 중...'; }
+    if (resetBtn) resetBtn.disabled = true;
     try {
       await saveMeditationOverride(weekEl.value, broEl.value, sisEl.value, memoEl.value.trim());
       closeModal();
@@ -658,10 +676,16 @@ function openMeditationOverrideModal(overridesMap, onSaved) {
       onSaved();
     } catch (err) {
       showToast(err.message, 'error');
+      if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = '교체 저장'; }
+      if (resetBtn) resetBtn.disabled = false;
     }
   });
 
-  modal.querySelector('#ov-reset').addEventListener('click', async () => {
+  modal.querySelector('#ov-reset').addEventListener('click', async (e) => {
+    const resetBtn = e.currentTarget;
+    const submitBtn = modal.querySelector('#ov-submit');
+    resetBtn.disabled = true;
+    if (submitBtn) submitBtn.disabled = true;
     try {
       await deleteMeditationOverride(weekEl.value);
       closeModal();
@@ -669,6 +693,8 @@ function openMeditationOverrideModal(overridesMap, onSaved) {
       onSaved();
     } catch (err) {
       showToast(err.message, 'error');
+      resetBtn.disabled = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 }

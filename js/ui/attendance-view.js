@@ -20,7 +20,9 @@ import {
   bulkSetStaffDuesForYear,
   bulkSetStaffLessonPlanNoLesson,
   bulkSetStaffNoMeeting,
+  bulkSetStaffPresent,
   bulkSetStudentNoMeeting,
+  bulkSetStudentPresent,
   clearStaffAttendanceWeek,
   clearStudentAttendanceWeek,
   deleteBuddyPair,
@@ -202,21 +204,7 @@ export async function renderAttendanceView(container, params) {
       stuWeekMap.set(`${r.student_id}_${r.week_sunday}`, r);
     }
 
-    // 내 분반 학생 미입력 경고 계산 (A4: 6항목 전부 입력)
-    const myMissing = [];
-    if (myClass && elapsedSundays.length > 0) {
-      const myStudents = state.students.filter((s) => s.class_name === myClass);
-      for (const sun of elapsedSundays) {
-        const incompleteNames = myStudents
-          .filter((st) => !isStudentWeekComplete(stuWeekMap.get(`${st.id}_${sun}`)))
-          .map((st) => st.name);
-        if (incompleteNames.length > 0) {
-          myMissing.push({ week: sun, names: incompleteNames });
-        }
-      }
-    }
-
-    // 임원용 교사 출석 미입력 경고 계산
+    // 임원용 교사 출석 맵
     const staffByMember = new Map();
     const staffWeekMap = new Map();
     for (const r of staffAttAll) {
@@ -224,15 +212,88 @@ export async function renderAttendanceView(container, params) {
       staffByMember.get(r.member_id).push(r);
       staffWeekMap.set(`${r.member_id}_${r.week_sunday}`, r);
     }
-    const staffMissing = [];
-    if (isAdmin() && elapsedSundays.length > 0) {
-      for (const sun of elapsedSundays) {
-        const inc = state.members
-          .filter((m) => !isStaffWeekComplete(staffWeekMap.get(`${m.id}_${sun}`)))
-          .map((m) => m.display_name);
-        if (inc.length > 0) staffMissing.push({ week: sun, names: inc });
+
+    const renderWarningBannerHtml = () => {
+      const myMissing = [];
+      if (myClass && elapsedSundays.length > 0) {
+        const myStudents = state.students.filter((s) => s.class_name === myClass);
+        for (const sun of elapsedSundays) {
+          const incompleteNames = myStudents
+            .filter((st) => !isStudentWeekComplete(stuWeekMap.get(`${st.id}_${sun}`)))
+            .map((st) => st.name);
+          if (incompleteNames.length > 0) {
+            myMissing.push({ week: sun, names: incompleteNames });
+          }
+        }
       }
-    }
+      const staffMissing = [];
+      if (isAdmin() && elapsedSundays.length > 0) {
+        for (const sun of elapsedSundays) {
+          const inc = state.members
+            .filter((m) => !isStaffWeekComplete(staffWeekMap.get(`${m.id}_${sun}`)))
+            .map((m) => m.display_name);
+          if (inc.length > 0) staffMissing.push({ week: sun, names: inc });
+        }
+      }
+
+      if (mode === 'student' && myMissing.length > 0) {
+        return `<div class="alert alert-warning">
+          <strong>[${escapeHtml(myClass)}] 출석부 미완료 경고</strong><br>
+          이번 주 및 지난 주 중 미완료 입력이 ${myMissing.length}주 있습니다. (출결 3개 + 참빛 + 헌금 + 암송 모두 입력 필요)
+          <div class="row-gap" style="margin-top:6px;">
+            ${myMissing
+              .slice(-6)
+              .map(
+                (m) =>
+                  `<button type="button" class="btn btn-secondary btn-sm" data-jump-week="${m.week}">${m.week} (${m.names.length}명)</button>`,
+              )
+              .join('')}
+          </div>
+        </div>`;
+      }
+      if (mode === 'staff' && isAdmin() && staffMissing.length > 0) {
+        return `<div class="alert alert-warning">
+          <strong>${adminBadgeHtml()} 교사 출석부 미완료 경고</strong><br>
+          이번 주 및 지난 주 중 미완료 교사 출석이 ${staffMissing.length}주 있습니다. (6개 모임 + 분반지도안 여부 모두 입력 필요)
+          <div class="row-gap" style="margin-top:6px;">
+            ${staffMissing
+              .slice(-6)
+              .map(
+                (m) =>
+                  `<button type="button" class="btn btn-secondary btn-sm" data-jump-week="${m.week}">${m.week} (${m.names.length}명)</button>`,
+              )
+              .join('')}
+          </div>
+        </div>`;
+      }
+      return '';
+    };
+
+    const refreshWarningAndProgress = () => {
+      const warnMount = container.querySelector('#att-warning-mount');
+      if (warnMount) {
+        warnMount.innerHTML = renderWarningBannerHtml();
+        warnMount.querySelectorAll('[data-jump-week]').forEach((b) => {
+          b.addEventListener('click', async () => {
+            b.disabled = true;
+            selectedWeek = b.dataset.jumpWeek;
+            subMode = 'check';
+            if (mode === 'student' && myClass) selectedClass = myClass;
+            await flushPendingSaves();
+            render();
+          });
+        });
+      }
+      // 전체 분반 조회 시 분반 헤더 '입력완료 N / M명' 실시간 동기화
+      container.querySelectorAll('[data-class-progress]').forEach((el) => {
+        const cls = el.dataset.classProgress;
+        const grp = state.students.filter((s) => (s.class_name || '') === cls);
+        const doneCnt = grp.filter((st) =>
+          isStudentWeekComplete(stuWeekMap.get(`${st.id}_${selectedWeek}`)),
+        ).length;
+        el.textContent = `입력완료 ${doneCnt} / ${grp.length}명`;
+      });
+    };
 
     container.innerHTML = `
       ${
@@ -244,41 +305,7 @@ export async function renderAttendanceView(container, params) {
           : ''
       }
 
-      ${
-        mode === 'student' && myMissing.length > 0
-          ? `<div class="alert alert-warning">
-               <strong>[${escapeHtml(myClass)}] 출석부 미완료 경고</strong><br>
-               이번 주 및 지난 주 중 미완료 입력이 ${myMissing.length}주 있습니다. (출결 3개 + 참빛 + 헌금 + 암송 모두 입력 필요)
-               <div class="row-gap" style="margin-top:6px;">
-                 ${myMissing
-                   .slice(-6)
-                   .map(
-                     (m) =>
-                       `<button type="button" class="btn btn-secondary btn-sm" data-jump-week="${m.week}">${m.week} (${m.names.length}명)</button>`,
-                   )
-                   .join('')}
-               </div>
-             </div>`
-          : ''
-      }
-
-      ${
-        mode === 'staff' && isAdmin() && staffMissing.length > 0
-          ? `<div class="alert alert-warning">
-               <strong>${adminBadgeHtml()} 교사 출석부 미완료 경고</strong><br>
-               이번 주 및 지난 주 중 미완료 교사 출석이 ${staffMissing.length}주 있습니다. (6개 모임 + 분반지도안 여부 모두 입력 필요)
-               <div class="row-gap" style="margin-top:6px;">
-                 ${staffMissing
-                   .slice(-6)
-                   .map(
-                     (m) =>
-                       `<button type="button" class="btn btn-secondary btn-sm" data-jump-week="${m.week}">${m.week} (${m.names.length}명)</button>`,
-                   )
-                   .join('')}
-               </div>
-             </div>`
-          : ''
-      }
+      <div id="att-warning-mount"></div>
 
       <div class="subtabs">
         <button type="button" class="subtab-btn ${subMode === 'check' ? 'active' : ''}" data-sub="check">출결 입력</button>
@@ -292,6 +319,8 @@ export async function renderAttendanceView(container, params) {
 
       <div id="att-body"></div>
     `;
+
+    refreshWarningAndProgress();
 
     container.querySelectorAll('[data-mode]').forEach((b) => {
       b.addEventListener('click', async () => {
@@ -310,17 +339,6 @@ export async function renderAttendanceView(container, params) {
       });
     });
 
-    container.querySelectorAll('[data-jump-week]').forEach((b) => {
-      b.addEventListener('click', async () => {
-        b.disabled = true;
-        selectedWeek = b.dataset.jumpWeek;
-        subMode = 'check';
-        if (mode === 'student' && myClass) selectedClass = myClass;
-        await flushPendingSaves();
-        render();
-      });
-    });
-
     const bodyEl = container.querySelector('#att-body');
     if (mode === 'student') {
       if (subMode === 'check') {
@@ -334,6 +352,7 @@ export async function renderAttendanceView(container, params) {
           stuAttAll,
           trackSave,
           pendingFlushers,
+          onProgressChange: refreshWarningAndProgress,
           onChangeWeek: async (w) => { selectedWeek = w; await flushPendingSaves(); render(); },
           onChangeClass: async (c) => { selectedClass = c; await flushPendingSaves(); render(); },
           onReload: reloadAll,
@@ -359,6 +378,7 @@ export async function renderAttendanceView(container, params) {
           buddyPairs,
           trackSave,
           pendingFlushers,
+          onProgressChange: refreshWarningAndProgress,
           onChangeWeek: async (w) => { selectedWeek = w; await flushPendingSaves(); render(); },
           onReload: reloadAll,
         });
@@ -407,13 +427,14 @@ function renderStudentCheck(bodyEl, ctx) {
         <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-clear">${selectedClass === 'ALL' ? `해당 날짜 전체 체크해제 (${students.length}명)` : `${escapeHtml(selectedClass)} 전체 체크해제 (${students.length}명)`}</button>
       </div>
       <div class="toolbar" style="margin-top:6px;">
-        <label for="stu-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
+        <label for="stu-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">일괄 적용:</label>
         <select id="stu-bulk-nm-target">
           <option value="ALL">전체(3개 모임 모두)</option>
           <option value="sat_status">토요교제${fmtSessionDateTag(selectedWeek, 'sat_status')}만</option>
           <option value="sun_am_status">공과(주일오전)만</option>
           <option value="sun_pm_status">묵상교제(주일오후)만</option>
         </select>
+        <button type="button" class="btn btn-sm" id="btn-stu-bulk-present">${selectedClass === 'ALL' ? `전원 출석(O)` : `${escapeHtml(selectedClass)} 전원 출석(O)`}</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-stu-bulk-nm">선택 모임 '모임없음'</button>
       </div>
       <p class="card-desc">※ 버튼을 누르면 <strong>자동으로 즉시 저장</strong>됩니다. 이미 선택된 버튼을 한 번 더 누르면 체크가 해제(미입력)됩니다. (주일 날짜 ${selectedWeek} 기준 저장)</p>
@@ -471,11 +492,12 @@ function renderStudentCheck(bodyEl, ctx) {
                   <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
                   ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
                   ${complete ? `<span class="badge badge-success" data-complete-badge>입력완료</span>` : `<span class="badge badge-warning" data-complete-badge>미완료</span>`}
+                  ${rec.talent_settled ? `<span class="badge">달란트 정산완료</span>` : ''}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>
                 <div class="row-gap">
                   <span class="meta-line" data-save-status style="font-size:0.75rem;"></span>
-                  <button type="button" class="btn btn-secondary btn-xs" data-clear-stu="${st.id}">전체 체크해제</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-clear-stu="${st.id}" ${rec.talent_settled ? 'disabled title="달란트 정산 완료 주차는 해제할 수 없습니다"' : ''}>전체 체크해제</button>
                 </div>
               </div>
 
@@ -530,7 +552,7 @@ function renderStudentCheck(bodyEl, ctx) {
             return `
               <div class="class-group-header">
                 <span>${escapeHtml(cls || '미배정')} (${grp.length}명)</span>
-                <span>입력완료 ${doneCnt} / ${grp.length}명</span>
+                <span data-class-progress="${escapeHtml(cls || '')}">입력완료 ${doneCnt} / ${grp.length}명</span>
               </div>
               ${grp.map(renderCard).join('')}
             `;
@@ -542,6 +564,29 @@ function renderStudentCheck(bodyEl, ctx) {
 
   bodyEl.querySelector('#stu-week-sel')?.addEventListener('change', (e) => ctx.onChangeWeek(e.target.value));
   bodyEl.querySelector('#stu-class-sel')?.addEventListener('change', (e) => ctx.onChangeClass(e.target.value));
+
+  bodyEl.querySelector('#btn-stu-bulk-present')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const selVal = bodyEl.querySelector('#stu-bulk-nm-target')?.value || 'ALL';
+    const labelMap = {
+      ALL: '전체 3개 모임(토요교제·공과·묵상교제)',
+      sat_status: '토요교제',
+      sun_am_status: '공과(주일오전)',
+      sun_pm_status: '묵상교제(주일오후)',
+    };
+    const keys = selVal === 'ALL' ? null : [selVal];
+    const scopeLabel = selectedClass === 'ALL' ? `전체 학생(${students.length}명)` : `${selectedClass} 학생(${students.length}명)`;
+    if (!window.confirm(`${selectedWeek} 주일의 ${scopeLabel} [${labelMap[selVal]}] 항목을 일괄 '출석(O)'으로 체크할까요?`)) return;
+    btn.disabled = true;
+    try {
+      await bulkSetStudentPresent(students.map((s) => s.id), selectedWeek, keys);
+      showToast(`${selectedWeek} ${scopeLabel} [${labelMap[selVal]}] 전원 출석(O) 완료`, 'success');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
 
   bodyEl.querySelector('#btn-stu-bulk-nm')?.addEventListener('click', async () => {
     const selVal = bodyEl.querySelector('#stu-bulk-nm-target')?.value || 'ALL';
@@ -667,6 +712,7 @@ function renderStudentCheck(bodyEl, ctx) {
           if (idx >= 0) stuAttAll[idx] = saved;
           else stuAttAll.push(saved);
           syncCardBadge(saved);
+          ctx.onProgressChange?.();
           setStatusText('저장됨', 1600);
         })
         .catch((err) => {
@@ -755,6 +801,10 @@ function renderStudentCheck(bodyEl, ctx) {
     });
 
     card.querySelector(`[data-clear-stu="${sid}"]`)?.addEventListener('click', async () => {
+      if (draft.talent_settled) {
+        showToast('달란트 정산이 완료된 주차는 해제할 수 없습니다.', 'error');
+        return;
+      }
       if (!window.confirm('이 학생의 해당 주차 체크 항목을 모두 해제(미입력)할까요?')) return;
       if (memoTimer) {
         window.clearTimeout(memoTimer);
@@ -777,6 +827,7 @@ function renderStudentCheck(bodyEl, ctx) {
         const idx = stuAttAll.findIndex((r) => r.student_id === sid && r.week_sunday === selectedWeek);
         if (idx >= 0) stuAttAll.splice(idx, 1);
         syncCardBadge(null);
+        ctx.onProgressChange?.();
         setStatusText('해제됨', 1600);
       } catch (err) {
         setStatusText('실패');
@@ -1081,11 +1132,12 @@ function renderStaffCheck(bodyEl, ctx) {
         <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-clear">해당 날짜 전체 체크해제</button>
       </div>
       <div class="toolbar" style="margin-top:6px;">
-        <label for="staff-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
+        <label for="staff-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">일괄 적용:</label>
         <select id="staff-bulk-nm-target">
           <option value="ALL">전체(6개 모임 모두)</option>
           ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${s.label}${fmtSessionDateTag(selectedWeek, s.key)}만</option>`).join('')}
         </select>
+        <button type="button" class="btn btn-sm" id="btn-staff-bulk-present">전원 출석(O)</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nolesson">전체 교사 '공과 미운영(O)'</button>
       </div>
@@ -1210,6 +1262,24 @@ function renderStaffCheck(bodyEl, ctx) {
 
   bodyEl.querySelector('#staff-week-sel')?.addEventListener('change', (e) => ctx.onChangeWeek(e.target.value));
 
+  bodyEl.querySelector('#btn-staff-bulk-present')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const selVal = bodyEl.querySelector('#staff-bulk-nm-target')?.value || 'ALL';
+    const sessionObj = STAFF_SESSIONS.find((s) => s.key === selVal);
+    const label = selVal === 'ALL' ? '전체 6개 모임' : sessionObj?.label || selVal;
+    const keys = selVal === 'ALL' ? null : [selVal];
+    if (!window.confirm(`${selectedWeek} 주일의 모든 교사(${state.members.length}명) [${label}] 항목을 일괄 '출석(O)'으로 체크할까요?`)) return;
+    btn.disabled = true;
+    try {
+      await bulkSetStaffPresent(state.members.map((m) => m.id), selectedWeek, keys);
+      showToast(`${selectedWeek} 교사 [${label}] 전원 출석(O) 완료`, 'success');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
+
   bodyEl.querySelector('#btn-staff-bulk-nm')?.addEventListener('click', async () => {
     const selVal = bodyEl.querySelector('#staff-bulk-nm-target')?.value || 'ALL';
     const sessionObj = STAFF_SESSIONS.find((s) => s.key === selVal);
@@ -1332,6 +1402,7 @@ function renderStaffCheck(bodyEl, ctx) {
           if (idx >= 0) staffAttAll[idx] = saved;
           else staffAttAll.push(saved);
           syncCardBadge(saved);
+          ctx.onProgressChange?.();
           setStatusText('저장됨', 1600);
         })
         .catch((err) => {
@@ -1508,6 +1579,7 @@ function renderStaffCheck(bodyEl, ctx) {
         const idx = staffAttAll.findIndex((r) => r.member_id === mid && r.week_sunday === selectedWeek);
         if (idx >= 0) staffAttAll.splice(idx, 1);
         syncCardBadge(null);
+        ctx.onProgressChange?.();
         setStatusText('해제됨', 1600);
       } catch (err) {
         setStatusText('실패');
@@ -1816,8 +1888,13 @@ function renderStaffFinance(bodyEl, ctx) {
         `,
       );
 
+      const setModalBtnsDisabled = (disabled) => {
+        modal.querySelectorAll('button').forEach((el) => (el.disabled = disabled));
+      };
+
       modal.querySelectorAll('[data-pick-amt]').forEach((b) => {
         b.addEventListener('click', async () => {
+          setModalBtnsDisabled(true);
           try {
             await toggleStaffDues(memberId, ym, Number(b.dataset.pickAmt), true);
             closeModal();
@@ -1825,11 +1902,13 @@ function renderStaffFinance(bodyEl, ctx) {
             await ctx.onReload();
           } catch (err) {
             showToast(err.message, 'error');
+            setModalBtnsDisabled(false);
           }
         });
       });
 
       modal.querySelector('[data-pick-unpaid]')?.addEventListener('click', async () => {
+        setModalBtnsDisabled(true);
         try {
           await toggleStaffDues(memberId, ym, 0, false);
           closeModal();
@@ -1837,6 +1916,7 @@ function renderStaffFinance(bodyEl, ctx) {
           await ctx.onReload();
         } catch (err) {
           showToast(err.message, 'error');
+          setModalBtnsDisabled(false);
         }
       });
     });
@@ -1864,9 +1944,14 @@ function renderStaffFinance(bodyEl, ctx) {
         `,
       );
 
+      const setAnnBtnsDisabled = (disabled) => {
+        modal.querySelectorAll('button').forEach((el) => (el.disabled = disabled));
+      };
+
       modal.querySelectorAll('[data-ann-amt]').forEach((b) => {
         b.addEventListener('click', async () => {
           const amt = Number(b.dataset.annAmt);
+          setAnnBtnsDisabled(true);
           try {
             await bulkSetStaffDuesForYear(memberId, selectedYear, amt, true);
             closeModal();
@@ -1874,12 +1959,14 @@ function renderStaffFinance(bodyEl, ctx) {
             await ctx.onReload();
           } catch (err) {
             showToast(err.message, 'error');
+            setAnnBtnsDisabled(false);
           }
         });
       });
 
       modal.querySelector('[data-ann-clear]')?.addEventListener('click', async () => {
         if (!window.confirm(`${mName} ${selectedYear}년 1~12월을 모두 미납으로 변경할까요?`)) return;
+        setAnnBtnsDisabled(true);
         try {
           await bulkSetStaffDuesForYear(memberId, selectedYear, 0, false);
           closeModal();
@@ -1887,6 +1974,7 @@ function renderStaffFinance(bodyEl, ctx) {
           await ctx.onReload();
         } catch (err) {
           showToast(err.message, 'error');
+          setAnnBtnsDisabled(false);
         }
       });
     });
@@ -1894,12 +1982,14 @@ function renderStaffFinance(bodyEl, ctx) {
 
   bodyEl.querySelectorAll('[data-toggle-fine]').forEach((btn) => {
     btn.addEventListener('click', async () => {
+      btn.disabled = true;
       try {
         await toggleFinePaid(btn.dataset.toggleFine, btn.dataset.paid !== 'true');
         showToast('지각비/벌금 납부 상태가 변경되었습니다.', 'success');
         await ctx.onReload();
       } catch (err) {
         showToast(err.message, 'error');
+        btn.disabled = false;
       }
     });
   });
@@ -1918,7 +2008,7 @@ function renderStaffFinance(bodyEl, ctx) {
         <form id="buddy-form">
           <div class="field"><label for="b-a">교사 A</label><select id="b-a">${options(existing?.member_a_id)}</select></div>
           <div class="field"><label for="b-b">교사 B</label><select id="b-b">${options(existing?.member_b_id)}</select></div>
-          <button type="submit" class="btn btn-block">저장</button>
+          <button type="submit" class="btn btn-block" id="buddy-submit">저장</button>
         </form>
       `,
     );
@@ -1930,6 +2020,20 @@ function renderStaffFinance(bodyEl, ctx) {
         showToast('서로 다른 교사를 선택해 주세요.', 'error');
         return;
       }
+      const dupIds = [];
+      for (const p of buddyPairs) {
+        if (existing && p.id === existing.id) continue;
+        if (p.member_a_id === a || p.member_b_id === a) dupIds.push(a);
+        if (p.member_a_id === b || p.member_b_id === b) dupIds.push(b);
+      }
+      if (dupIds.length > 0) {
+        const names = [...new Set(dupIds)].map((id) => `${getMemberName(id)}T`).join(', ');
+        showToast(`${names}님은 이미 다른 짝꿍에 등록되어 있습니다. 기존 짝꿍을 먼저 수정/삭제해 주세요.`, 'error', 4000);
+        return;
+      }
+      const submitBtn = modal.querySelector('#buddy-submit');
+      submitBtn.disabled = true;
+      submitBtn.textContent = '저장 중...';
       try {
         await saveBuddyPair(a, b, existing?.id || null);
         closeModal();
@@ -1937,6 +2041,8 @@ function renderStaffFinance(bodyEl, ctx) {
         await ctx.onReload();
       } catch (err) {
         showToast(err.message, 'error');
+        submitBtn.disabled = false;
+        submitBtn.textContent = '저장';
       }
     });
   };

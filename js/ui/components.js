@@ -34,6 +34,20 @@ export function adminBadgeHtml(text = '임원 전용') {
   return `<span class="badge badge-admin">${escapeHtml(text)}</span>`;
 }
 
+export function renderPhoneActionsHtml(phone) {
+  const raw = String(phone || '').trim();
+  if (!raw) return '-';
+  const digits = raw.replace(/[^0-9+]/g, '');
+  if (!digits) return escapeHtml(raw);
+  return `
+    <span class="phone-action-wrap">
+      <span>${escapeHtml(raw)}</span>
+      <a class="btn btn-secondary btn-xs phone-link-btn" href="tel:${escapeHtml(digits)}">전화</a>
+      <a class="btn btn-secondary btn-xs phone-link-btn" href="sms:${escapeHtml(digits)}">문자</a>
+    </span>
+  `;
+}
+
 export function renderPhotoBox(photoPath, label = '사진', sizeClass = 'photo-thumb') {
   if (photoPath) {
     return `<img class="${sizeClass}" data-media-path="${escapeHtml(photoPath)}" alt="${escapeHtml(label)}">`;

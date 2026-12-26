@@ -14,16 +14,20 @@ import {
   saveMemberPrivateNote,
   upsertMember,
 } from '../services/db-service.js';
-import { hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
+import { getPhotoPaths, hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
 import {
   adminBadgeHtml,
   closeModal,
   escapeHtml,
   isAdmin,
   openModal,
+  renderPhoneActionsHtml,
   renderPhotoBox,
   showToast,
 } from './components.js';
+import { bindGalleryDownloads, renderPhotoGalleryHtml } from './multi-photo.js';
+
+const savedFilter = { search: '', teamFilter: 'ALL' };
 
 export async function renderTeachersView(container, params) {
   container.innerHTML = `<div class="card"><p class="card-desc">교사 정보를 불러오는 중...</p></div>`;
@@ -41,8 +45,8 @@ export async function renderTeachersView(container, params) {
   }
 
   let selectedId = params.get('id') || '';
-  let search = '';
-  let teamFilter = 'ALL';
+  let search = savedFilter.search || '';
+  let teamFilter = savedFilter.teamFilter || 'ALL';
 
   const render = () => {
     if (selectedId) {
@@ -81,9 +85,14 @@ export async function renderTeachersView(container, params) {
 
     container.querySelector('#tm-search')?.addEventListener('input', (e) => {
       search = e.target.value;
+      savedFilter.search = search;
       renderList();
     });
-    container.querySelector('#tm-team')?.addEventListener('change', (e) => { teamFilter = e.target.value; renderList(); });
+    container.querySelector('#tm-team')?.addEventListener('change', (e) => {
+      teamFilter = e.target.value;
+      savedFilter.teamFilter = teamFilter;
+      renderList();
+    });
     container.querySelector('#btn-add-member')?.addEventListener('click', () => {
       openMemberModal(null, () => renderTeachersView(container, new URLSearchParams()));
     });
@@ -140,8 +149,7 @@ export async function renderTeachersView(container, params) {
 
     listEl.querySelectorAll('[data-open-member]').forEach((row) => {
       row.addEventListener('click', () => {
-        selectedId = row.dataset.openMember;
-        render();
+        navigateTo('teachers', { id: row.dataset.openMember });
       });
     });
   };
@@ -177,7 +185,7 @@ export async function renderTeachersView(container, params) {
         </div>
 
         <dl class="kv-grid" style="margin-top:12px;">
-          <dt>전화번호</dt><dd>${escapeHtml(m.phone || '-')}</dd>
+          <dt>전화번호</dt><dd>${renderPhoneActionsHtml(m.phone)}</dd>
           <dt>생년월일</dt><dd>${escapeHtml(m.birth_date || '-')} (${formatAgePair(m.birth_date)})</dd>
           <dt>구원생일</dt><dd>${escapeHtml(m.salvation_date || '-')}</dd>
           <dt>구역</dt><dd>${escapeHtml(m.district || '-')}</dd>
@@ -268,9 +276,14 @@ export async function renderTeachersView(container, params) {
               ? `<p class="card-desc">등록된 교사 심방기록이 없습니다.</p>`
               : `<div class="item-list">${myVisits
                   .slice(0, 5)
-                  .map(
-                    (v) => `<div class="list-row"><div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}</div><p class="post-body">${escapeHtml(v.content)}</p></div>`,
-                  )
+                  .map((v) => {
+                    const vPhotos = getPhotoPaths(v);
+                    return `<div class="list-row">
+                      <div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}${vPhotos.length > 0 ? ` · <span class="badge">사진 ${vPhotos.length}장</span>` : ''}</div>
+                      ${v.content ? `<p class="post-body">${escapeHtml(v.content)}</p>` : ''}
+                      ${renderPhotoGalleryHtml(vPhotos, `${m.display_name}T 심방 사진`, `staff_visit_${v.visit_date || 'photo'}`)}
+                    </div>`;
+                  })
                   .join('')}</div>`
           }
         </section>
@@ -280,10 +293,10 @@ export async function renderTeachersView(container, params) {
     `;
 
     hydratePrivateImages(container);
+    bindGalleryDownloads(container);
 
     container.querySelector('#btn-tm-back')?.addEventListener('click', () => {
-      selectedId = '';
-      render();
+      navigateTo('teachers');
     });
     container.querySelector('#btn-tm-edit')?.addEventListener('click', () => {
       openMemberModal(m, () => renderTeachersView(container, new URLSearchParams({ id: m.id })));
@@ -300,14 +313,20 @@ export async function renderTeachersView(container, params) {
       }
     });
 
-    container.querySelector('#btn-save-priv')?.addEventListener('click', async () => {
+    container.querySelector('#btn-save-priv')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
       const val = container.querySelector('#priv-note-input').value.trim();
+      btn.disabled = true;
+      btn.textContent = '저장 중...';
       try {
         await saveMemberPrivateNote(m.id, val);
         privateNotesMap.set(m.id, { member_id: m.id, special_note: val });
         showToast('교사 특이사항이 저장되었습니다.', 'success');
       } catch (err) {
         showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '특이사항 저장';
       }
     });
 
@@ -352,7 +371,18 @@ function openMemberModal(existing, onSaved) {
         <div class="field"><label>좋아하는 것</label><input name="likes" value="${escapeHtml(existing?.likes || '')}"></div>
         <div class="field"><label>싫어하는 것</label><input name="dislikes" value="${escapeHtml(existing?.dislikes || '')}"></div>
         <div class="field"><label>자기소개</label><textarea name="bio" rows="3">${escapeHtml(existing?.bio || '')}</textarea></div>
-        <div class="field"><label>사진 변경/등록</label><input name="photo" type="file" accept="image/*"></div>
+        <div class="field">
+          <label>사진 변경/등록</label>
+          <input name="photo" type="file" accept="image/*">
+          ${
+            existing?.photo_path
+              ? `<label style="margin-top:6px;font-weight:500;">
+                   <input type="checkbox" name="remove_photo" style="width:auto;min-height:auto;">
+                   현재 사진 삭제
+                 </label>`
+              : ''
+          }
+        </div>
         <button type="submit" class="btn btn-block" id="tm-submit">저장</button>
       </form>
     `,
@@ -365,7 +395,8 @@ function openMemberModal(existing, onSaved) {
     btn.disabled = true;
     btn.textContent = '저장 중...';
     try {
-      let photo_path = existing?.photo_path || '';
+      const removePhoto = fd.get('remove_photo') === 'on';
+      let photo_path = removePhoto ? '' : (existing?.photo_path || '');
       const photoFile = fd.get('photo');
       if (photoFile && photoFile.size > 0) {
         photo_path = await uploadPrivateImage('members', photoFile);

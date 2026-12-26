@@ -409,6 +409,17 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
         <div class="field">
           <label for="n-file">첨부파일 (선택, 최대 10MB)</label>
           <input id="n-file" type="file">
+          ${
+            existing?.attachment_path
+              ? `<div class="meta-line" style="margin-top:6px;">
+                   현재 파일: <strong>${escapeHtml(existing.attachment_name || '첨부파일')}</strong>
+                   <label style="display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-weight:500;">
+                     <input id="n-remove-file" type="checkbox" style="width:auto;min-height:auto;">
+                     현재 첨부파일 삭제
+                   </label>
+                 </div>`
+              : ''
+          }
         </div>
         ${
           isAdmin()
@@ -449,8 +460,9 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
     submitBtn.textContent = '저장 중...';
     try {
       const { photo_paths, photo_path } = await photoPicker.upload();
-      let attachment_path = existing?.attachment_path || '';
-      let attachment_name = existing?.attachment_name || '';
+      const removeAttach = Boolean(modal.querySelector('#n-remove-file')?.checked);
+      let attachment_path = removeAttach ? '' : (existing?.attachment_path || '');
+      let attachment_name = removeAttach ? '' : (existing?.attachment_name || '');
 
       if (attachFile) {
         const up = await uploadPrivateAttachment('attachments', attachFile);

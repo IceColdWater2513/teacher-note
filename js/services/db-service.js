@@ -181,6 +181,14 @@ export async function upsertStudentAttendance(row) {
 }
 
 export async function bulkSetStudentNoMeeting(studentIds, weekSunday, sessionKeys = null) {
+  return bulkSetStudentStatus(studentIds, weekSunday, 'no_meeting', sessionKeys, '일괄 모임없음 처리 실패');
+}
+
+export async function bulkSetStudentPresent(studentIds, weekSunday, sessionKeys = null) {
+  return bulkSetStudentStatus(studentIds, weekSunday, 'present', sessionKeys, '일괄 전원 출석 처리 실패');
+}
+
+async function bulkSetStudentStatus(studentIds, weekSunday, targetStatus, sessionKeys, errCtx) {
   if (!studentIds.length) return;
   const sb = reqClient();
   const targetKeys =
@@ -194,7 +202,7 @@ export async function bulkSetStudentNoMeeting(studentIds, weekSunday, sessionKey
       checked_by_member_id: state.activeMember?.id || null,
     };
     for (const k of targetKeys) {
-      patch[k] = 'no_meeting';
+      patch[k] = targetStatus;
       if (k === 'sat_status') {
         patch.sat_late_memo = '';
         patch.sat_absent_reason = '';
@@ -214,7 +222,7 @@ export async function bulkSetStudentNoMeeting(studentIds, weekSunday, sessionKey
   const { error } = await sb
     .from('teacher_student_attendance')
     .upsert(rows, { onConflict: 'student_id,week_sunday' });
-  assertNoError(error, '일괄 모임없음 처리 실패');
+  assertNoError(error, errCtx);
 }
 
 export async function clearStudentAttendanceWeek(studentId, weekSunday) {
@@ -417,6 +425,14 @@ export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
 }
 
 export async function bulkSetStaffNoMeeting(memberIds, weekSunday, sessionKeys = null) {
+  return bulkSetStaffStatus(memberIds, weekSunday, 'no_meeting', sessionKeys, '교사 일괄 모임없음 처리 실패');
+}
+
+export async function bulkSetStaffPresent(memberIds, weekSunday, sessionKeys = null) {
+  return bulkSetStaffStatus(memberIds, weekSunday, 'present', sessionKeys, '교사 일괄 전원 출석 처리 실패');
+}
+
+async function bulkSetStaffStatus(memberIds, weekSunday, targetStatus, sessionKeys, errCtx) {
   if (!memberIds.length) return;
   const sb = reqClient();
   const targetKeys =
@@ -437,7 +453,7 @@ export async function bulkSetStaffNoMeeting(memberIds, weekSunday, sessionKeys =
       checked_by_member_id: state.activeMember?.id || null,
     };
     for (const k of targetKeys) {
-      patch[k] = 'no_meeting';
+      patch[k] = targetStatus;
       const prefix = k.replace('_status', '');
       patch[`${prefix}_detail`] = {
         late_fee: false,
@@ -452,9 +468,9 @@ export async function bulkSetStaffNoMeeting(memberIds, weekSunday, sessionKeys =
   const { error } = await sb
     .from('teacher_staff_attendance')
     .upsert(rows, { onConflict: 'member_id,week_sunday' });
-  assertNoError(error, '교사 일괄 모임없음 처리 실패');
+  assertNoError(error, errCtx);
 
-  // 주일 오전 모임없음 처리 시 해당 주 미납 지각비 정리
+  // 주일 오전 출석/모임없음 일괄 처리 시 해당 주 미납 지각비 정리
   if (targetKeys.includes('sun_am_status')) {
     await sb
       .from('teacher_staff_fines')

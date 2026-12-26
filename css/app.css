@@ -1524,3 +1524,48 @@ img[data-media-path]:hover {
 .notif-main[data-notif-open]:hover strong {
   text-decoration: underline;
 }
+
+/* One-tap phone/SMS actions */
+.phone-action-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.phone-link-btn {
+  text-decoration: none;
+}
+
+/* Service Worker update banner */
+.sw-update-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 85;
+  width: calc(100% - 24px);
+  max-width: 520px;
+  background: var(--color-primary);
+  color: #ffffff;
+  border: 1px solid #ffffff;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.sw-update-bar .btn {
+  background: #ffffff;
+  color: var(--color-primary);
+  border-color: #ffffff;
+}
+
+.sw-update-bar .btn-secondary {
+  background: transparent;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.5);
+}
