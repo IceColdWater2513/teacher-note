@@ -12,10 +12,15 @@ import {
 } from '../services/db-service.js';
 import {
   downloadPrivateMedia,
+  getPhotoPaths,
   hydratePrivateImages,
   uploadPrivateAttachment,
-  uploadPrivateImage,
 } from '../services/media-service.js';
+import {
+  bindGalleryDownloads,
+  createMultiPhotoPicker,
+  renderPhotoGalleryHtml,
+} from './multi-photo.js';
 import { loadSubscribedMemberIds, sendPushNotification } from '../services/push-service.js';
 import {
   adminBadgeHtml,
@@ -222,16 +227,7 @@ export async function renderNoticesView(container) {
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</div>
                   ${n.content ? `<p class="post-body">${escapeHtml(n.content)}</p>` : ''}
-                  ${
-                    n.photo_path
-                      ? `<div class="media-block">
-                           <img class="post-photo" data-media-path="${escapeHtml(n.photo_path)}" alt="공지 사진">
-                           <div class="media-actions">
-                             <button type="button" class="btn btn-secondary btn-xs" data-action="download" data-path="${escapeHtml(n.photo_path)}" data-name="${escapeHtml(`${n.title || 'notice'}_photo.jpg`)}">사진 다운로드</button>
-                           </div>
-                         </div>`
-                      : ''
-                  }
+                  ${renderPhotoGalleryHtml(getPhotoPaths(n), `${n.title || '공지'} 사진`, `${n.title || 'notice'}_photo`)}
                   ${
                     n.attachment_path
                       ? `<div class="meta-line" style="margin-top:8px;">
@@ -246,6 +242,7 @@ export async function renderNoticesView(container) {
             .join('');
 
     hydratePrivateImages(listEl);
+    bindGalleryDownloads(listEl);
     bindCommentsInContainer(listEl, {
       postType: 'notice',
       commentsMap,
@@ -406,8 +403,8 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
           <textarea id="n-content" rows="6">${escapeHtml(existing?.content || '')}</textarea>
         </div>
         <div class="field">
-          <label for="n-photo">사진 첨부 (선택)</label>
-          <input id="n-photo" type="file" accept="image/*">
+          <label>사진 첨부 (선택, 최대 3장)</label>
+          <div id="n-photo-picker"></div>
         </div>
         <div class="field">
           <label for="n-file">첨부파일 (선택, 최대 10MB)</label>
@@ -428,11 +425,17 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
     `,
   );
 
+  const photoPicker = createMultiPhotoPicker({
+    mountEl: modal.querySelector('#n-photo-picker'),
+    folder: 'notices',
+    existingPaths: getPhotoPaths(existing),
+    max: 3,
+  });
+
   modal.querySelector('#notice-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = modal.querySelector('#n-title').value.trim();
     const content = modal.querySelector('#n-content').value.trim();
-    const photoFile = modal.querySelector('#n-photo').files[0];
     const attachFile = modal.querySelector('#n-file').files[0];
     const pinnedEl = modal.querySelector('#n-pinned');
     const submitBtn = modal.querySelector('#n-submit');
@@ -445,13 +448,10 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
     submitBtn.disabled = true;
     submitBtn.textContent = '저장 중...';
     try {
-      let photo_path = existing?.photo_path || '';
+      const { photo_paths, photo_path } = await photoPicker.upload();
       let attachment_path = existing?.attachment_path || '';
       let attachment_name = existing?.attachment_name || '';
 
-      if (photoFile) {
-        photo_path = await uploadPrivateImage('notices', photoFile);
-      }
       if (attachFile) {
         const up = await uploadPrivateAttachment('attachments', attachFile);
         attachment_path = up.path;
@@ -462,6 +462,7 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
         title,
         content,
         photo_path,
+        photo_paths,
         attachment_path,
         attachment_name,
       };
@@ -478,6 +479,7 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
       }
 
       const saved = await saveRow('teacher_notices', payload, existing?.id || null);
+      photoPicker.destroy();
       if (!existing) {
         await createNotification({
           eventType: 'new_notice',

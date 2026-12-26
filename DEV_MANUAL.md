@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-26 (v2.30)`: 게시글·기도 배너 **최대 3장 다중 사진 업로드 & 확대 슬라이드 뷰어** 추가 — DB 6개 테이블(`teacher_notices`, `teacher_student_visitations`, `teacher_staff_visitations`, `teacher_evangelism`, `teacher_prayer_banners`, `teacher_meditation_relay`)에 `photo_paths text[]`(`cardinality <= 3`) 컬럼 추가 및 기존 `photo_path` 호환 동기화, 공용 피커/갤러리(`js/ui/multi-photo.js`: 최대 3장 선택·순서 `◀`/`▶`·개별 삭제·미리보기·개별 다운로드), 전역 Lightbox(`js/ui/components.js`: 좌우 `‹`/`›` 버튼·모바일 터치 스와이프·하단 썸네일 점프·`1 / 3` 카운터·키보드 화살표·현재 사진 다운로드/원본).
 - `2026-12-26 (v2.29)`: ① `formatAgePair()`(`js/core/date-utils.js`) 나이 계산 수정 — 기존 `현재연도-출생연도`(법적 연나이)로 표시되던 앞자리를 한국 세는나이(`현재연도-출생연도+1`)로 수정(예: `1996-05-31`, 2026-12-26 기준 `30세(만 30세)` → `31세(만 30세)`, 생일 전 `31세(만 29세)`), ② 전체 8개 검색창(`공지`, `성경읽기표`, `학생`, `교사`, `심방`, `전도`, `기도`, `묵상릴레이`)의 **한글 IME 자음/모음 분리 오류 해결** — 입력 시 전체 DOM 재렌더 대신 검색 input을 고정하고 목록 컨테이너만 부분 갱신(`renderList`/`renderBody`)하도록 리팩토링.
 - `2026-12-26 (v2.28)`: `공지사항` 상단 `공과제목 · 암송 안내` 카드 클릭 시 **풀스크린 확대 뷰어** 표시 기능 추가(글자 크기 `100%~220%` 확대·축소, `이전 주/다음 주` 이동, 원클릭 `복사`, `ESC`/배경 클릭/키보드 화살표 지원).
 - `2026-12-26 (v2.27)`: 출석부 하위 탭 전환(`출결 입력` ↔ `통계 · 표` ↔ `회비 · 지각비 · 벌금 · 짝꿍`) 및 주차/분반 변경 시 진행 중인 자동 저장 큐(`pendingSaves`)와 메모 디바운스(`pendingFlushers`)를 먼저 완료한 뒤 최신 DB(`finesAll`/`staffAttAll`/`stuAttAll`/`buddyPairs`)를 재조회하도록 개선(새로고침 없이 벌금표·통계 즉시 반영).

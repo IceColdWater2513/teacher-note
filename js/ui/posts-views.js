@@ -15,10 +15,14 @@ import {
   upsertPrayerBanner,
 } from '../services/db-service.js';
 import {
-  downloadPrivateMedia,
+  getPhotoPaths,
   hydratePrivateImages,
-  uploadPrivateImage,
 } from '../services/media-service.js';
+import {
+  bindGalleryDownloads,
+  createMultiPhotoPicker,
+  renderPhotoGalleryHtml,
+} from './multi-photo.js';
 import {
   adminBadgeHtml,
   canEditPost,
@@ -34,31 +38,20 @@ import {
   renderCommentsSectionHtml,
 } from './comments-widget.js';
 
-function renderPhotoWithDownloadHtml(photoPath, altText, filenameHint) {
-  if (!photoPath) return '';
-  return `
-    <div class="media-block">
-      <img class="post-photo" data-media-path="${escapeHtml(photoPath)}" alt="${escapeHtml(altText)}">
-      <div class="media-actions">
-        <button type="button" class="btn btn-secondary btn-xs" data-media-dl="${escapeHtml(photoPath)}" data-media-dl-name="${escapeHtml(filenameHint)}">사진 다운로드</button>
-      </div>
-    </div>
-  `;
+function renderPhotoWithDownloadHtml(rowOrPaths, altText, filenameHint) {
+  const paths = Array.isArray(rowOrPaths)
+    ? rowOrPaths
+    : rowOrPaths && typeof rowOrPaths === 'object'
+      ? getPhotoPaths(rowOrPaths)
+      : rowOrPaths
+        ? [rowOrPaths]
+        : [];
+  const prefix = String(filenameHint || 'photo').replace(/\.jpg$/i, '');
+  return renderPhotoGalleryHtml(paths, altText, prefix);
 }
 
 function bindMediaDownloadButtons(container) {
-  container.querySelectorAll('[data-media-dl]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      try {
-        await downloadPrivateMedia(btn.dataset.mediaDl, btn.dataset.mediaDlName || 'photo.jpg');
-      } catch (err) {
-        showToast(err.message || '다운로드 실패', 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  });
+  bindGalleryDownloads(container);
 }
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
@@ -217,7 +210,7 @@ export async function renderVisitationView(container, params) {
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
                   ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                  ${renderPhotoWithDownloadHtml(p.photo_path, '심방 사진', `visit_${p.visit_date || 'photo'}.jpg`)}
+                  ${renderPhotoWithDownloadHtml(p, `${target} 심방 사진`, `visit_${p.visit_date || 'photo'}`)}
                   ${renderCommentsSectionHtml(
                     mode === 'staff' ? 'staff_visitation' : 'student_visitation',
                     p.id,
@@ -301,13 +294,20 @@ function openVisitModal(mode, existing, onSaved) {
           <textarea name="content" rows="5">${escapeHtml(existing?.content || '')}</textarea>
         </div>
         <div class="field">
-          <label>사진 (선택)</label>
-          <input name="photo" type="file" accept="image/*">
+          <label>사진 (선택, 최대 3장)</label>
+          <div id="vf-photo-picker"></div>
         </div>
         <button type="submit" class="btn btn-block" id="vf-submit">저장</button>
       </form>
     `,
   );
+
+  const photoPicker = createMultiPhotoPicker({
+    mountEl: modal.querySelector('#vf-photo-picker'),
+    folder: isStaff ? 'staff-visitations' : 'visitations',
+    existingPaths: getPhotoPaths(existing),
+    max: 3,
+  });
 
   modal.querySelector('#visit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -320,19 +320,14 @@ function openVisitModal(mode, existing, onSaved) {
     }
     const btn = modal.querySelector('#vf-submit');
     btn.disabled = true;
+    btn.textContent = '저장 중...';
     try {
-      let photo_path = existing?.photo_path || '';
-      const photoFile = fd.get('photo');
-      if (photoFile && photoFile.size > 0) {
-        photo_path = await uploadPrivateImage(
-          isStaff ? 'staff-visitations' : 'visitations',
-          photoFile,
-        );
-      }
+      const { photo_paths, photo_path } = await photoPicker.upload();
       const payload = {
         visit_date: visitDate,
         content: String(fd.get('content') || '').trim(),
         photo_path,
+        photo_paths,
       };
       if (isStaff) payload.target_member_id = targetId;
       else payload.student_id = targetId;
@@ -343,6 +338,7 @@ function openVisitModal(mode, existing, onSaved) {
         payload,
         existing?.id || null,
       );
+      photoPicker.destroy();
       if (!existing) {
         const targetLabel = isStaff
           ? `${getMemberName(targetId)}T`
@@ -541,7 +537,7 @@ export async function renderEvangelismView(container, params) {
                     · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}
                   </div>
                   ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                  ${renderPhotoWithDownloadHtml(p.photo_path, '전도 사진', `evang_${p.event_date || 'photo'}.jpg`)}
+                  ${renderPhotoWithDownloadHtml(p, `${p.target_name || '전도'} 사진`, `evang_${p.event_date || 'photo'}`)}
                   ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [])}
                 </article>
               `;
@@ -637,11 +633,18 @@ function openEvangModal(existing, onSaved) {
         </div>
         <div class="field"><label>날짜 (필수)</label><input name="event_date" type="date" required value="${escapeHtml(existing?.event_date || getTodayStr())}"></div>
         <div class="field"><label>내용</label><textarea name="content" rows="4">${escapeHtml(existing?.content || '')}</textarea></div>
-        <div class="field"><label>사진 (선택)</label><input name="photo" type="file" accept="image/*"></div>
+        <div class="field"><label>사진 (선택, 최대 3장)</label><div id="ev-photo-picker"></div></div>
         <button type="submit" class="btn btn-block" id="ev-submit">저장</button>
       </form>
     `,
   );
+
+  const photoPicker = createMultiPhotoPicker({
+    mountEl: modal.querySelector('#ev-photo-picker'),
+    folder: 'evangelism',
+    existingPaths: getPhotoPaths(existing),
+    max: 3,
+  });
 
   const sel = modal.querySelector('#ev-inducer');
   const wrap = modal.querySelector('#ev-custom-wrap');
@@ -663,12 +666,9 @@ function openEvangModal(existing, onSaved) {
 
     const btn = modal.querySelector('#ev-submit');
     btn.disabled = true;
+    btn.textContent = '저장 중...';
     try {
-      let photo_path = existing?.photo_path || '';
-      const photoFile = fd.get('photo');
-      if (photoFile && photoFile.size > 0) {
-        photo_path = await uploadPrivateImage('evangelism', photoFile);
-      }
+      const { photo_paths, photo_path } = await photoPicker.upload();
 
       const payload = {
         evangelizer_student_id: selVal.startsWith('student:') ? selVal.slice(8) : null,
@@ -681,10 +681,12 @@ function openEvangModal(existing, onSaved) {
         event_date: eventDate,
         content: String(fd.get('content') || '').trim(),
         photo_path,
+        photo_paths,
       };
       if (!existing) payload.author_member_id = state.activeMember?.id || null;
 
       const saved = await saveRow('teacher_evangelism', payload, existing?.id || null);
+      photoPicker.destroy();
       if (!existing) {
         await createNotification({
           eventType: 'new_evangelism',
@@ -726,15 +728,16 @@ export async function renderPrayerView(container, params) {
   let search = '';
 
   const renderBanner = (key, defaultTitle) => {
-    const b = bannerMap.get(key) || { key, title: defaultTitle, content: '', photo_path: '' };
+    const b = bannerMap.get(key) || { key, title: defaultTitle, content: '', photo_path: '', photo_paths: [] };
+    const bPhotos = getPhotoPaths(b);
     return `
       <section class="card card-strong">
         <div class="card-header">
           <h2 class="card-title">${escapeHtml(b.title || defaultTitle)}</h2>
           <button type="button" class="btn btn-secondary btn-sm" data-edit-banner="${key}">수정</button>
         </div>
-        ${b.content ? `<p class="post-body">${escapeHtml(b.content)}</p>` : (!b.photo_path ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
-        ${renderPhotoWithDownloadHtml(b.photo_path, `${b.title || defaultTitle} 사진`, `${key}_photo.jpg`)}
+        ${b.content ? `<p class="post-body">${escapeHtml(b.content)}</p>` : (bPhotos.length === 0 ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
+        ${renderPhotoWithDownloadHtml(bPhotos, `${b.title || defaultTitle} 사진`, `${key}_photo`)}
         ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${(b.updated_at || '').slice(0, 10)})</div>` : ''}
         ${renderCommentsSectionHtml('prayer_banner', key, bannerCommentsMap.get(key) || [])}
       </section>
@@ -785,47 +788,37 @@ export async function renderPrayerView(container, params) {
       btn.addEventListener('click', () => {
         const key = btn.dataset.editBanner;
         const defTitle = key === 'family_evangelism' ? '교사 가족전도 합심기도' : '토요 기도모임 기도제목';
-        const cur = bannerMap.get(key) || { title: defTitle, content: '', photo_path: '' };
+        const cur = bannerMap.get(key) || { title: defTitle, content: '', photo_path: '', photo_paths: [] };
         const modal = openModal(
           `${cur.title || defTitle} 수정`,
           `
             <form id="banner-form">
               <div class="field"><label>내용</label><textarea name="content" rows="8">${escapeHtml(cur.content || '')}</textarea></div>
               <div class="field">
-                <label>사진 첨부 / 변경 (선택)</label>
-                <input name="photo" type="file" accept="image/*">
+                <label>사진 첨부 (선택, 최대 3장)</label>
+                <div id="banner-photo-picker"></div>
               </div>
-              ${
-                cur.photo_path
-                  ? `<div class="field">
-                       <img class="post-photo" data-media-path="${escapeHtml(cur.photo_path)}" alt="현재 첨부 사진" style="max-height:180px;">
-                       <label style="margin-top:6px;">
-                         <input type="checkbox" name="remove_photo" style="width:auto;min-height:auto;">
-                         현재 사진 삭제
-                       </label>
-                     </div>`
-                  : ''
-              }
               <button type="submit" class="btn btn-block" id="banner-submit">저장</button>
             </form>
           `,
         );
-        hydratePrivateImages(modal);
+        const photoPicker = createMultiPhotoPicker({
+          mountEl: modal.querySelector('#banner-photo-picker'),
+          folder: 'prayer-banners',
+          existingPaths: getPhotoPaths(cur),
+          max: 3,
+        });
         modal.querySelector('#banner-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           const submitBtn = modal.querySelector('#banner-submit');
           const fd = new FormData(e.currentTarget);
           const content = String(fd.get('content') || '').trim();
-          const photoFile = fd.get('photo');
-          const removePhoto = fd.get('remove_photo') === 'on';
           submitBtn.disabled = true;
           submitBtn.textContent = '저장 중...';
           try {
-            let photoPath = removePhoto ? '' : (cur.photo_path || '');
-            if (photoFile && photoFile.size > 0) {
-              photoPath = await uploadPrivateImage('prayer-banners', photoFile);
-            }
-            await upsertPrayerBanner(key, cur.title || defTitle, content, photoPath);
+            const { photo_paths } = await photoPicker.upload();
+            await upsertPrayerBanner(key, cur.title || defTitle, content, photo_paths);
+            photoPicker.destroy();
             await createNotification({
               eventType: 'new_prayer_banner',
               title: `[기도제목 갱신] ${cur.title || defTitle}`,
@@ -1086,7 +1079,7 @@ export async function renderMeditationView(container) {
                     }
                   </div>
                   ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                  ${renderPhotoWithDownloadHtml(p.photo_path, '묵상 사진', `meditation_${p.post_date || 'photo'}.jpg`)}
+                  ${renderPhotoWithDownloadHtml(p, `${getMemberName(p.author_member_id)}T 묵상 사진`, `meditation_${p.post_date || 'photo'}`)}
                   ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [])}
                 </article>
               `;
@@ -1151,13 +1144,20 @@ function openMeditationModal(existing, onSaved) {
           <textarea name="content" rows="6">${escapeHtml(existing?.content || '')}</textarea>
         </div>
         <div class="field">
-          <label>사진 (선택)</label>
-          <input name="photo" type="file" accept="image/*">
+          <label>사진 (선택, 최대 3장)</label>
+          <div id="mf-photo-picker"></div>
         </div>
         <button type="submit" class="btn btn-block" id="mf-submit">저장</button>
       </form>
     `,
   );
+
+  const photoPicker = createMultiPhotoPicker({
+    mountEl: modal.querySelector('#mf-photo-picker'),
+    folder: 'meditation',
+    existingPaths: getPhotoPaths(existing),
+    max: 3,
+  });
 
   modal.querySelector('#med-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1170,12 +1170,9 @@ function openMeditationModal(existing, onSaved) {
     }
     const btn = modal.querySelector('#mf-submit');
     btn.disabled = true;
+    btn.textContent = '저장 중...';
     try {
-      let photo_path = existing?.photo_path || '';
-      const photoFile = fd.get('photo');
-      if (photoFile && photoFile.size > 0) {
-        photo_path = await uploadPrivateImage('meditation', photoFile);
-      }
+      const { photo_paths, photo_path } = await photoPicker.upload();
       const saved = await saveRow(
         'teacher_meditation_relay',
         {
@@ -1183,9 +1180,11 @@ function openMeditationModal(existing, onSaved) {
           post_date: postDate,
           content: String(fd.get('content') || '').trim(),
           photo_path,
+          photo_paths,
         },
         existing?.id || null,
       );
+      photoPicker.destroy();
       if (!existing) {
         await createNotification({
           eventType: 'new_meditation',

@@ -93,39 +93,75 @@ export function closePhotoLightbox() {
   }
 }
 
-export function openPhotoLightbox(src, alt = '사진') {
-  if (!src) return;
+export function openPhotoLightbox(srcOrItems, altOrStartIndex = '사진') {
+  const items = Array.isArray(srcOrItems)
+    ? srcOrItems.filter((it) => it && it.src)
+    : srcOrItems
+      ? [{ src: srcOrItems, alt: typeof altOrStartIndex === 'string' ? altOrStartIndex : '사진', filename: '' }]
+      : [];
+  if (items.length === 0) return;
+
+  let currentIdx = Array.isArray(srcOrItems)
+    ? Math.min(items.length - 1, Math.max(0, Number(altOrStartIndex) || 0))
+    : 0;
+  const hasMultiple = items.length > 1;
+
   closePhotoLightbox();
 
-  const safeAlt = escapeHtml(alt || '사진');
-  const safeSrc = escapeHtml(src);
   let zoom = 1;
+  let touchStartX = null;
+  let touchStartY = null;
 
   const backdrop = document.createElement('div');
   backdrop.id = 'photo-lightbox';
   backdrop.className = 'lightbox-backdrop';
   backdrop.setAttribute('role', 'dialog');
   backdrop.setAttribute('aria-modal', 'true');
-  backdrop.setAttribute('aria-label', `${alt || '사진'} 확대 보기`);
+  backdrop.setAttribute('aria-label', `${items[currentIdx].alt || '사진'} 확대 보기`);
   backdrop.innerHTML = `
     <div class="lightbox-topbar">
-      <div class="lightbox-title">${safeAlt}</div>
+      <div class="lightbox-title-group">
+        ${hasMultiple ? `<span class="lightbox-counter" data-lb-counter>${currentIdx + 1} / ${items.length}</span>` : ''}
+        <div class="lightbox-title" data-lb-title>${escapeHtml(items[currentIdx].alt || '사진')}</div>
+      </div>
       <div class="lightbox-actions">
         <button type="button" class="lightbox-btn" data-lb-zoom="out" aria-label="축소">−</button>
         <button type="button" class="lightbox-btn lightbox-zoom-label" data-lb-zoom="reset" title="원래 크기로">100%</button>
         <button type="button" class="lightbox-btn" data-lb-zoom="in" aria-label="확대">+</button>
         <button type="button" class="lightbox-btn" data-lb-download>다운로드</button>
-        <a class="lightbox-btn" href="${safeSrc}" target="_blank" rel="noopener">원본</a>
+        <a class="lightbox-btn" data-lb-orig href="${escapeHtml(items[currentIdx].src)}" target="_blank" rel="noopener">원본</a>
         <button type="button" class="lightbox-btn lightbox-close-btn" data-lb-close>닫기</button>
       </div>
     </div>
-    <div class="lightbox-stage" data-lb-stage>
-      <img class="lightbox-img" src="${safeSrc}" alt="${safeAlt}" data-lb-img>
+    <div class="lightbox-stage-wrap">
+      ${hasMultiple ? `<button type="button" class="lightbox-nav-btn prev" data-lb-nav="prev" aria-label="이전 사진">‹</button>` : ''}
+      <div class="lightbox-stage" data-lb-stage>
+        <img class="lightbox-img" src="${escapeHtml(items[currentIdx].src)}" alt="${escapeHtml(items[currentIdx].alt || '사진')}" data-lb-img>
+      </div>
+      ${hasMultiple ? `<button type="button" class="lightbox-nav-btn next" data-lb-nav="next" aria-label="다음 사진">›</button>` : ''}
     </div>
+    ${
+      hasMultiple
+        ? `<div class="lightbox-thumbs" data-lb-thumbs>
+             ${items
+               .map(
+                 (it, idx) => `
+                   <button type="button" class="lightbox-thumb-btn ${idx === currentIdx ? 'active' : ''}" data-lb-goto="${idx}" aria-label="${idx + 1}번째 사진">
+                     <img src="${escapeHtml(it.src)}" alt="${escapeHtml(it.alt || `사진 ${idx + 1}`)}">
+                   </button>
+                 `,
+               )
+               .join('')}
+           </div>`
+        : ''
+    }
   `;
 
   const imgEl = backdrop.querySelector('[data-lb-img]');
   const stageEl = backdrop.querySelector('[data-lb-stage]');
+  const titleEl = backdrop.querySelector('[data-lb-title]');
+  const counterEl = backdrop.querySelector('[data-lb-counter]');
+  const origEl = backdrop.querySelector('[data-lb-orig]');
   const zoomLabelEl = backdrop.querySelector('[data-lb-zoom="reset"]');
   const zoomOutBtn = backdrop.querySelector('[data-lb-zoom="out"]');
   const zoomInBtn = backdrop.querySelector('[data-lb-zoom="in"]');
@@ -156,14 +192,45 @@ export function openPhotoLightbox(src, alt = '사진') {
     }
   };
 
+  const showSlide = (nextIdx) => {
+    if (!items.length) return;
+    currentIdx = ((nextIdx % items.length) + items.length) % items.length;
+    const cur = items[currentIdx];
+    imgEl.src = cur.src;
+    imgEl.alt = cur.alt || '사진';
+    if (titleEl) titleEl.textContent = cur.alt || '사진';
+    if (counterEl) counterEl.textContent = `${currentIdx + 1} / ${items.length}`;
+    if (origEl) origEl.href = cur.src;
+    backdrop.setAttribute('aria-label', `${cur.alt || '사진'} 확대 보기`);
+    backdrop.querySelectorAll('[data-lb-goto]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.lbGoto) === currentIdx);
+    });
+    stageEl.scrollTop = 0;
+    stageEl.scrollLeft = 0;
+    applyZoom(1);
+  };
+
   backdrop.addEventListener('click', (e) => {
     if (e.target.closest('[data-lb-close]')) {
       closePhotoLightbox();
       return;
     }
+    const navBtn = e.target.closest('[data-lb-nav]');
+    if (navBtn && hasMultiple) {
+      showSlide(navBtn.dataset.lbNav === 'next' ? currentIdx + 1 : currentIdx - 1);
+      return;
+    }
+    const gotoBtn = e.target.closest('[data-lb-goto]');
+    if (gotoBtn && hasMultiple) {
+      showSlide(Number(gotoBtn.dataset.lbGoto));
+      return;
+    }
     if (e.target.closest('[data-lb-download]')) {
-      const safeName = `${(alt || 'photo').replace(/[\\/:*?"<>|]/g, '_')}.jpg`;
-      triggerUrlDownload(src, safeName).catch((err) => showToast(err.message, 'error'));
+      const cur = items[currentIdx];
+      const safeName =
+        cur.filename ||
+        `${(cur.alt || 'photo').replace(/[\\/:*?"<>|]/g, '_')}.jpg`;
+      triggerUrlDownload(cur.src, safeName).catch((err) => showToast(err.message, 'error'));
       return;
     }
     const zoomBtn = e.target.closest('[data-lb-zoom]');
@@ -183,10 +250,46 @@ export function openPhotoLightbox(src, alt = '사진') {
     }
   });
 
+  if (hasMultiple) {
+    stageEl.addEventListener(
+      'touchstart',
+      (e) => {
+        if (zoom > 1 || e.touches.length !== 1) {
+          touchStartX = null;
+          touchStartY = null;
+          return;
+        }
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      },
+      { passive: true },
+    );
+    stageEl.addEventListener(
+      'touchend',
+      (e) => {
+        if (touchStartX == null || zoom > 1 || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        touchStartX = null;
+        touchStartY = null;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+          showSlide(dx < 0 ? currentIdx + 1 : currentIdx - 1);
+        }
+      },
+      { passive: true },
+    );
+  }
+
   lightboxKeyHandler = (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       closePhotoLightbox();
+    } else if (hasMultiple && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      showSlide(currentIdx - 1);
+    } else if (hasMultiple && e.key === 'ArrowRight') {
+      e.preventDefault();
+      showSlide(currentIdx + 1);
     } else if (e.key === '+' || e.key === '=') {
       applyZoom(zoom + LIGHTBOX_ZOOM_STEP);
     } else if (e.key === '-') {
@@ -211,13 +314,34 @@ export function installPhotoLightboxDelegation() {
     'click',
     (e) => {
       const img = e.target.closest?.('img[data-media-path]');
-      if (!img) return;
-      const src = img.currentSrc || img.getAttribute('src') || '';
-      if (!src) return;
+      if (!img || img.dataset.noLightbox === '1') return;
+      const clickedSrc = img.currentSrc || img.getAttribute('src') || '';
+      if (!clickedSrc) return;
       // 학생/교사 목록 행 클릭 상세 이동과 충돌 방지
       e.preventDefault();
       e.stopPropagation();
-      openPhotoLightbox(src, img.getAttribute('alt') || '사진');
+
+      const gallery = img.closest('[data-photo-gallery]');
+      if (gallery) {
+        const imgs = [...gallery.querySelectorAll('img[data-media-path]')];
+        const items = [];
+        let startIdx = 0;
+        for (const el of imgs) {
+          const s = el.currentSrc || el.getAttribute('src') || '';
+          if (!s) continue;
+          if (el === img) startIdx = items.length;
+          items.push({
+            src: s,
+            alt: el.getAttribute('alt') || '사진',
+            filename: el.dataset.filename || '',
+          });
+        }
+        if (items.length > 0) {
+          openPhotoLightbox(items, startIdx);
+          return;
+        }
+      }
+      openPhotoLightbox(clickedSrc, img.getAttribute('alt') || '사진');
     },
     true,
   );

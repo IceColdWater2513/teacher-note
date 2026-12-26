@@ -684,14 +684,20 @@ export async function savePinnedNoticeOrder(orderedIds) {
   }
 }
 
-export async function upsertPrayerBanner(key, title, content, photoPath = '') {
+export async function upsertPrayerBanner(key, title, content, photoPathsOrPath = []) {
   const sb = reqClient();
+  const photo_paths = Array.isArray(photoPathsOrPath)
+    ? photoPathsOrPath.filter(Boolean).slice(0, 3)
+    : photoPathsOrPath
+      ? [photoPathsOrPath]
+      : [];
   const { error } = await sb.from('teacher_prayer_banners').upsert(
     {
       key,
       title,
       content,
-      photo_path: photoPath,
+      photo_path: photo_paths[0] || '',
+      photo_paths,
       updated_by_member_id: state.activeMember?.id || null,
     },
     { onConflict: 'key' },

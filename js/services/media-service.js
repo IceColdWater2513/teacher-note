@@ -3,6 +3,13 @@ import { getSupabase } from '../core/supabase-client.js';
 const BUCKET = 'teacher-media';
 const signedUrlCache = new Map(); // path -> { url, expiresAt }
 
+export function getPhotoPaths(row, max = 3) {
+  if (Array.isArray(row?.photo_paths) && row.photo_paths.length > 0) {
+    return row.photo_paths.filter(Boolean).slice(0, max);
+  }
+  return row?.photo_path ? [row.photo_path] : [];
+}
+
 export async function getSignedMediaUrl(path) {
   if (!path) return '';
   const cached = signedUrlCache.get(path);
