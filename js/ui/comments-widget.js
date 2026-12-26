@@ -1,0 +1,199 @@
+import { state, getMemberName } from '../core/state.js';
+import {
+  addPostComment,
+  createNotification,
+  deletePostComment,
+  updatePostComment,
+} from '../services/db-service.js';
+import { canEditPost, escapeHtml, showToast } from './components.js';
+
+export function groupCommentsByPostId(comments) {
+  const map = new Map();
+  for (const c of comments || []) {
+    const key = String(c.post_id);
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(c);
+  }
+  return map;
+}
+
+export function renderCommentsSectionHtml(postType, postId, comments = []) {
+  const count = comments.length;
+  const listHtml = comments
+    .map((c) => {
+      const editable = canEditPost(c.author_member_id);
+      const dateStr = (c.created_at || '').slice(0, 16).replace('T', ' ');
+      return `
+        <div class="comment-item" data-comment-id="${escapeHtml(c.id)}">
+          <div class="row-between">
+            <span class="comment-meta"><strong>${escapeHtml(getMemberName(c.author_member_id))}T</strong> · ${escapeHtml(dateStr)}</span>
+            ${
+              editable
+                ? `<span class="row-gap">
+                     <button type="button" class="btn btn-secondary btn-xs" data-c-edit="${escapeHtml(c.id)}">수정</button>
+                     <button type="button" class="btn btn-danger btn-xs" data-c-del="${escapeHtml(c.id)}">삭제</button>
+                   </span>`
+                : ''
+            }
+          </div>
+          <div class="comment-body" data-c-body="${escapeHtml(c.id)}">${escapeHtml(c.content)}</div>
+        </div>
+      `;
+    })
+    .join('');
+
+  return `
+    <div class="comments-block" data-comments-post-type="${escapeHtml(postType)}" data-comments-post-id="${escapeHtml(postId)}">
+      <div class="comments-header">
+        <button type="button" class="comments-toggle" data-c-toggle>
+          댓글 <strong data-c-count>(${count})</strong>
+        </button>
+      </div>
+      <div class="comments-panel" ${count > 0 ? '' : 'hidden'}>
+        <div class="comments-list" data-c-list>${listHtml}</div>
+        <form class="comment-form" data-c-form>
+          <input type="text" name="content" maxlength="500" placeholder="댓글을 입력하세요" required>
+          <button type="submit" class="btn btn-sm">등록</button>
+        </form>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 컨테이너 내 모든 .comments-block 에 댓글 작성/수정/삭제 이벤트 위임 연결
+ * getPostMeta(postId) -> { authorMemberId, targetUrl, label } (알림 발송용)
+ */
+export function bindCommentsInContainer(container, { postType, commentsMap, getPostMeta }) {
+  container.querySelectorAll(`.comments-block[data-comments-post-type="${postType}"]`).forEach((block) => {
+    const postId = String(block.dataset.commentsPostId || '');
+    const toggleBtn = block.querySelector('[data-c-toggle]');
+    const panel = block.querySelector('.comments-panel');
+    const listEl = block.querySelector('[data-c-list]');
+    const countEl = block.querySelector('[data-c-count]');
+    const form = block.querySelector('[data-c-form]');
+
+    const redraw = () => {
+      const items = commentsMap.get(postId) || [];
+      if (countEl) countEl.textContent = `(${items.length})`;
+      if (!listEl) return;
+      listEl.innerHTML = items
+        .map((c) => {
+          const editable = canEditPost(c.author_member_id);
+          const dateStr = (c.created_at || '').slice(0, 16).replace('T', ' ');
+          return `
+            <div class="comment-item" data-comment-id="${escapeHtml(c.id)}">
+              <div class="row-between">
+                <span class="comment-meta"><strong>${escapeHtml(getMemberName(c.author_member_id))}T</strong> · ${escapeHtml(dateStr)}</span>
+                ${
+                  editable
+                    ? `<span class="row-gap">
+                         <button type="button" class="btn btn-secondary btn-xs" data-c-edit="${escapeHtml(c.id)}">수정</button>
+                         <button type="button" class="btn btn-danger btn-xs" data-c-del="${escapeHtml(c.id)}">삭제</button>
+                       </span>`
+                    : ''
+                }
+              </div>
+              <div class="comment-body" data-c-body="${escapeHtml(c.id)}">${escapeHtml(c.content)}</div>
+            </div>
+          `;
+        })
+        .join('');
+    };
+
+    toggleBtn?.addEventListener('click', () => {
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) {
+        form?.querySelector('input[name="content"]')?.focus();
+      }
+    });
+
+    listEl?.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-c-edit]');
+      if (editBtn) {
+        const cid = editBtn.dataset.cEdit;
+        const items = commentsMap.get(postId) || [];
+        const target = items.find((x) => x.id === cid);
+        if (!target) return;
+        const nextText = window.prompt('댓글 수정', target.content);
+        if (nextText == null) return;
+        const trimmed = nextText.trim();
+        if (!trimmed) {
+          showToast('댓글 내용을 입력해 주세요.', 'error');
+          return;
+        }
+        try {
+          const updated = await updatePostComment(cid, trimmed);
+          target.content = updated.content;
+          target.updated_at = updated.updated_at;
+          redraw();
+          showToast('댓글이 수정되었습니다.', 'success');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-c-del]');
+      if (delBtn) {
+        const cid = delBtn.dataset.cDel;
+        if (!window.confirm('이 댓글을 삭제할까요?')) return;
+        try {
+          await deletePostComment(cid);
+          const items = (commentsMap.get(postId) || []).filter((x) => x.id !== cid);
+          commentsMap.set(postId, items);
+          redraw();
+          showToast('댓글이 삭제되었습니다.', 'info');
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      }
+    });
+
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = form.querySelector('input[name="content"]');
+      const submitBtn = form.querySelector('button[type="submit"]');
+      const text = (input?.value || '').trim();
+      if (!text) return;
+
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const created = await addPostComment(postType, postId, text);
+        const items = commentsMap.get(postId) || [];
+        items.push(created);
+        commentsMap.set(postId, items);
+        if (input) input.value = '';
+        if (panel) panel.hidden = false;
+        redraw();
+        showToast('댓글이 등록되었습니다.', 'success');
+
+        // 내 게시글이 아닌 경우 원글 작성자에게 알림 생성
+        if (typeof getPostMeta === 'function') {
+          const meta = getPostMeta(postId) || {};
+          const authorId = meta.authorMemberId;
+          const myId = state.activeMember?.id || null;
+          if (authorId && authorId !== myId) {
+            const myName = state.activeMember?.display_name || '교사';
+            const isStaffOnly = postType === 'staff_visitation';
+            await createNotification({
+              eventType: 'new_comment',
+              title: `[댓글] ${meta.label || '게시글'}에 새 댓글`,
+              body: `${myName}T: ${text.slice(0, 100)}`,
+              targetUrl: meta.targetUrl || '#notices',
+              targetRole: isStaffOnly ? 'admin' : 'selected',
+              targetMemberIds: isStaffOnly ? [] : [authorId],
+              refType: postType,
+              refId: postId,
+            });
+          }
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  });
+}

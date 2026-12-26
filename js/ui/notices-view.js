@@ -1,15 +1,17 @@
 import { state, getMemberName } from '../core/state.js';
 import { addDays, getCurrentWeekSunday, getSundays2027 } from '../core/date-utils.js';
 import {
+  createNotification,
   deleteRow,
   listTable,
+  loadCommentsForPostType,
   loadWeeklyLessons,
   savePinnedNoticeOrder,
   saveRow,
   saveWeeklyLesson,
 } from '../services/db-service.js';
 import {
-  getSignedMediaUrl,
+  downloadPrivateMedia,
   hydratePrivateImages,
   uploadPrivateAttachment,
   uploadPrivateImage,
@@ -24,15 +26,23 @@ import {
   openModal,
   showToast,
 } from './components.js';
+import {
+  bindCommentsInContainer,
+  groupCommentsByPostId,
+  renderCommentsSectionHtml,
+} from './comments-widget.js';
+import { renderNotificationsPanel } from './notifications-panel.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 
 export async function renderNoticesView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">공지사항을 불러오는 중...</p></div>`;
 
-  const [notices, lessonsMap] = await Promise.all([
+  const [notices, lessonsMap, comments] = await Promise.all([
     listTable('teacher_notices', 'created_at', false),
     loadWeeklyLessons(),
+    loadCommentsForPostType('notice').catch(() => []),
   ]);
+  const commentsMap = groupCommentsByPostId(comments);
 
   // 상단 고정 우선 정렬 (고정 공지는 pin_order 오름차순 → 최신순)
   notices.sort((a, b) => {
@@ -84,6 +94,8 @@ export async function renderNoticesView(container) {
     };
 
     container.innerHTML = `
+      <div id="notif-center-mount"></div>
+
       <section class="card card-strong">
         <div class="card-header">
           <h2 class="card-title">공과제목 · 암송 안내</h2>
@@ -161,14 +173,24 @@ export async function renderNoticesView(container) {
                         </div>
                         <div class="meta-line">작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</div>
                         ${n.content ? `<p class="post-body">${escapeHtml(n.content)}</p>` : ''}
-                        ${n.photo_path ? `<img class="post-photo" data-media-path="${escapeHtml(n.photo_path)}" alt="공지 사진">` : ''}
                         ${
-                          n.attachment_path
-                            ? `<div class="meta-line" style="margin-top:8px;">
-                                 첨부파일: <button type="button" class="btn btn-secondary btn-sm" data-action="download" data-path="${escapeHtml(n.attachment_path)}" data-name="${escapeHtml(n.attachment_name || '첨부파일')}">${escapeHtml(n.attachment_name || '첨부파일 다운로드')}</button>
+                          n.photo_path
+                            ? `<div class="media-block">
+                                 <img class="post-photo" data-media-path="${escapeHtml(n.photo_path)}" alt="공지 사진">
+                                 <div class="media-actions">
+                                   <button type="button" class="btn btn-secondary btn-xs" data-action="download" data-path="${escapeHtml(n.photo_path)}" data-name="${escapeHtml(`${n.title || 'notice'}_photo.jpg`)}">사진 다운로드</button>
+                                 </div>
                                </div>`
                             : ''
                         }
+                        ${
+                          n.attachment_path
+                            ? `<div class="meta-line" style="margin-top:8px;">
+                                 첨부파일: <button type="button" class="btn btn-secondary btn-sm" data-action="download" data-path="${escapeHtml(n.attachment_path)}" data-name="${escapeHtml(n.attachment_name || '첨부파일')}">${escapeHtml(n.attachment_name || '첨부파일 다운로드')} (다운로드)</button>
+                               </div>`
+                            : ''
+                        }
+                        ${renderCommentsSectionHtml('notice', n.id, commentsMap.get(String(n.id)) || [])}
                       </article>
                     `;
                   })
@@ -179,6 +201,19 @@ export async function renderNoticesView(container) {
     `;
 
     hydratePrivateImages(container);
+    renderNotificationsPanel(container.querySelector('#notif-center-mount'));
+    bindCommentsInContainer(container, {
+      postType: 'notice',
+      commentsMap,
+      getPostMeta: (pid) => {
+        const post = notices.find((x) => String(x.id) === String(pid));
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: '#notices',
+          label: `공지 "${post?.title || ''}"`,
+        };
+      },
+    });
 
     container.querySelector('#notice-search')?.addEventListener('input', (e) => {
       searchQuery = e.target.value;
@@ -209,12 +244,14 @@ export async function renderNoticesView(container) {
         const item = notices.find((x) => x.id === id);
 
         if (action === 'download') {
-          const url = await getSignedMediaUrl(btn.dataset.path);
-          if (!url) {
-            showToast('첨부파일 링크 생성 실패', 'error');
-            return;
+          btn.disabled = true;
+          try {
+            await downloadPrivateMedia(btn.dataset.path, btn.dataset.name || 'file');
+          } catch (err) {
+            showToast(err.message || '다운로드 실패', 'error');
+          } finally {
+            btn.disabled = false;
           }
-          window.open(url, '_blank', 'noopener');
           return;
         }
         if (!item) return;
@@ -418,7 +455,18 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
         payload.author_member_id = state.activeMember?.id || null;
       }
 
-      await saveRow('teacher_notices', payload, existing?.id || null);
+      const saved = await saveRow('teacher_notices', payload, existing?.id || null);
+      if (!existing) {
+        await createNotification({
+          eventType: 'new_notice',
+          title: `[새 공지] ${title}`,
+          body: (content || '공지사항 탭에서 내용을 확인해 주세요.').slice(0, 120),
+          targetUrl: '#notices',
+          targetRole: 'all',
+          refType: 'notice',
+          refId: saved?.id || '',
+        });
+      }
       closeModal();
       showToast('공지사항이 저장되었습니다.', 'success');
       onSaved();

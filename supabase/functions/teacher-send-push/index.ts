@@ -145,7 +145,25 @@ Deno.serve(async (req: Request) => {
     const safeHashOrPath =
       rawUrl.startsWith("#") || rawUrl.startsWith("./") ? rawUrl : "./";
 
-    // 5. service_role로 구독 목록 조회
+    // 5. 공지/푸시 알림 피드 기록 (미확인 알림 목록 노출용)
+    try {
+      const notifTargetRole =
+        targetMemberIds.length > 0 ? "selected" : targetRole;
+      await adminClient.from("teacher_notifications").insert({
+        event_type: "manual_push",
+        title: title.slice(0, 120),
+        body: body.slice(0, 260),
+        target_url: safeHashOrPath.startsWith("#") ? safeHashOrPath : "#notices",
+        target_role: notifTargetRole,
+        target_member_ids: targetMemberIds,
+        ref_type: "push",
+        ref_id: "",
+      });
+    } catch {
+      // 알림 기록 실패는 푸시 발송 성공을 막지 않음
+    }
+
+    // 6. service_role로 구독 목록 조회
     let query = adminClient
       .from("teacher_push_subs")
       .select("endpoint, p256dh, auth, role, member_id");

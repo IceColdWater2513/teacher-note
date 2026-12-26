@@ -213,8 +213,15 @@ export async function renderTeachersView(container, params) {
               : v === 'late' ? '<span class="sym-tri">△</span>'
               : v === 'absent' ? '<span class="sym-x">X</span>'
               : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
-            const boolSym = (v) =>
-              v === true ? '<span class="sym-o">O</span>' : v === false ? '<span class="sym-x">X</span>' : '';
+            const lpSym = (r) => {
+              const st = r.lesson_plan_status || (r.lesson_plan_done === true ? 'written' : r.lesson_plan_done === false ? 'missing' : '');
+              const memo = r.lesson_plan_memo ? ` - ${escapeHtml(r.lesson_plan_memo)}` : '';
+              if (st === 'written') return `<span class="sym-o" title="작성(O)${memo}">O</span>`;
+              if (st === 'excused') return `<span class="sym-tri" title="사유 미작성(O)${memo}">O</span>`;
+              if (st === 'no_lesson') return `<span class="sym-nm" title="공과 미운영(O)${memo}">O</span>`;
+              if (st === 'missing') return `<span class="sym-x" title="미작성(X)${memo}">X</span>`;
+              return '';
+            };
             return `
               <div class="table-wrap" style="margin-top:10px;">
                 <table class="data-table matrix-table">
@@ -229,7 +236,7 @@ export async function renderTeachersView(container, params) {
                         <td class="sym-cell">${sym(r.sat_fellowship_status)}</td>
                         <td class="sym-cell">${sym(r.sun_am_status)}</td>
                         <td class="sym-cell">${sym(r.sun_pm_status)}</td>
-                        <td class="sym-cell">${boolSym(r.lesson_plan_done)}</td>
+                        <td class="sym-cell">${lpSym(r)}</td>
                       </tr>
                     `).join('')}
                   </tbody>

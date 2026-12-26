@@ -87,7 +87,7 @@ function isStaffWeekComplete(row: Record<string, unknown> | undefined): boolean 
     Boolean(row.sat_fellowship_status) &&
     Boolean(row.sun_am_status) &&
     Boolean(row.sun_pm_status) &&
-    typeof row.lesson_plan_done === "boolean"
+    (Boolean(row.lesson_plan_status) || typeof row.lesson_plan_done === "boolean")
   );
 }
 

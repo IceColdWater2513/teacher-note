@@ -14,7 +14,7 @@
 - **기술 스택**: 순수 HTML / CSS / 모듈형 JS(ESM) + CDN (빌드 없음), Supabase(기존 무료 프로젝트 공유, `sb_publishable_` 키), Supabase Edge Functions(Deno), Supabase Storage Private 버킷(`teacher-media`), Web Push(`@pushforge/builder`), GitHub Pages + GitHub Actions(월요일 08:00 KST 스케줄)
 - **핵심 제약사항**:
   1. **기존 테이블 보호 (수정·삭제 절대 금지)**: `fixed_prayers`, `prayer_notes`, `user_profiles`, `prayer_logs`, `bible_mem_user_data`
-  2. **신규 테이블 접두사**: 모든 테이블은 `teacher_` 접두사 사용 (총 22개), 트리거 함수 `teacher_set_updated_at`, `teacher_guard_notice_pin`
+  2. **신규 테이블 접두사**: 모든 테이블은 `teacher_` 접두사 사용 (총 25개), 트리거 함수 `teacher_set_updated_at`, `teacher_guard_notice_pin`
   3. **동일 도메인(`github.io`) 충돌 방지**:
      - Supabase `createClient` 옵션 `auth: { storageKey: 'teacher-note-auth-token' }` 필수
      - 모든 `localStorage` 키에 `teacher_note_` 접두사 필수 (`teacher_note_active_member`, `teacher_note_last_member_id`, `teacher_note_members_cache`)
@@ -26,7 +26,7 @@
      - 임원 전용 데이터(`teacher_member_private_notes`, `teacher_buddy_pairs`, `teacher_staff_attendance`, `teacher_staff_dues`, `teacher_staff_fines`, `teacher_staff_visitations`, `teacher-media/staff-visitations/*`)는 **DB/Storage RLS 레벨에서 `is_teacher_admin()`으로 원천 차단**
      - 공지 상단 고정(`is_pinned`) 및 고정 순서(`pin_order`)는 DB 트리거 `teacher_guard_notice_pin()`으로 임원만 변경 가능
      - 게시글 수정·삭제는 UI에서 본인 작성글 + 임원만 노출, 학생·교사 정보 수정은 전체 교사 허용(추가·삭제는 임원만)
-  7. **푸시 권한 UX**: 페이지 로드 시 자동 권한 요청 금지 — 설정 화면의 **'알림 켜기' 버튼 클릭 시에만** `Notification.requestPermission()` 호출
+  7. **푸시 권한 UX**: 최초 로그인 시(버튼 클릭 컨텍스트 내, 권한 `'default'`) 즉시 푸시 알림 권한을 요청하며 거부/미지원 시에도 로그인은 정상 진행. iOS 미설치 안내 및 `설정·알림`/`공지사항` 수동 허용 버튼도 병행 제공.
   8. **향후 달란트 통장 연동 대비**: `teacher_student_attendance` (`week_sunday`, `talent_settled`, `talent_points`) 및 `teacher_bible_reading` (`read_date`, `week_sunday`)를 주일 날짜 기준으로 정규화 저장
   9. **구글 드라이브 동기화 주의**: `node_modules/` 생성 금지
 
@@ -72,7 +72,9 @@
 │     ├─ posts-views.js                 # 심방(학생+임원교사), 전도, 기도(상단 합심/토요 + 학생), 묵상릴레이
 │     ├─ calendar-view.js               # 캘린더(5색 태그 + 2027 기본 정기일정) + 이번주/다음주 묵상순번 및 자동 로테이션
 │     ├─ settings-view.js               # 사용자 변경, 로그아웃, 알림 켜기/끄기, iOS 안내, 임원 직접 푸시
-│     └─ push-target-picker.js          # 공용 푸시 수신 대상 선택기(전체/일반/임원/일부 교사 선택)
+│     ├─ push-target-picker.js          # 공용 푸시 수신 대상 선택기(전체/일반/임원/일부 교사 선택)
+│     ├─ comments-widget.js             # 모든 게시글 공용 댓글 UI(작성/수정/삭제 + 작성자 알림)
+│     └─ notifications-panel.js         # 공지사항 상단 미확인 알림·실시간 경고 센터 + 탭 배지
 ├─ supabase/
 │  ├─ config.toml                       # Edge Functions 3종 verify_jwt = false
 │  ├─ schema.sql                        # 22개 테이블 + SECURITY DEFINER + RPC + RLS + GRANT + Storage + 2027 기본일정
@@ -91,10 +93,10 @@
 - **내부 전용 계정 2개** (Dashboard > Authentication > Users, `Auto Confirm User` 체크):
   - `teacher@teacher.jungnang.local` → `public.teacher_roles.role = 'teacher'`
   - `admin@teacher.jungnang.local` → `public.teacher_roles.role = 'admin'`
-- **주요 테이블 (22개, 전부 `teacher_` 접두사)**:
+- **주요 테이블 (25개, 전부 `teacher_` 접두사)**:
   - 인증/조직: `teacher_roles`, `teacher_members`, `teacher_member_private_notes`(임원), `teacher_buddy_pairs`(임원), `teacher_students`
-  - 출석/성경/정산: `teacher_student_attendance`, `teacher_bible_reading`, `teacher_staff_attendance`(임원), `teacher_staff_dues`(임원), `teacher_staff_fines`(임원)
-  - 기록/일정/공지: `teacher_student_visitations`, `teacher_staff_visitations`(임원), `teacher_evangelism`, `teacher_prayer_banners`, `teacher_student_prayers`, `teacher_meditation_relay`, `teacher_meditation_config`, `teacher_meditation_overrides`, `teacher_calendar_events`, `teacher_weekly_lessons`, `teacher_notices`, `teacher_push_subs`
+  - 출석/성경/정산: `teacher_student_attendance`, `teacher_bible_reading`, `teacher_staff_attendance`(임원, `lesson_plan_status` 4종+`lesson_plan_memo`), `teacher_staff_dues`(임원), `teacher_staff_fines`(임원)
+  - 기록/일정/공지/댓글/알림: `teacher_student_visitations`, `teacher_staff_visitations`(임원), `teacher_evangelism`, `teacher_prayer_banners`, `teacher_student_prayers`, `teacher_meditation_relay`, `teacher_meditation_config`, `teacher_meditation_overrides`, `teacher_calendar_events`, `teacher_weekly_lessons`, `teacher_notices`, `teacher_post_comments`, `teacher_notifications`, `teacher_notification_reads`, `teacher_push_subs`
 - **Storage Private 버킷**: `teacher-media` (`public = false`, 10MB 제한). `staff-visitations/*` 경로는 `is_teacher_admin()` 전용, 그 외 경로는 `is_teacher()` 허용.
 - **권한 규칙**: `anon`/`public` 전면 차단, `SECURITY DEFINER` + `SET search_path = ''` 헬퍼(`is_teacher()`, `is_teacher_admin()`), `GRANT USAGE ON SCHEMA public TO authenticated;` 및 전체 테이블 `GRANT` 포함.
 - **초기 조직도 데이터 등록 (로컬 전용, 절대 커밋 금지)**:
@@ -170,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-26 (v2.21)`: 5대 기능 대폭 업그레이드 — ① 모든 게시글(공지·학생/교사 심방·전도·기도 배너·학생 기도·묵상릴레이) 공용 **댓글**(`teacher_post_comments`) + **사진/첨부파일 다운로드 버튼**(뷰어 포함), ② `공지사항` 상단 **미확인 알림·실시간 경고 센터**(`teacher_notifications`, `teacher_notification_reads` + 클릭 시 읽음/자동 이동 + `공지사항(N)` 탭 배지), ③ **최초 로그인 시 푸시 권한 즉시 요청**(거부 시 무중단 진입), ④ 학생·교사 출석부 **모임별 개별 '모임없음' 일괄 적용**, ⑤ 교사 출석부 분반지도안 **4종(`작성(O)`/`미작성(X)`/`사유 미작성(O)`/`공과 미운영(O)`) + 메모 + 전체 교사 `공과 미운영(O)` 일괄 버튼**.
 - `2026-12-26 (v2.20)`: 앱 전역 **사진 클릭 확대 보기(Lightbox)** 추가 — 공지·학생·교사·심방·전도·기도 배너·묵상릴레이 등 모든 `img[data-media-path]` 클릭 시 풀스크린 확대 뷰어 표시(`− / 100% / +` 100~300% 확대, 사진 클릭 1x↔2x 토글, `원본` 새 창 열기, `ESC`/배경 클릭/라우트 이동 시 닫기, 목록 썸네일 클릭 시 상세 이동과 충돌 방지).
 - `2026-12-26 (docs)`: 로컬 작업 폴더 이동 반영 (`G:\내 드라이브\AI 작업\교회\2027 교사수첩`).
 - `2026-12-26 (v2.19)`: `공지사항` 푸시 발송에도 **일부 교사 선택** 기능 적용 — 공용 수신 대상 선택기(`js/ui/push-target-picker.js`)로 분리하고, 공지 카드 `푸시 발송 [임원]` 클릭 시 제목·내용·수신 대상(`전체/일반/임원/일부 교사 선택`)을 선택해 보내는 모달 추가.

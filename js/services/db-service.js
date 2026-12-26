@@ -162,17 +162,37 @@ export async function upsertStudentAttendance(row) {
   return data;
 }
 
-export async function bulkSetStudentNoMeeting(studentIds, weekSunday) {
+export async function bulkSetStudentNoMeeting(studentIds, weekSunday, sessionKeys = null) {
   if (!studentIds.length) return;
   const sb = reqClient();
-  const rows = studentIds.map((student_id) => ({
-    student_id,
-    week_sunday: weekSunday,
-    sat_status: 'no_meeting',
-    sun_am_status: 'no_meeting',
-    sun_pm_status: 'no_meeting',
-    checked_by_member_id: state.activeMember?.id || null,
-  }));
+  const targetKeys =
+    Array.isArray(sessionKeys) && sessionKeys.length > 0
+      ? sessionKeys
+      : ['sat_status', 'sun_am_status', 'sun_pm_status'];
+  const rows = studentIds.map((student_id) => {
+    const patch = {
+      student_id,
+      week_sunday: weekSunday,
+      checked_by_member_id: state.activeMember?.id || null,
+    };
+    for (const k of targetKeys) {
+      patch[k] = 'no_meeting';
+      if (k === 'sat_status') {
+        patch.sat_late_memo = '';
+        patch.sat_absent_reason = '';
+        patch.sat_absent_memo = '';
+      } else if (k === 'sun_am_status') {
+        patch.sun_am_late_memo = '';
+        patch.sun_am_absent_reason = '';
+        patch.sun_am_absent_memo = '';
+      } else if (k === 'sun_pm_status') {
+        patch.sun_pm_late_memo = '';
+        patch.sun_pm_absent_reason = '';
+        patch.sun_pm_absent_memo = '';
+      }
+    }
+    return patch;
+  });
   const { error } = await sb
     .from('teacher_student_attendance')
     .upsert(rows, { onConflict: 'student_id,week_sunday' });
@@ -350,25 +370,79 @@ export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
   return data;
 }
 
-export async function bulkSetStaffNoMeeting(memberIds, weekSunday) {
+export async function bulkSetStaffNoMeeting(memberIds, weekSunday, sessionKeys = null) {
+  if (!memberIds.length) return;
+  const sb = reqClient();
+  const targetKeys =
+    Array.isArray(sessionKeys) && sessionKeys.length > 0
+      ? sessionKeys
+      : [
+          'wed_status',
+          'thu_status',
+          'sat_prayer_status',
+          'sat_fellowship_status',
+          'sun_am_status',
+          'sun_pm_status',
+        ];
+  const rows = memberIds.map((member_id) => {
+    const patch = {
+      member_id,
+      week_sunday: weekSunday,
+      checked_by_member_id: state.activeMember?.id || null,
+    };
+    for (const k of targetKeys) {
+      patch[k] = 'no_meeting';
+      const prefix = k.replace('_status', '');
+      patch[`${prefix}_detail`] = {
+        late_fee: false,
+        late_memo: '',
+        absent_reason: '',
+        absent_memo: '',
+      };
+      if (k === 'sun_am_status') patch.sun_am_late_fee = false;
+    }
+    return patch;
+  });
+  const { error } = await sb
+    .from('teacher_staff_attendance')
+    .upsert(rows, { onConflict: 'member_id,week_sunday' });
+  assertNoError(error, '교사 일괄 모임없음 처리 실패');
+
+  // 주일 오전 모임없음 처리 시 해당 주 미납 지각비 정리
+  if (targetKeys.includes('sun_am_status')) {
+    await sb
+      .from('teacher_staff_fines')
+      .delete()
+      .eq('week_sunday', weekSunday)
+      .in('fine_type', ['late_self', 'late_buddy'])
+      .eq('is_paid', false);
+  }
+}
+
+export async function bulkSetStaffLessonPlanNoLesson(memberIds, weekSunday) {
   if (!memberIds.length) return;
   const sb = reqClient();
   const rows = memberIds.map((member_id) => ({
     member_id,
     week_sunday: weekSunday,
-    wed_status: 'no_meeting',
-    thu_status: 'no_meeting',
-    sat_prayer_status: 'no_meeting',
-    sat_fellowship_status: 'no_meeting',
-    sun_am_status: 'no_meeting',
-    sun_pm_status: 'no_meeting',
-    sun_am_late_fee: false,
+    lesson_plan_status: 'no_lesson',
+    lesson_plan_done: true,
+    lesson_plan_memo: '',
+    lesson_plan_fail: false,
     checked_by_member_id: state.activeMember?.id || null,
   }));
   const { error } = await sb
     .from('teacher_staff_attendance')
     .upsert(rows, { onConflict: 'member_id,week_sunday' });
-  assertNoError(error, '교사 일괄 모임없음 처리 실패');
+  assertNoError(error, '분반지도안 공과 미운영 일괄 처리 실패');
+
+  // 공과 미운영 시 해당 주 미납 분반지도안 발표 벌금 정리
+  await sb
+    .from('teacher_staff_fines')
+    .delete()
+    .eq('week_sunday', weekSunday)
+    .eq('fine_type', 'lesson_plan_fail')
+    .eq('is_paid', false);
 }
 
 export async function loadStaffDues(yearMonth) {
@@ -641,4 +715,165 @@ export async function saveWeeklyLesson(weekSunday, lessonTitle, memoryVerse) {
     { onConflict: 'week_sunday' },
   );
   assertNoError(error, '주차별 공과/암송 저장 실패');
+}
+
+// =====================================================================
+// 게시글 공용 댓글 CRUD
+// =====================================================================
+export async function loadCommentsForPostType(postType) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_post_comments')
+    .select('*')
+    .eq('post_type', postType)
+    .order('created_at', { ascending: true });
+  assertNoError(error, '댓글 조회 실패');
+  return data || [];
+}
+
+export async function addPostComment(postType, postId, content) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_post_comments')
+    .insert({
+      post_type: postType,
+      post_id: String(postId),
+      content: content.trim(),
+      author_member_id: state.activeMember?.id || null,
+    })
+    .select()
+    .single();
+  assertNoError(error, '댓글 등록 실패');
+  return data;
+}
+
+export async function updatePostComment(commentId, content) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_post_comments')
+    .update({ content: content.trim() })
+    .eq('id', commentId)
+    .select()
+    .single();
+  assertNoError(error, '댓글 수정 실패');
+  return data;
+}
+
+export async function deletePostComment(commentId) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_post_comments')
+    .delete()
+    .eq('id', commentId);
+  assertNoError(error, '댓글 삭제 실패');
+}
+
+// =====================================================================
+// 알림 피드 & 교사별 읽음 상태
+// =====================================================================
+export async function createNotification({
+  eventType,
+  title,
+  body = '',
+  targetUrl = '#notices',
+  targetRole = 'all',
+  targetMemberIds = [],
+  refType = '',
+  refId = '',
+}) {
+  try {
+    const sb = reqClient();
+    await sb.from('teacher_notifications').insert({
+      event_type: eventType,
+      title: String(title || '').slice(0, 120),
+      body: String(body || '').slice(0, 260),
+      target_url: targetUrl || '#notices',
+      target_role: targetRole,
+      target_member_ids: Array.isArray(targetMemberIds) ? targetMemberIds.filter(Boolean) : [],
+      source_member_id: state.activeMember?.id || null,
+      ref_type: refType || '',
+      ref_id: refId ? String(refId) : '',
+    });
+  } catch {
+    // 알림 기록 실패는 본 저장 흐름을 막지 않음
+  }
+}
+
+export async function loadMyNotifications(limit = 60) {
+  const sb = reqClient();
+  const memberId = state.activeMember?.id || null;
+  const role = state.role || 'teacher';
+
+  const [nRes, rRes] = await Promise.all([
+    sb
+      .from('teacher_notifications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit),
+    memberId
+      ? sb
+          .from('teacher_notification_reads')
+          .select('notification_id')
+          .eq('member_id', memberId)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  assertNoError(nRes.error, '알림 목록 조회 실패');
+  assertNoError(rRes.error, '알림 읽음 상태 조회 실패');
+
+  const readSet = new Set((rRes.data || []).map((r) => r.notification_id));
+  const items = (nRes.data || []).filter((n) => {
+    if (n.target_role === 'admin' && role !== 'admin') return false;
+    if (n.target_role === 'teacher' && role !== 'teacher') return false;
+    if (n.target_role === 'selected') {
+      if (!memberId || !Array.isArray(n.target_member_ids)) return false;
+      return n.target_member_ids.includes(memberId);
+    }
+    // 내가 직접 작성한 새 글 알림은 굳이 본인에게 미확인으로 노출하지 않음 (직접 푸시는 본인 포함 확인 가능)
+    if (
+      n.event_type !== 'manual_push' &&
+      n.source_member_id &&
+      memberId &&
+      n.source_member_id === memberId
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  return items.map((n) => ({
+    ...n,
+    is_read: readSet.has(n.id),
+  }));
+}
+
+export async function markNotificationRead(notificationId) {
+  const memberId = state.activeMember?.id;
+  if (!memberId || !notificationId) return;
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_notification_reads').upsert(
+    {
+      notification_id: notificationId,
+      member_id: memberId,
+      read_at: new Date().toISOString(),
+    },
+    { onConflict: 'notification_id,member_id' },
+  );
+  assertNoError(error, '알림 확인 처리 실패');
+}
+
+export async function markAllNotificationsRead(notificationIds) {
+  const memberId = state.activeMember?.id;
+  if (!memberId || !Array.isArray(notificationIds) || notificationIds.length === 0) return;
+  const sb = reqClient();
+  const nowIso = new Date().toISOString();
+  const rows = notificationIds.map((notification_id) => ({
+    notification_id,
+    member_id: memberId,
+    read_at: nowIso,
+  }));
+  const { error } = await sb
+    .from('teacher_notification_reads')
+    .upsert(rows, { onConflict: 'notification_id,member_id' });
+  assertNoError(error, '전체 알림 확인 처리 실패');
 }

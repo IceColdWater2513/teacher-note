@@ -15,6 +15,7 @@ import {
 } from './posts-views.js';
 import { renderCalendarView } from './calendar-view.js';
 import { renderSettingsView } from './settings-view.js';
+import { refreshNoticeUnreadBadgeQuietly } from './notifications-panel.js';
 
 export async function renderAppShell(root, { onLogout }) {
   const tab = state.currentTab;
@@ -76,6 +77,10 @@ export async function renderAppShell(root, { onLogout }) {
     else if (tab === 'calendar') await renderCalendarView(contentEl, params);
     else if (tab === 'settings') await renderSettingsView(contentEl, { onLogout });
     else await renderNoticesView(contentEl, params);
+
+    if (tab !== 'notices') {
+      refreshNoticeUnreadBadgeQuietly();
+    }
   } catch (err) {
     console.error('View render error:', err);
     contentEl.innerHTML = `

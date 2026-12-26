@@ -220,7 +220,9 @@ create table if not exists public.teacher_staff_attendance (
   sun_pm_status text check (sun_pm_status in ('present', 'late', 'absent', 'no_meeting')),
   sun_pm_detail jsonb not null default '{}'::jsonb,
 
-  lesson_plan_done boolean,                      -- 그 주 분반지도안 작성여부 (null=미입력)
+  lesson_plan_done boolean,                      -- 그 주 분반지도안 작성여부 (true=작성/사유미작성/공과미운영, false=미작성, null=미입력)
+  lesson_plan_status text check (lesson_plan_status in ('written', 'missing', 'excused', 'no_lesson')),
+  lesson_plan_memo text not null default '',
   lesson_plan_fail boolean not null default false,  -- 주일 오전 분반지도안 발표 실패 (벌금 2,000원)
   memory_verse_fail boolean not null default false, -- 주일 오전 암송 발표 실패 (벌금 2,000원)
 
@@ -486,6 +488,71 @@ create trigger trg_teacher_notices_updated_at
 drop index if exists public.idx_teacher_notices_pinned_created;
 create index if not exists idx_teacher_notices_pinned_order_created
   on public.teacher_notices (is_pinned desc, pin_order asc, created_at desc);
+
+-- 모든 게시글 공용 댓글
+create table if not exists public.teacher_post_comments (
+  id uuid primary key default gen_random_uuid(),
+  post_type text not null check (post_type in (
+    'notice',
+    'student_visitation',
+    'staff_visitation',
+    'evangelism',
+    'student_prayer',
+    'prayer_banner',
+    'meditation_relay'
+  )),
+  post_id text not null,
+  content text not null,
+  author_member_id uuid references public.teacher_members(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_post_comments_updated_at on public.teacher_post_comments;
+create trigger trg_teacher_post_comments_updated_at
+  before update on public.teacher_post_comments
+  for each row execute function public.teacher_set_updated_at();
+
+create index if not exists idx_teacher_post_comments_target
+  on public.teacher_post_comments (post_type, post_id, created_at asc);
+
+-- 영구 알림 피드 (푸시·새 글·댓글 등) & 교사별 읽음 상태
+create table if not exists public.teacher_notifications (
+  id uuid primary key default gen_random_uuid(),
+  event_type text not null check (event_type in (
+    'manual_push',
+    'new_notice',
+    'new_student_visitation',
+    'new_staff_visitation',
+    'new_evangelism',
+    'new_student_prayer',
+    'new_prayer_banner',
+    'new_meditation',
+    'new_comment'
+  )),
+  title text not null,
+  body text not null default '',
+  target_url text not null default '#notices',
+  target_role text not null default 'all' check (target_role in ('all', 'teacher', 'admin', 'selected')),
+  target_member_ids uuid[] not null default '{}',
+  source_member_id uuid references public.teacher_members(id) on delete set null,
+  ref_type text not null default '',
+  ref_id text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_teacher_notifications_created
+  on public.teacher_notifications (created_at desc);
+
+create table if not exists public.teacher_notification_reads (
+  notification_id uuid not null references public.teacher_notifications(id) on delete cascade,
+  member_id uuid not null references public.teacher_members(id) on delete cascade,
+  read_at timestamptz not null default now(),
+  primary key (notification_id, member_id)
+);
+
+create index if not exists idx_teacher_notification_reads_member
+  on public.teacher_notification_reads (member_id);
 
 -- 기기 단위 Web Push 구독 테이블 (endpoint UNIQUE)
 create table if not exists public.teacher_push_subs (
@@ -832,6 +899,50 @@ drop policy if exists teacher_push_subs_admin_delete on public.teacher_push_subs
 create policy teacher_push_subs_admin_delete on public.teacher_push_subs
   for delete to authenticated using (public.is_teacher_admin());
 
+-- 댓글 / 알림 / 읽음 상태 RLS (교사 심방 관련은 임원 전용)
+alter table public.teacher_post_comments enable row level security;
+alter table public.teacher_notifications enable row level security;
+alter table public.teacher_notification_reads enable row level security;
+
+drop policy if exists teacher_post_comments_select on public.teacher_post_comments;
+create policy teacher_post_comments_select on public.teacher_post_comments
+  for select to authenticated
+  using (case when post_type = 'staff_visitation' then public.is_teacher_admin() else public.is_teacher() end);
+
+drop policy if exists teacher_post_comments_insert on public.teacher_post_comments;
+create policy teacher_post_comments_insert on public.teacher_post_comments
+  for insert to authenticated
+  with check (case when post_type = 'staff_visitation' then public.is_teacher_admin() else public.is_teacher() end);
+
+drop policy if exists teacher_post_comments_update on public.teacher_post_comments;
+create policy teacher_post_comments_update on public.teacher_post_comments
+  for update to authenticated
+  using (case when post_type = 'staff_visitation' then public.is_teacher_admin() else public.is_teacher() end)
+  with check (case when post_type = 'staff_visitation' then public.is_teacher_admin() else public.is_teacher() end);
+
+drop policy if exists teacher_post_comments_delete on public.teacher_post_comments;
+create policy teacher_post_comments_delete on public.teacher_post_comments
+  for delete to authenticated
+  using (case when post_type = 'staff_visitation' then public.is_teacher_admin() else public.is_teacher() end);
+
+drop policy if exists teacher_notifications_select on public.teacher_notifications;
+create policy teacher_notifications_select on public.teacher_notifications
+  for select to authenticated
+  using (case when target_role = 'admin' or event_type = 'new_staff_visitation' then public.is_teacher_admin() else public.is_teacher() end);
+
+drop policy if exists teacher_notifications_insert on public.teacher_notifications;
+create policy teacher_notifications_insert on public.teacher_notifications
+  for insert to authenticated
+  with check (case when target_role = 'admin' or event_type = 'new_staff_visitation' then public.is_teacher_admin() else public.is_teacher() end);
+
+drop policy if exists teacher_notifications_delete_admin on public.teacher_notifications;
+create policy teacher_notifications_delete_admin on public.teacher_notifications
+  for delete to authenticated using (public.is_teacher_admin());
+
+drop policy if exists teacher_notification_reads_all on public.teacher_notification_reads;
+create policy teacher_notification_reads_all on public.teacher_notification_reads
+  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
 -- =====================================================================
 -- 9. SCHEMA / TABLE GRANT & REVOKE (anon 차단 + 42501 오류 방지)
 -- =====================================================================
@@ -859,7 +970,10 @@ revoke all on table
   public.teacher_calendar_events,
   public.teacher_weekly_lessons,
   public.teacher_notices,
-  public.teacher_push_subs
+  public.teacher_push_subs,
+  public.teacher_post_comments,
+  public.teacher_notifications,
+  public.teacher_notification_reads
 from public, anon;
 
 grant select on table public.teacher_roles to authenticated;
@@ -884,8 +998,12 @@ grant select, insert, update, delete on table
   public.teacher_meditation_overrides,
   public.teacher_calendar_events,
   public.teacher_weekly_lessons,
-  public.teacher_notices
+  public.teacher_notices,
+  public.teacher_post_comments,
+  public.teacher_notification_reads
 to authenticated;
+
+grant select, insert, delete on table public.teacher_notifications to authenticated;
 
 grant select, delete on table public.teacher_push_subs to authenticated;
 
@@ -911,7 +1029,10 @@ grant all on table
   public.teacher_calendar_events,
   public.teacher_weekly_lessons,
   public.teacher_notices,
-  public.teacher_push_subs
+  public.teacher_push_subs,
+  public.teacher_post_comments,
+  public.teacher_notifications,
+  public.teacher_notification_reads
 to service_role;
 
 -- =====================================================================

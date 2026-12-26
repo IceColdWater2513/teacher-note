@@ -16,6 +16,7 @@ import {
 } from '../core/stats-utils.js';
 import {
   bulkSetStaffDuesForYear,
+  bulkSetStaffLessonPlanNoLesson,
   bulkSetStaffNoMeeting,
   bulkSetStudentNoMeeting,
   deleteBuddyPair,
@@ -51,6 +52,20 @@ const CHAMBIT_OPTIONS = [
   { v: 'brought', l: '가지고는 왔음' },
   { v: 'written', l: '작성했음' },
 ];
+const LESSON_PLAN_OPTIONS = [
+  { v: 'written', l: '작성(O)', cls: 'active' },
+  { v: 'missing', l: '미작성(X)', cls: 'active-absent' },
+  { v: 'excused', l: '사유 미작성(O)', cls: 'active-late' },
+  { v: 'no_lesson', l: '공과 미운영(O)', cls: 'active-muted' },
+];
+
+function resolveLessonPlanStatus(rec) {
+  if (!rec) return '';
+  if (rec.lesson_plan_status) return rec.lesson_plan_status;
+  if (rec.lesson_plan_done === true) return 'written';
+  if (rec.lesson_plan_done === false) return 'missing';
+  return '';
+}
 
 export async function renderAttendanceView(container, params) {
   const sundays = getAttendanceSundays();
@@ -310,7 +325,16 @@ function renderStudentCheck(bodyEl, ctx) {
         </select>
 
         <button type="button" class="btn btn-sm" id="btn-stu-save-all" disabled>변경 항목 일괄 저장 (0)</button>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-nm">해당 날짜 전체 '모임없음' 설정</button>
+      </div>
+      <div class="toolbar" style="margin-top:6px;">
+        <label for="stu-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
+        <select id="stu-bulk-nm-target">
+          <option value="ALL">전체(3개 모임 모두)</option>
+          <option value="sat_status">토요교제만</option>
+          <option value="sun_am_status">공과(주일오전)만</option>
+          <option value="sun_pm_status">묵상교제(주일오후)만</option>
+        </select>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-nm">선택 모임 '모임없음'</button>
       </div>
       <p class="card-desc">※ 달란트 통장 주간 정산 연동을 위해 주일 날짜(${selectedWeek}) 기준으로 저장됩니다. 여러 학생을 체크한 뒤 <strong>변경 항목 일괄 저장</strong> 또는 학생별 <strong>저장</strong>을 눌러 주세요.</p>
     </div>
@@ -437,15 +461,25 @@ function renderStudentCheck(bodyEl, ctx) {
   bodyEl.querySelector('#stu-class-sel')?.addEventListener('change', (e) => ctx.onChangeClass(e.target.value));
 
   bodyEl.querySelector('#btn-stu-bulk-nm')?.addEventListener('click', async () => {
+    const selVal = bodyEl.querySelector('#stu-bulk-nm-target')?.value || 'ALL';
+    const labelMap = {
+      ALL: '전체 3개 모임(토요교제·공과·묵상교제)',
+      sat_status: '토요교제',
+      sun_am_status: '공과(주일오전)',
+      sun_pm_status: '묵상교제(주일오후)',
+    };
+    const keys = selVal === 'ALL' ? null : [selVal];
     const ok1 = window.confirm(
-      `[주의] ${selectedWeek} 주일의 모든 학생(${state.students.length}명) 출결(토요교제·공과·묵상교제)을 '모임없음'으로 일괄 설정할까요?\n\n'모임없음'은 통계에서 제외되며 기존 출결 값을 덮어씁니다.`,
+      `[주의] ${selectedWeek} 주일의 모든 학생(${state.students.length}명) [${labelMap[selVal]}] 항목을 '모임없음'으로 일괄 설정할까요?\n\n'모임없음'은 통계에서 제외되며 해당 항목의 기존 값을 덮어씁니다.`,
     );
     if (!ok1) return;
-    const ok2 = window.confirm('정말로 전체 학생을 일괄 모임없음 처리하시겠습니까? (2차 확인)');
-    if (!ok2) return;
+    if (selVal === 'ALL') {
+      const ok2 = window.confirm('정말로 전체 학생의 3개 모임을 일괄 모임없음 처리하시겠습니까? (2차 확인)');
+      if (!ok2) return;
+    }
     try {
-      await bulkSetStudentNoMeeting(state.students.map((s) => s.id), selectedWeek);
-      showToast(`${selectedWeek} 전체 학생 '모임없음' 처리 완료`, 'success');
+      await bulkSetStudentNoMeeting(state.students.map((s) => s.id), selectedWeek, keys);
+      showToast(`${selectedWeek} [${labelMap[selVal]}] '모임없음' 처리 완료`, 'success');
       await ctx.onReload();
     } catch (err) {
       showToast(err.message, 'error');
@@ -623,10 +657,19 @@ const STAFF_MATRIX_ITEMS = [
   { key: 'sat_fellowship_status', short: '토', label: '토요교제', kind: 'attendance' },
   { key: 'sun_am_status', short: '오전', label: '주일 오전', kind: 'attendance' },
   { key: 'sun_pm_status', short: '오후', label: '주일 오후', kind: 'attendance' },
-  { key: 'lesson_plan_done', short: '지도', label: '분반지도안', kind: 'bool' },
+  { key: 'lesson_plan_status', short: '지도', label: '분반지도안', kind: 'lesson_plan' },
 ];
 
-function getSymbolInfo(val, kind) {
+function getSymbolInfo(val, kind, rec = null) {
+  if (kind === 'lesson_plan') {
+    const st = resolveLessonPlanStatus(rec);
+    const memo = rec?.lesson_plan_memo ? ` - ${rec.lesson_plan_memo}` : '';
+    if (st === 'written') return { text: 'O', cls: 'sym-o', title: `작성(O)${memo}` };
+    if (st === 'excused') return { text: 'O', cls: 'sym-tri', title: `사유 미작성(O)${memo}` };
+    if (st === 'no_lesson') return { text: 'O', cls: 'sym-nm', title: `공과 미운영(O)${memo}` };
+    if (st === 'missing') return { text: 'X', cls: 'sym-x', title: `미작성(X)${memo}` };
+    return { text: '', cls: 'sym-empty', title: '미입력' };
+  }
   if (kind === 'attendance') {
     if (val === 'present') return { text: 'O', cls: 'sym-o', title: '출석' };
     if (val === 'late') return { text: '△', cls: 'sym-tri', title: '지각' };
@@ -694,7 +737,7 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
           const rec = weekMap.get(`${ent.id}_${w}`);
           return activeItems
             .map((it) => {
-              const sym = getSymbolInfo(rec ? rec[it.key] : undefined, it.kind);
+              const sym = getSymbolInfo(rec ? rec[it.key] : undefined, it.kind, rec);
               let tip = `${w} ${it.label}: ${sym.title}`;
               if (rec && it.kind === 'attendance') {
                 const prefix = it.key.replace('_status', '');
@@ -890,7 +933,15 @@ function renderStaffCheck(bodyEl, ctx) {
           ${sundays.map((s) => `<option value="${s}" ${s === selectedWeek ? 'selected' : ''}>${s} 주일</option>`).join('')}
         </select>
         <button type="button" class="btn btn-sm" id="btn-staff-save-all" disabled>변경 항목 일괄 저장 (0)</button>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-nm">해당 날짜 전체 교사 '모임없음'</button>
+      </div>
+      <div class="toolbar" style="margin-top:6px;">
+        <label for="staff-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
+        <select id="staff-bulk-nm-target">
+          <option value="ALL">전체(6개 모임 모두)</option>
+          ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${s.label}만</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nolesson">전체 교사 '공과 미운영(O)'</button>
       </div>
       <p class="card-desc">※ 주일 오전 교사모임 <strong>지각 + 지각비O</strong> 저장 시 본인 5,000원 + 짝꿍 5,000원이 자동 입력됩니다. (둘 다 지각 시 각 10,000원) / 발표 실패 벌금은 분반지도안·암송 각 2,000원.</p>
     </div>
@@ -967,9 +1018,24 @@ function renderStaffCheck(bodyEl, ctx) {
                 <div class="att-box">
                   <div class="att-box-label">그 주 분반지도안 작성여부</div>
                   <div class="seg-group">
-                    <button type="button" class="seg-btn ${rec.lesson_plan_done === true ? 'active' : ''}" data-bool="lesson_plan_done" data-val="true">작성(O)</button>
-                    <button type="button" class="seg-btn ${rec.lesson_plan_done === false ? 'active-absent' : ''}" data-bool="lesson_plan_done" data-val="false">미작성(X)</button>
+                    ${(() => {
+                      const lpSt = resolveLessonPlanStatus(rec);
+                      return LESSON_PLAN_OPTIONS.map(
+                        (o) =>
+                          `<button type="button" class="seg-btn ${lpSt === o.v ? o.cls : ''}" data-lp-status="${o.v}">${o.l}</button>`,
+                      ).join('');
+                    })()}
                   </div>
+                  ${(() => {
+                    const lpSt = resolveLessonPlanStatus(rec);
+                    const showMemo = lpSt === 'missing' || lpSt === 'excused';
+                    const ph = lpSt === 'excused' ? '사유 입력 (예: 휴가, 병결 등)' : '미작성 메모 (선택)';
+                    return `
+                      <div class="att-sub-input" data-sub-lp-memo ${showMemo ? '' : 'hidden'}>
+                        <input type="text" data-input="lesson_plan_memo" placeholder="${ph}" value="${escapeHtml(rec.lesson_plan_memo || '')}">
+                      </div>
+                    `;
+                  })()}
                 </div>
                 <div class="att-box">
                   <div class="att-box-label">주일 오전 분반지도안 발표 실패 (벌금 2,000원)</div>
@@ -996,11 +1062,26 @@ function renderStaffCheck(bodyEl, ctx) {
   bodyEl.querySelector('#staff-week-sel')?.addEventListener('change', (e) => ctx.onChangeWeek(e.target.value));
 
   bodyEl.querySelector('#btn-staff-bulk-nm')?.addEventListener('click', async () => {
-    if (!window.confirm(`[주의] ${selectedWeek} 주일의 모든 교사 출결(6개 모임)을 '모임없음'으로 일괄 설정할까요?`)) return;
-    if (!window.confirm('정말로 일괄 모임없음 처리하시겠습니까? (2차 확인)')) return;
+    const selVal = bodyEl.querySelector('#staff-bulk-nm-target')?.value || 'ALL';
+    const sessionObj = STAFF_SESSIONS.find((s) => s.key === selVal);
+    const label = selVal === 'ALL' ? '전체 6개 모임' : sessionObj?.label || selVal;
+    const keys = selVal === 'ALL' ? null : [selVal];
+    if (!window.confirm(`[주의] ${selectedWeek} 주일의 모든 교사(${state.members.length}명) [${label}] 항목을 '모임없음'으로 일괄 설정할까요?`)) return;
+    if (selVal === 'ALL' && !window.confirm('정말로 전체 교사 6개 모임을 일괄 모임없음 처리하시겠습니까? (2차 확인)')) return;
     try {
-      await bulkSetStaffNoMeeting(state.members.map((m) => m.id), selectedWeek);
-      showToast('교사 전체 모임없음 처리 완료', 'success');
+      await bulkSetStaffNoMeeting(state.members.map((m) => m.id), selectedWeek, keys);
+      showToast(`${selectedWeek} 교사 [${label}] '모임없음' 처리 완료`, 'success');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
+
+  bodyEl.querySelector('#btn-staff-bulk-nolesson')?.addEventListener('click', async () => {
+    if (!window.confirm(`${selectedWeek} 주일의 모든 교사(${state.members.length}명) 분반지도안을 '공과 미운영(O)'으로 일괄 설정할까요?`)) return;
+    try {
+      await bulkSetStaffLessonPlanNoLesson(state.members.map((m) => m.id), selectedWeek);
+      showToast(`${selectedWeek} 전체 교사 '공과 미운영(O)' 처리 완료`, 'success');
       await ctx.onReload();
     } catch (err) {
       showToast(err.message, 'error');
@@ -1036,7 +1117,9 @@ function renderStaffCheck(bodyEl, ctx) {
       sun_am_detail: { ...(base.sun_am_detail || {}) },
       sun_pm_status: base.sun_pm_status || null,
       sun_pm_detail: { ...(base.sun_pm_detail || {}) },
+      lesson_plan_status: resolveLessonPlanStatus(base) || null,
       lesson_plan_done: typeof base.lesson_plan_done === 'boolean' ? base.lesson_plan_done : null,
+      lesson_plan_memo: base.lesson_plan_memo || '',
       lesson_plan_fail: Boolean(base.lesson_plan_fail),
       memory_verse_fail: Boolean(base.memory_verse_fail),
     };
@@ -1079,6 +1162,27 @@ function renderStaffCheck(bodyEl, ctx) {
       });
     });
 
+    card.querySelectorAll('[data-lp-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = btn.dataset.lpStatus;
+        draft.lesson_plan_status = st;
+        draft.lesson_plan_done = st !== 'missing';
+        const grp = btn.closest('.seg-group');
+        grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
+        const opt = LESSON_PLAN_OPTIONS.find((o) => o.v === st);
+        btn.classList.add(opt?.cls || 'active');
+
+        const memoWrap = card.querySelector('[data-sub-lp-memo]');
+        const memoInp = card.querySelector('[data-input="lesson_plan_memo"]');
+        const showMemo = st === 'missing' || st === 'excused';
+        if (memoWrap) memoWrap.hidden = !showMemo;
+        if (memoInp) {
+          memoInp.placeholder = st === 'excused' ? '사유 입력 (예: 휴가, 병결 등)' : '미작성 메모 (선택)';
+        }
+        markDirty();
+      });
+    });
+
     card.querySelectorAll('[data-bool]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const key = btn.dataset.bool;
@@ -1115,6 +1219,12 @@ function renderStaffCheck(bodyEl, ctx) {
             absent_memo: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_memo"]`)?.value.trim() || '') : '',
           };
         }
+        const lpSt = draft.lesson_plan_status;
+        draft.lesson_plan_done = lpSt ? lpSt !== 'missing' : draft.lesson_plan_done;
+        draft.lesson_plan_memo =
+          lpSt === 'missing' || lpSt === 'excused'
+            ? (card.querySelector('[data-input="lesson_plan_memo"]')?.value.trim() || '')
+            : '';
         const saved = await upsertStaffAttendanceAndSyncFines(draft, buddyPairs);
         staffWeekMap.set(`${mid}_${selectedWeek}`, saved);
         const idx = staffAttAll.findIndex((r) => r.member_id === mid && r.week_sunday === selectedWeek);

@@ -55,7 +55,7 @@ export function isStaffWeekComplete(row) {
     Boolean(row.sat_fellowship_status) &&
     Boolean(row.sun_am_status) &&
     Boolean(row.sun_pm_status) &&
-    typeof row.lesson_plan_done === 'boolean'
+    (Boolean(row.lesson_plan_status) || typeof row.lesson_plan_done === 'boolean')
   );
 }
 
@@ -161,7 +161,19 @@ export function computeEntityAttendanceStats(rowsForEntity, sessions, extraMode 
     extras.offering = calcBoolMetric(sorted.map((r) => r.offering));
     extras.memoryVerse = calcBoolMetric(sorted.map((r) => r.memory_verse));
   } else {
-    extras.lessonPlan = calcBoolMetric(sorted.map((r) => r.lesson_plan_done));
+    extras.lessonPlan = calcBoolMetric(
+      sorted.map((r) => {
+        if (r.lesson_plan_status === 'missing') return false;
+        if (
+          r.lesson_plan_status === 'written' ||
+          r.lesson_plan_status === 'excused' ||
+          r.lesson_plan_status === 'no_lesson'
+        ) {
+          return true;
+        }
+        return r.lesson_plan_done;
+      }),
+    );
   }
 
   return {

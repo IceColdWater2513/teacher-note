@@ -122,3 +122,37 @@ export function hydratePrivateImages(container) {
     }
   });
 }
+
+function inferDownloadFilename(path, preferredName = '') {
+  if (preferredName && preferredName.trim()) return preferredName.trim();
+  const base = String(path || '').split('/').pop() || 'file';
+  return base;
+}
+
+export async function triggerUrlDownload(url, filename = 'download') {
+  if (!url) throw new Error('다운로드 URL을 생성하지 못했습니다.');
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = filename || 'download';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+  } catch {
+    // CORS/iOS fallback: 새 탭에서 열어 사용자가 직접 저장 가능
+    window.open(url, '_blank', 'noopener');
+  }
+}
+
+export async function downloadPrivateMedia(path, preferredName = '') {
+  if (!path) throw new Error('파일 경로가 없습니다.');
+  const url = await getSignedMediaUrl(path);
+  if (!url) throw new Error('다운로드 링크 생성에 실패했습니다.');
+  const filename = inferDownloadFilename(path, preferredName);
+  await triggerUrlDownload(url, filename);
+}

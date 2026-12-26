@@ -6,13 +6,19 @@ import {
   getTodayStr,
 } from '../core/date-utils.js';
 import {
+  createNotification,
   deleteRow,
   listTable,
+  loadCommentsForPostType,
   loadMeditationSchedule,
   saveRow,
   upsertPrayerBanner,
 } from '../services/db-service.js';
-import { hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
+import {
+  downloadPrivateMedia,
+  hydratePrivateImages,
+  uploadPrivateImage,
+} from '../services/media-service.js';
 import {
   adminBadgeHtml,
   canEditPost,
@@ -22,6 +28,38 @@ import {
   openModal,
   showToast,
 } from './components.js';
+import {
+  bindCommentsInContainer,
+  groupCommentsByPostId,
+  renderCommentsSectionHtml,
+} from './comments-widget.js';
+
+function renderPhotoWithDownloadHtml(photoPath, altText, filenameHint) {
+  if (!photoPath) return '';
+  return `
+    <div class="media-block">
+      <img class="post-photo" data-media-path="${escapeHtml(photoPath)}" alt="${escapeHtml(altText)}">
+      <div class="media-actions">
+        <button type="button" class="btn btn-secondary btn-xs" data-media-dl="${escapeHtml(photoPath)}" data-media-dl-name="${escapeHtml(filenameHint)}">사진 다운로드</button>
+      </div>
+    </div>
+  `;
+}
+
+function bindMediaDownloadButtons(container) {
+  container.querySelectorAll('[data-media-dl]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        await downloadPrivateMedia(btn.dataset.mediaDl, btn.dataset.mediaDlName || 'photo.jpg');
+      } catch (err) {
+        showToast(err.message || '다운로드 실패', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+}
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
 
@@ -44,10 +82,14 @@ export async function renderVisitationView(container, params) {
 
   container.innerHTML = `<div class="card"><p class="card-desc">심방기록을 불러오는 중...</p></div>`;
 
-  const [stuPosts, staffPosts] = await Promise.all([
+  const [stuPosts, staffPosts, stuComments, staffComments] = await Promise.all([
     listTable('teacher_student_visitations', 'visit_date', false),
     isAdmin() ? listTable('teacher_staff_visitations', 'visit_date', false) : Promise.resolve([]),
+    loadCommentsForPostType('student_visitation').catch(() => []),
+    isAdmin() ? loadCommentsForPostType('staff_visitation').catch(() => []) : Promise.resolve([]),
   ]);
+  const stuCommentsMap = groupCommentsByPostId(stuComments);
+  const staffCommentsMap = groupCommentsByPostId(staffComments);
 
   const render = () => {
     const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
@@ -145,7 +187,12 @@ export async function renderVisitationView(container, params) {
                         </div>
                         <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
                         ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                        ${p.photo_path ? `<img class="post-photo" data-media-path="${escapeHtml(p.photo_path)}" alt="심방 사진">` : ''}
+                        ${renderPhotoWithDownloadHtml(p.photo_path, '심방 사진', `visit_${p.visit_date || 'photo'}.jpg`)}
+                        ${renderCommentsSectionHtml(
+                          mode === 'staff' ? 'staff_visitation' : 'student_visitation',
+                          p.id,
+                          (mode === 'staff' ? staffCommentsMap : stuCommentsMap).get(String(p.id)) || [],
+                        )}
                       </article>
                     `;
                   })
@@ -156,6 +203,23 @@ export async function renderVisitationView(container, params) {
     `;
 
     hydratePrivateImages(container);
+    bindMediaDownloadButtons(container);
+    bindCommentsInContainer(container, {
+      postType: mode === 'staff' ? 'staff_visitation' : 'student_visitation',
+      commentsMap: mode === 'staff' ? staffCommentsMap : stuCommentsMap,
+      getPostMeta: (pid) => {
+        const src = mode === 'staff' ? staffPosts : stuPosts;
+        const post = src.find((x) => String(x.id) === String(pid));
+        const target = mode === 'staff'
+          ? `${getMemberName(post?.target_member_id)}T`
+          : getStudentLabel(post?.student_id, '학생');
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: mode === 'staff' ? '#visitation?mode=staff' : '#visitation',
+          label: `${mode === 'staff' ? '교사 심방' : '학생 심방'} (${target})`,
+        };
+      },
+    });
 
     container.querySelectorAll('[data-vmode]').forEach((b) => {
       b.addEventListener('click', () => { mode = b.dataset.vmode; render(); });
@@ -267,11 +331,25 @@ function openVisitModal(mode, existing, onSaved) {
       else payload.student_id = targetId;
       if (!existing) payload.author_member_id = state.activeMember?.id || null;
 
-      await saveRow(
+      const saved = await saveRow(
         isStaff ? 'teacher_staff_visitations' : 'teacher_student_visitations',
         payload,
         existing?.id || null,
       );
+      if (!existing) {
+        const targetLabel = isStaff
+          ? `${getMemberName(targetId)}T`
+          : getStudentLabel(targetId, '학생');
+        await createNotification({
+          eventType: isStaff ? 'new_staff_visitation' : 'new_student_visitation',
+          title: `[${isStaff ? '교사 심방' : '학생 심방'}] ${targetLabel}`,
+          body: (payload.content || `${visitDate} 심방기록이 등록되었습니다.`).slice(0, 120),
+          targetUrl: isStaff ? '#visitation?mode=staff' : '#visitation',
+          targetRole: isStaff ? 'admin' : 'all',
+          refType: isStaff ? 'staff_visitation' : 'student_visitation',
+          refId: saved?.id || '',
+        });
+      }
       closeModal();
       showToast('심방기록이 저장되었습니다.', 'success');
       onSaved();
@@ -312,7 +390,11 @@ export async function renderEvangelismView(container, params) {
     '';
 
   container.innerHTML = `<div class="card"><p class="card-desc">전도기록을 불러오는 중...</p></div>`;
-  const posts = await listTable('teacher_evangelism', 'event_date', false);
+  const [posts, evComments] = await Promise.all([
+    listTable('teacher_evangelism', 'event_date', false),
+    loadCommentsForPostType('evangelism').catch(() => []),
+  ]);
+  const evCommentsMap = groupCommentsByPostId(evComments);
 
   let classFilter =
     params.get('class') ||
@@ -423,7 +505,8 @@ export async function renderEvangelismView(container, params) {
                           · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}
                         </div>
                         ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                        ${p.photo_path ? `<img class="post-photo" data-media-path="${escapeHtml(p.photo_path)}" alt="전도 사진">` : ''}
+                        ${renderPhotoWithDownloadHtml(p.photo_path, '전도 사진', `evang_${p.event_date || 'photo'}.jpg`)}
+                        ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [])}
                       </article>
                     `;
                   })
@@ -434,6 +517,19 @@ export async function renderEvangelismView(container, params) {
     `;
 
     hydratePrivateImages(container);
+    bindMediaDownloadButtons(container);
+    bindCommentsInContainer(container, {
+      postType: 'evangelism',
+      commentsMap: evCommentsMap,
+      getPostMeta: (pid) => {
+        const post = posts.find((x) => String(x.id) === String(pid));
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: '#evangelism',
+          label: `전도기록 (${post?.target_name || getInducerLabel(post || {})})`,
+        };
+      },
+    });
     container.querySelector('#ev-search')?.addEventListener('input', (e) => {
       search = e.target.value; render();
       const el = container.querySelector('#ev-search');
@@ -573,7 +669,18 @@ function openEvangModal(existing, onSaved) {
       };
       if (!existing) payload.author_member_id = state.activeMember?.id || null;
 
-      await saveRow('teacher_evangelism', payload, existing?.id || null);
+      const saved = await saveRow('teacher_evangelism', payload, existing?.id || null);
+      if (!existing) {
+        await createNotification({
+          eventType: 'new_evangelism',
+          title: `[새 전도] ${payload.target_name || getInducerLabel(payload)}`,
+          body: (payload.content || `${eventDate} 전도기록이 등록되었습니다.`).slice(0, 120),
+          targetUrl: '#evangelism',
+          targetRole: 'all',
+          refType: 'evangelism',
+          refId: saved?.id || '',
+        });
+      }
       closeModal();
       showToast('전도기록이 저장되었습니다.', 'success');
       onSaved();
@@ -590,10 +697,14 @@ function openEvangModal(existing, onSaved) {
 export async function renderPrayerView(container, params) {
   container.innerHTML = `<div class="card"><p class="card-desc">기도제목을 불러오는 중...</p></div>`;
 
-  const [banners, prayers] = await Promise.all([
+  const [banners, prayers, bannerComments, prayerComments] = await Promise.all([
     listTable('teacher_prayer_banners', 'key', true),
     listTable('teacher_student_prayers', 'created_at', false),
+    loadCommentsForPostType('prayer_banner').catch(() => []),
+    loadCommentsForPostType('student_prayer').catch(() => []),
   ]);
+  const bannerCommentsMap = groupCommentsByPostId(bannerComments);
+  const prayerCommentsMap = groupCommentsByPostId(prayerComments);
 
   const bannerMap = new Map(banners.map((b) => [b.key, b]));
   let filterStudent = params.get('student') || 'ALL';
@@ -608,8 +719,9 @@ export async function renderPrayerView(container, params) {
           <button type="button" class="btn btn-secondary btn-sm" data-edit-banner="${key}">수정</button>
         </div>
         ${b.content ? `<p class="post-body">${escapeHtml(b.content)}</p>` : (!b.photo_path ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
-        ${b.photo_path ? `<img class="post-photo" data-media-path="${escapeHtml(b.photo_path)}" alt="${escapeHtml(b.title || defaultTitle)} 사진">` : ''}
+        ${renderPhotoWithDownloadHtml(b.photo_path, `${b.title || defaultTitle} 사진`, `${key}_photo.jpg`)}
         ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${(b.updated_at || '').slice(0, 10)})</div>` : ''}
+        ${renderCommentsSectionHtml('prayer_banner', key, bannerCommentsMap.get(key) || [])}
       </section>
     `;
   };
@@ -668,6 +780,7 @@ export async function renderPrayerView(container, params) {
                         </div>
                         <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
                         <p class="post-body">${escapeHtml(p.content)}</p>
+                        ${renderCommentsSectionHtml('student_prayer', p.id, prayerCommentsMap.get(String(p.id)) || [])}
                       </article>
                     `;
                   })
@@ -678,6 +791,31 @@ export async function renderPrayerView(container, params) {
     `;
 
     hydratePrivateImages(container);
+    bindMediaDownloadButtons(container);
+    bindCommentsInContainer(container, {
+      postType: 'prayer_banner',
+      commentsMap: bannerCommentsMap,
+      getPostMeta: (pid) => {
+        const b = bannerMap.get(pid);
+        return {
+          authorMemberId: b?.updated_by_member_id || null,
+          targetUrl: '#prayer',
+          label: b?.title || (pid === 'family_evangelism' ? '교사 가족전도 합심기도' : '토요 기도모임 기도제목'),
+        };
+      },
+    });
+    bindCommentsInContainer(container, {
+      postType: 'student_prayer',
+      commentsMap: prayerCommentsMap,
+      getPostMeta: (pid) => {
+        const post = prayers.find((x) => String(x.id) === String(pid));
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: '#prayer',
+          label: post?.student_id ? `${getStudentLabel(post.student_id)} 기도제목` : '학생 기도제목',
+        };
+      },
+    });
 
     container.querySelectorAll('[data-edit-banner]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -724,6 +862,15 @@ export async function renderPrayerView(container, params) {
               photoPath = await uploadPrivateImage('prayer-banners', photoFile);
             }
             await upsertPrayerBanner(key, cur.title || defTitle, content, photoPath);
+            await createNotification({
+              eventType: 'new_prayer_banner',
+              title: `[기도제목 갱신] ${cur.title || defTitle}`,
+              body: (content || '사진이 업데이트되었습니다.').slice(0, 120),
+              targetUrl: '#prayer',
+              targetRole: 'all',
+              refType: 'prayer_banner',
+              refId: key,
+            });
             closeModal();
             showToast('저장되었습니다.', 'success');
             await renderPrayerView(container, new URLSearchParams());
@@ -803,7 +950,18 @@ function openPrayerModal(existing, onSaved) {
         content,
       };
       if (!existing) payload.author_member_id = state.activeMember?.id || null;
-      await saveRow('teacher_student_prayers', payload, existing?.id || null);
+      const saved = await saveRow('teacher_student_prayers', payload, existing?.id || null);
+      if (!existing) {
+        await createNotification({
+          eventType: 'new_student_prayer',
+          title: `[새 기도제목] ${payload.student_id ? getStudentLabel(payload.student_id) : '학생 기도제목'}`,
+          body: content.slice(0, 120),
+          targetUrl: '#prayer',
+          targetRole: 'all',
+          refType: 'student_prayer',
+          refId: saved?.id || '',
+        });
+      }
       closeModal();
       showToast('저장되었습니다.', 'success');
       onSaved();
@@ -819,10 +977,12 @@ function openPrayerModal(existing, onSaved) {
 export async function renderMeditationView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">묵상릴레이를 불러오는 중...</p></div>`;
 
-  const [posts, sched] = await Promise.all([
+  const [posts, sched, medComments] = await Promise.all([
     listTable('teacher_meditation_relay', 'post_date', false),
     loadMeditationSchedule(),
+    loadCommentsForPostType('meditation_relay').catch(() => []),
   ]);
+  const medCommentsMap = groupCommentsByPostId(medComments);
 
   const nextSun = addDays(getCurrentWeekSunday(), 7);
   const nextTurn = getMeditationTurnForWeek(nextSun, sched.config, sched.overridesMap);
@@ -880,7 +1040,8 @@ export async function renderMeditationView(container) {
                           }
                         </div>
                         ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
-                        ${p.photo_path ? `<img class="post-photo" data-media-path="${escapeHtml(p.photo_path)}" alt="묵상 사진">` : ''}
+                        ${renderPhotoWithDownloadHtml(p.photo_path, '묵상 사진', `meditation_${p.post_date || 'photo'}.jpg`)}
+                        ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [])}
                       </article>
                     `;
                   })
@@ -891,6 +1052,19 @@ export async function renderMeditationView(container) {
     `;
 
     hydratePrivateImages(container);
+    bindMediaDownloadButtons(container);
+    bindCommentsInContainer(container, {
+      postType: 'meditation_relay',
+      commentsMap: medCommentsMap,
+      getPostMeta: (pid) => {
+        const post = posts.find((x) => String(x.id) === String(pid));
+        return {
+          authorMemberId: post?.author_member_id || null,
+          targetUrl: '#meditation',
+          label: `묵상릴레이 (${post?.post_date || ''})`,
+        };
+      },
+    });
     container.querySelector('#med-search')?.addEventListener('input', (e) => {
       search = e.target.value; render();
       const el = container.querySelector('#med-search');
@@ -968,7 +1142,7 @@ function openMeditationModal(existing, onSaved) {
       if (photoFile && photoFile.size > 0) {
         photo_path = await uploadPrivateImage('meditation', photoFile);
       }
-      await saveRow(
+      const saved = await saveRow(
         'teacher_meditation_relay',
         {
           author_member_id: authorId,
@@ -978,6 +1152,17 @@ function openMeditationModal(existing, onSaved) {
         },
         existing?.id || null,
       );
+      if (!existing) {
+        await createNotification({
+          eventType: 'new_meditation',
+          title: `[묵상릴레이] ${getMemberName(authorId)}T (${postDate})`,
+          body: (String(fd.get('content') || '').trim() || '사진 묵상이 등록되었습니다.').slice(0, 120),
+          targetUrl: '#meditation',
+          targetRole: 'all',
+          refType: 'meditation_relay',
+          refId: saved?.id || '',
+        });
+      }
       closeModal();
       showToast('묵상릴레이가 저장되었습니다.', 'success');
       onSaved();

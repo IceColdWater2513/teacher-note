@@ -1,4 +1,5 @@
 import { state } from '../core/state.js';
+import { triggerUrlDownload } from '../services/media-service.js';
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -113,6 +114,7 @@ export function openPhotoLightbox(src, alt = '사진') {
         <button type="button" class="lightbox-btn" data-lb-zoom="out" aria-label="축소">−</button>
         <button type="button" class="lightbox-btn lightbox-zoom-label" data-lb-zoom="reset" title="원래 크기로">100%</button>
         <button type="button" class="lightbox-btn" data-lb-zoom="in" aria-label="확대">+</button>
+        <button type="button" class="lightbox-btn" data-lb-download>다운로드</button>
         <a class="lightbox-btn" href="${safeSrc}" target="_blank" rel="noopener">원본</a>
         <button type="button" class="lightbox-btn lightbox-close-btn" data-lb-close>닫기</button>
       </div>
@@ -157,6 +159,11 @@ export function openPhotoLightbox(src, alt = '사진') {
   backdrop.addEventListener('click', (e) => {
     if (e.target.closest('[data-lb-close]')) {
       closePhotoLightbox();
+      return;
+    }
+    if (e.target.closest('[data-lb-download]')) {
+      const safeName = `${(alt || 'photo').replace(/[\\/:*?"<>|]/g, '_')}.jpg`;
+      triggerUrlDownload(src, safeName).catch((err) => showToast(err.message, 'error'));
       return;
     }
     const zoomBtn = e.target.closest('[data-lb-zoom]');

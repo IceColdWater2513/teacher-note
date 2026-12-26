@@ -3,7 +3,13 @@ import {
   getLastSelectedMemberId,
   loginWithMember,
 } from '../services/auth-service.js';
-import { syncPushSubscriptionIfActive } from '../services/push-service.js';
+import {
+  enablePushNotifications,
+  isIosDevice,
+  isPushSupported,
+  isStandalonePwa,
+  syncPushSubscriptionIfActive,
+} from '../services/push-service.js';
 import { isSupabaseConfigured } from '../config.js';
 import { escapeHtml, showToast } from './components.js';
 
@@ -115,7 +121,21 @@ export async function renderLoginView(root, { onLoginSuccess }) {
 
     try {
       const { member } = await loginWithMember(memberId, password);
-      await syncPushSubscriptionIfActive(member.id);
+      if (
+        isPushSupported() &&
+        Notification.permission === 'default' &&
+        !(isIosDevice() && !isStandalonePwa())
+      ) {
+        try {
+          await enablePushNotifications(member.id);
+          showToast('푸시 알림이 허용되었습니다.', 'success');
+        } catch {
+          // 사용자가 거부하거나 브라우저 제약이 있어도 로그인은 정상 진행
+          showToast('알림은 설정·알림 탭에서 언제든 켤 수 있습니다.', 'info');
+        }
+      } else {
+        await syncPushSubscriptionIfActive(member.id);
+      }
       showToast(`${member.display_name} 선생님 로그인 완료`, 'success');
       onLoginSuccess();
     } catch (err) {
