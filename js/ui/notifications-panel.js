@@ -2,7 +2,7 @@ import { state, getMemberName } from '../core/state.js';
 import {
   addDays,
   getCurrentWeekSunday,
-  getElapsedAttendanceSundays,
+  getElapsedSundays2027,
   getMeditationTurnForWeek,
 } from '../core/date-utils.js';
 import { navigateTo } from '../core/router.js';
@@ -65,7 +65,7 @@ async function loadDynamicAlerts() {
     state.membersById.get(state.activeMember?.id)?.class_name ||
     '';
   const myId = state.activeMember?.id || null;
-  const elapsed = getElapsedAttendanceSundays(true);
+  const elapsed = getElapsedSundays2027(true);
 
   try {
     const [stuAtt, staffAtt, medSched, fines] = await Promise.all([

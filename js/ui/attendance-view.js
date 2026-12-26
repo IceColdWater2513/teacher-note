@@ -1,9 +1,8 @@
 import { state, getMemberName } from '../core/state.js';
 import {
   addDays,
-  getAttendanceSundays,
   getCurrentWeekSunday,
-  getElapsedAttendanceSundays,
+  getElapsedSundays2027,
   getSundays2027,
   getTodayStr,
 } from '../core/date-utils.js';
@@ -96,7 +95,7 @@ function resolveLessonPlanStatus(rec) {
 }
 
 export async function renderAttendanceView(container, params) {
-  const sundays = getAttendanceSundays();
+  const sundays = getSundays2027();
   const defaultWeek = sundays.includes(getCurrentWeekSunday())
     ? getCurrentWeekSunday()
     : sundays[0];
@@ -147,7 +146,7 @@ export async function renderAttendanceView(container, params) {
       if (b === myClass) return 1;
       return a.localeCompare(b, 'ko');
     });
-    const elapsedSundays = getElapsedAttendanceSundays(true);
+    const elapsedSundays = getElapsedSundays2027(true);
 
     // 학생 출석 맵 & 통계 계산
     const stuByStudent = new Map();
@@ -768,14 +767,14 @@ function getSymbolInfo(val, kind, rec = null) {
 
 function getMatrixWeeks(allRows, rangeKey) {
   const all2027 = getSundays2027();
-  if (rangeKey === 'ALL') return getAttendanceSundays();
-  if (rangeKey === 'Q1') return ['2026-12-27', ...all2027.filter((s) => s.slice(5, 7) <= '03')];
+  if (rangeKey === 'ALL') return all2027;
+  if (rangeKey === 'Q1') return all2027.filter((s) => s.slice(5, 7) <= '03');
   if (rangeKey === 'Q2') return all2027.filter((s) => s.slice(5, 7) >= '04' && s.slice(5, 7) <= '06');
   if (rangeKey === 'Q3') return all2027.filter((s) => s.slice(5, 7) >= '07' && s.slice(5, 7) <= '09');
   if (rangeKey === 'Q4') return all2027.filter((s) => s.slice(5, 7) >= '10');
 
-  // 기본('recent'): 2026-12-27 포함 경과 주일 + 기록이 있는 주일 (없으면 2027년 첫 4주 표시)
-  const set = new Set(getElapsedAttendanceSundays(true));
+  // 기본('recent'): 기록이 있는 주일 + 2027 경과 주일 (없으면 2027년 첫 4주 표시)
+  const set = new Set(getElapsedSundays2027(true));
   for (const r of allRows || []) {
     if (r.week_sunday) set.add(r.week_sunday);
   }
