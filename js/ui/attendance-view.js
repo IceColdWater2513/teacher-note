@@ -15,10 +15,14 @@ import {
   isStudentWeekComplete,
 } from '../core/stats-utils.js';
 import {
+  bulkClearStaffAttendanceWeek,
+  bulkClearStudentAttendanceWeek,
   bulkSetStaffDuesForYear,
   bulkSetStaffLessonPlanNoLesson,
   bulkSetStaffNoMeeting,
   bulkSetStudentNoMeeting,
+  clearStaffAttendanceWeek,
+  clearStudentAttendanceWeek,
   deleteBuddyPair,
   loadAllStaffAttendance,
   loadAllStudentAttendance,
@@ -324,7 +328,7 @@ function renderStudentCheck(bodyEl, ctx) {
           ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
         </select>
 
-        <button type="button" class="btn btn-sm" id="btn-stu-save-all" disabled>변경 항목 일괄 저장 (0)</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-clear">해당 날짜 전체 체크해제</button>
       </div>
       <div class="toolbar" style="margin-top:6px;">
         <label for="stu-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
@@ -334,9 +338,9 @@ function renderStudentCheck(bodyEl, ctx) {
           <option value="sun_am_status">공과(주일오전)만</option>
           <option value="sun_pm_status">묵상교제(주일오후)만</option>
         </select>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-nm">선택 모임 '모임없음'</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-stu-bulk-nm">선택 모임 '모임없음'</button>
       </div>
-      <p class="card-desc">※ 달란트 통장 주간 정산 연동을 위해 주일 날짜(${selectedWeek}) 기준으로 저장됩니다. 여러 학생을 체크한 뒤 <strong>변경 항목 일괄 저장</strong> 또는 학생별 <strong>저장</strong>을 눌러 주세요.</p>
+      <p class="card-desc">※ 버튼을 누르면 <strong>자동으로 즉시 저장</strong>됩니다. 이미 선택된 버튼을 한 번 더 누르면 체크가 해제(미입력)됩니다. (주일 날짜 ${selectedWeek} 기준 저장)</p>
     </div>
 
     <div id="stu-att-list">
@@ -393,7 +397,10 @@ function renderStudentCheck(bodyEl, ctx) {
                   ${complete ? `<span class="badge badge-success" data-complete-badge>입력완료</span>` : `<span class="badge badge-warning" data-complete-badge>미완료</span>`}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>
-                <button type="button" class="btn btn-sm" data-save-stu="${st.id}">저장</button>
+                <div class="row-gap">
+                  <span class="meta-line" data-save-status style="font-size:0.75rem;"></span>
+                  <button type="button" class="btn btn-secondary btn-xs" data-clear-stu="${st.id}">전체 체크해제</button>
+                </div>
               </div>
 
               <div class="att-session-grid">
@@ -486,17 +493,23 @@ function renderStudentCheck(bodyEl, ctx) {
     }
   });
 
-  // 카드별 버튼 인터랙션 & 비파괴 저장 + 일괄 저장
-  const dirtyIds = new Set();
-  const saveFns = new Map();
-  const saveAllBtn = bodyEl.querySelector('#btn-stu-save-all');
+  bodyEl.querySelector('#btn-stu-bulk-clear')?.addEventListener('click', async () => {
+    const ok1 = window.confirm(
+      `[주의] ${selectedWeek} 주일의 모든 학생 출결 체크(출석·참빛·헌금·암송·메모)를 전체 해제(미입력)할까요?`,
+    );
+    if (!ok1) return;
+    const ok2 = window.confirm('정말로 해당 날짜 전체 학생 체크를 해제하시겠습니까? (2차 확인)');
+    if (!ok2) return;
+    try {
+      await bulkClearStudentAttendanceWeek(selectedWeek);
+      showToast(`${selectedWeek} 전체 학생 체크가 해제되었습니다.`, 'info');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
-  const updateSaveAllUi = () => {
-    if (!saveAllBtn) return;
-    saveAllBtn.disabled = dirtyIds.size === 0;
-    saveAllBtn.textContent = `변경 항목 일괄 저장 (${dirtyIds.size})`;
-  };
-
+  // 카드별 즉시 자동 저장 (버튼 재클릭 시 체크 해제, 직렬 큐로 경합 방지)
   bodyEl.querySelectorAll('.att-row-card').forEach((card) => {
     const sid = card.dataset.studentId;
     const draft = {
@@ -504,140 +517,181 @@ function renderStudentCheck(bodyEl, ctx) {
       student_id: sid,
       week_sunday: selectedWeek,
     };
+    const statusEl = card.querySelector('[data-save-status]');
+    let saveQueue = Promise.resolve();
+    let memoTimer = null;
+    let statusHideTimer = null;
 
-    const markDirty = () => {
-      dirtyIds.add(sid);
-      updateSaveAllUi();
+    const setStatusText = (text, autoClearMs = 0) => {
+      if (!statusEl) return;
+      if (statusHideTimer) {
+        window.clearTimeout(statusHideTimer);
+        statusHideTimer = null;
+      }
+      statusEl.textContent = text;
+      if (autoClearMs > 0) {
+        statusHideTimer = window.setTimeout(() => {
+          if (statusEl.textContent === text) statusEl.textContent = '';
+        }, autoClearMs);
+      }
+    };
+
+    const syncCardBadge = (row) => {
+      const done = isStudentWeekComplete(row);
+      card.classList.toggle('incomplete', !done);
+      const badge = card.querySelector('[data-complete-badge]');
+      if (badge) {
+        badge.className = done ? 'badge badge-success' : 'badge badge-warning';
+        badge.textContent = done ? '입력완료' : '미완료';
+      }
+    };
+
+    const enqueuePersist = () => {
+      setStatusText('저장중...');
+      saveQueue = saveQueue
+        .catch(() => undefined)
+        .then(async () => {
+          for (const prefix of ['sat', 'sun_am', 'sun_pm']) {
+            const stVal = draft[`${prefix}_status`];
+            draft[`${prefix}_late_memo`] =
+              stVal === 'late' ? (card.querySelector(`[data-input="${prefix}_late_memo"]`)?.value.trim() || '') : '';
+            draft[`${prefix}_absent_reason`] =
+              stVal === 'absent' ? (card.querySelector(`[data-input="${prefix}_absent_reason"]`)?.value || '') : '';
+            draft[`${prefix}_absent_memo`] =
+              stVal === 'absent' ? (card.querySelector(`[data-input="${prefix}_absent_memo"]`)?.value.trim() || '') : '';
+          }
+
+          const saved = await upsertStudentAttendance({
+            student_id: sid,
+            week_sunday: selectedWeek,
+            sat_status: draft.sat_status || null,
+            sat_late_memo: draft.sat_late_memo,
+            sat_absent_reason: draft.sat_absent_reason,
+            sat_absent_memo: draft.sat_absent_memo,
+            sun_am_status: draft.sun_am_status || null,
+            sun_am_late_memo: draft.sun_am_late_memo,
+            sun_am_absent_reason: draft.sun_am_absent_reason,
+            sun_am_absent_memo: draft.sun_am_absent_memo,
+            sun_pm_status: draft.sun_pm_status || null,
+            sun_pm_late_memo: draft.sun_pm_late_memo,
+            sun_pm_absent_reason: draft.sun_pm_absent_reason,
+            sun_pm_absent_memo: draft.sun_pm_absent_memo,
+            chambit: draft.chambit || null,
+            offering: typeof draft.offering === 'boolean' ? draft.offering : null,
+            memory_verse: typeof draft.memory_verse === 'boolean' ? draft.memory_verse : null,
+          });
+
+          stuWeekMap.set(`${sid}_${selectedWeek}`, saved);
+          const idx = stuAttAll.findIndex((r) => r.student_id === sid && r.week_sunday === selectedWeek);
+          if (idx >= 0) stuAttAll[idx] = saved;
+          else stuAttAll.push(saved);
+          syncCardBadge(saved);
+          setStatusText('저장됨', 1600);
+        })
+        .catch((err) => {
+          setStatusText('저장실패');
+          showToast(err.message, 'error');
+        });
+      return saveQueue;
+    };
+
+    const scheduleMemoSave = () => {
+      if (memoTimer) window.clearTimeout(memoTimer);
+      setStatusText('입력중...');
+      memoTimer = window.setTimeout(() => {
+        memoTimer = null;
+        enqueuePersist();
+      }, 500);
     };
 
     card.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const field = btn.dataset.field;
-        const val = btn.dataset.val;
-        if (field === 'offering' || field === 'memory_verse') {
-          draft[field] = val === 'true';
-        } else {
-          draft[field] = val;
-        }
+        const rawVal = btn.dataset.val;
+        const isBool = field === 'offering' || field === 'memory_verse';
+        const nextVal = isBool ? rawVal === 'true' : rawVal;
+        const isSame = draft[field] === nextVal;
+        const finalVal = isSame ? null : nextVal;
+        draft[field] = finalVal;
 
         const group = btn.closest('.seg-group');
-        group.querySelectorAll('.seg-btn').forEach((b) => {
-          b.className = 'seg-btn';
-        });
-        if (val === 'absent' || val === 'false') btn.classList.add('active-absent');
-        else if (val === 'late') btn.classList.add('active-late');
-        else if (val === 'no_meeting') btn.classList.add('active-muted');
-        else btn.classList.add('active');
+        group.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
+        if (finalVal !== null) {
+          if (rawVal === 'absent' || rawVal === 'false') btn.classList.add('active-absent');
+          else if (rawVal === 'late') btn.classList.add('active-late');
+          else if (rawVal === 'no_meeting') btn.classList.add('active-muted');
+          else btn.classList.add('active');
+        }
 
         if (field.endsWith('_status')) {
           const prefix = field.replace('_status', '');
           const lateBox = card.querySelector(`[data-sub-late="${prefix}"]`);
           const absBox = card.querySelector(`[data-sub-absent="${prefix}"]`);
-          if (lateBox) lateBox.hidden = val !== 'late';
-          if (absBox) absBox.hidden = val !== 'absent';
+          if (lateBox) lateBox.hidden = finalVal !== 'late';
+          if (absBox) absBox.hidden = finalVal !== 'absent';
+          if (finalVal !== 'late') {
+            const lm = card.querySelector(`[data-input="${prefix}_late_memo"]`);
+            if (lm) lm.value = '';
+          }
+          if (finalVal !== 'absent') {
+            const ar = card.querySelector(`[data-input="${prefix}_absent_reason"]`);
+            const am = card.querySelector(`[data-input="${prefix}_absent_memo"]`);
+            if (ar) ar.value = '';
+            if (am) am.value = '';
+          }
         }
-        markDirty();
+        if (memoTimer) {
+          window.clearTimeout(memoTimer);
+          memoTimer = null;
+        }
+        enqueuePersist();
       });
     });
 
     card.querySelectorAll('[data-input]').forEach((inp) => {
-      inp.addEventListener('input', markDirty);
-      inp.addEventListener('change', markDirty);
+      if (inp.tagName === 'SELECT') {
+        inp.addEventListener('change', () => enqueuePersist());
+      } else {
+        inp.addEventListener('input', scheduleMemoSave);
+        inp.addEventListener('blur', () => {
+          if (memoTimer) {
+            window.clearTimeout(memoTimer);
+            memoTimer = null;
+            enqueuePersist();
+          }
+        });
+      }
     });
 
-    const persistCard = async () => {
-      const btn = card.querySelector(`[data-save-stu="${sid}"]`);
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = '저장중...';
+    card.querySelector(`[data-clear-stu="${sid}"]`)?.addEventListener('click', async () => {
+      if (!window.confirm('이 학생의 해당 주차 체크 항목을 모두 해제(미입력)할까요?')) return;
+      if (memoTimer) {
+        window.clearTimeout(memoTimer);
+        memoTimer = null;
       }
+      setStatusText('해제중...');
       try {
-        for (const prefix of ['sat', 'sun_am', 'sun_pm']) {
-          const stVal = draft[`${prefix}_status`];
-          draft[`${prefix}_late_memo`] =
-            stVal === 'late' ? (card.querySelector(`[data-input="${prefix}_late_memo"]`)?.value.trim() || '') : '';
-          draft[`${prefix}_absent_reason`] =
-            stVal === 'absent' ? (card.querySelector(`[data-input="${prefix}_absent_reason"]`)?.value || '') : '';
-          draft[`${prefix}_absent_memo`] =
-            stVal === 'absent' ? (card.querySelector(`[data-input="${prefix}_absent_memo"]`)?.value.trim() || '') : '';
-        }
-
-        const saved = await upsertStudentAttendance({
-          student_id: sid,
-          week_sunday: selectedWeek,
-          sat_status: draft.sat_status || null,
-          sat_late_memo: draft.sat_late_memo,
-          sat_absent_reason: draft.sat_absent_reason,
-          sat_absent_memo: draft.sat_absent_memo,
-          sun_am_status: draft.sun_am_status || null,
-          sun_am_late_memo: draft.sun_am_late_memo,
-          sun_am_absent_reason: draft.sun_am_absent_reason,
-          sun_am_absent_memo: draft.sun_am_absent_memo,
-          sun_pm_status: draft.sun_pm_status || null,
-          sun_pm_late_memo: draft.sun_pm_late_memo,
-          sun_pm_absent_reason: draft.sun_pm_absent_reason,
-          sun_pm_absent_memo: draft.sun_pm_absent_memo,
-          chambit: draft.chambit || null,
-          offering: typeof draft.offering === 'boolean' ? draft.offering : null,
-          memory_verse: typeof draft.memory_verse === 'boolean' ? draft.memory_verse : null,
-        });
-
-        // 로컬 캐시 및 카드 배지만 갱신 (다른 카드 미저장 상태 보존!)
-        stuWeekMap.set(`${sid}_${selectedWeek}`, saved);
+        await saveQueue.catch(() => undefined);
+        await clearStudentAttendanceWeek(sid, selectedWeek);
+        draft.sat_status = null;
+        draft.sun_am_status = null;
+        draft.sun_pm_status = null;
+        draft.chambit = null;
+        draft.offering = null;
+        draft.memory_verse = null;
+        card.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
+        card.querySelectorAll('[data-sub-late], [data-sub-absent]').forEach((el) => (el.hidden = true));
+        card.querySelectorAll('[data-input]').forEach((inp) => (inp.value = ''));
+        stuWeekMap.delete(`${sid}_${selectedWeek}`);
         const idx = stuAttAll.findIndex((r) => r.student_id === sid && r.week_sunday === selectedWeek);
-        if (idx >= 0) stuAttAll[idx] = saved;
-        else stuAttAll.push(saved);
-
-        const done = isStudentWeekComplete(saved);
-        card.classList.toggle('incomplete', !done);
-        const badge = card.querySelector('[data-complete-badge]');
-        if (badge) {
-          badge.className = done ? 'badge badge-success' : 'badge badge-warning';
-          badge.textContent = done ? '입력완료' : '미완료';
-        }
-        dirtyIds.delete(sid);
-        updateSaveAllUi();
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '저장';
-        }
-        return true;
+        if (idx >= 0) stuAttAll.splice(idx, 1);
+        syncCardBadge(null);
+        setStatusText('해제됨', 1600);
       } catch (err) {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '저장';
-        }
-        throw err;
-      }
-    };
-
-    saveFns.set(sid, persistCard);
-    card.querySelector(`[data-save-stu="${sid}"]`)?.addEventListener('click', async () => {
-      try {
-        await persistCard();
-        showToast('출석 정보가 저장되었습니다.', 'success');
-      } catch (err) {
+        setStatusText('실패');
         showToast(err.message, 'error');
       }
     });
-  });
-
-  saveAllBtn?.addEventListener('click', async () => {
-    const ids = [...dirtyIds];
-    if (ids.length === 0) return;
-    saveAllBtn.disabled = true;
-    saveAllBtn.textContent = '일괄 저장중...';
-    try {
-      for (const id of ids) {
-        const fn = saveFns.get(id);
-        if (fn) await fn();
-      }
-      showToast(`${ids.length}명 출석 정보가 일괄 저장되었습니다.`, 'success');
-      await ctx.onReload();
-    } catch (err) {
-      showToast(err.message, 'error');
-      updateSaveAllUi();
-    }
   });
 }
 
@@ -932,7 +986,7 @@ function renderStaffCheck(bodyEl, ctx) {
         <select id="staff-week-sel">
           ${sundays.map((s) => `<option value="${s}" ${s === selectedWeek ? 'selected' : ''}>${s} 주일</option>`).join('')}
         </select>
-        <button type="button" class="btn btn-sm" id="btn-staff-save-all" disabled>변경 항목 일괄 저장 (0)</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-clear">해당 날짜 전체 체크해제</button>
       </div>
       <div class="toolbar" style="margin-top:6px;">
         <label for="staff-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
@@ -940,10 +994,10 @@ function renderStaffCheck(bodyEl, ctx) {
           <option value="ALL">전체(6개 모임 모두)</option>
           ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${s.label}만</option>`).join('')}
         </select>
-        <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nolesson">전체 교사 '공과 미운영(O)'</button>
       </div>
-      <p class="card-desc">※ 주일 오전 교사모임 <strong>지각 + 지각비O</strong> 저장 시 본인 5,000원 + 짝꿍 5,000원이 자동 입력됩니다. (둘 다 지각 시 각 10,000원) / 발표 실패 벌금은 분반지도안·암송 각 2,000원.</p>
+      <p class="card-desc">※ 버튼을 누르면 <strong>자동으로 즉시 저장</strong>되며, 이미 선택된 버튼을 한 번 더 누르면 체크가 해제됩니다. 주일 오전 <strong>지각 + 지각비O</strong> 시 본인·짝꿍 각 5,000원 자동 반영.</p>
     </div>
 
     <div>
@@ -1007,7 +1061,10 @@ function renderStaffCheck(bodyEl, ctx) {
                   ${complete ? `<span class="badge badge-success" data-complete-badge>입력완료</span>` : `<span class="badge badge-warning" data-complete-badge>미완료</span>`}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>
-                <button type="button" class="btn btn-sm" data-save-staff="${m.id}">저장</button>
+                <div class="row-gap">
+                  <span class="meta-line" data-save-status style="font-size:0.75rem;"></span>
+                  <button type="button" class="btn btn-secondary btn-xs" data-clear-staff="${m.id}">전체 체크해제</button>
+                </div>
               </div>
 
               <div class="att-session-grid">
@@ -1088,16 +1145,19 @@ function renderStaffCheck(bodyEl, ctx) {
     }
   });
 
-  const dirtyIds = new Set();
-  const saveFns = new Map();
-  const saveAllBtn = bodyEl.querySelector('#btn-staff-save-all');
+  bodyEl.querySelector('#btn-staff-bulk-clear')?.addEventListener('click', async () => {
+    if (!window.confirm(`[주의] ${selectedWeek} 주일의 모든 교사 출결·분반지도안·미납 지각비/벌금을 전체 해제(미입력)할까요?`)) return;
+    if (!window.confirm('정말로 해당 날짜 전체 교사 체크를 해제하시겠습니까? (2차 확인)')) return;
+    try {
+      await bulkClearStaffAttendanceWeek(selectedWeek);
+      showToast(`${selectedWeek} 전체 교사 체크가 해제되었습니다.`, 'info');
+      await ctx.onReload();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  });
 
-  const updateSaveAllUi = () => {
-    if (!saveAllBtn) return;
-    saveAllBtn.disabled = dirtyIds.size === 0;
-    saveAllBtn.textContent = `변경 항목 일괄 저장 (${dirtyIds.size})`;
-  };
-
+  // 교사 출석부 즉시 자동 저장 (버튼 재클릭 시 체크 해제, 직렬 큐로 경합 방지)
   bodyEl.querySelectorAll('.att-row-card[data-member-id]').forEach((card) => {
     const mid = card.dataset.memberId;
     const base = staffWeekMap.get(`${mid}_${selectedWeek}`) || {};
@@ -1123,29 +1183,122 @@ function renderStaffCheck(bodyEl, ctx) {
       lesson_plan_fail: Boolean(base.lesson_plan_fail),
       memory_verse_fail: Boolean(base.memory_verse_fail),
     };
+    const statusEl = card.querySelector('[data-save-status]');
+    let saveQueue = Promise.resolve();
+    let memoTimer = null;
+    let statusHideTimer = null;
 
-    const markDirty = () => {
-      dirtyIds.add(mid);
-      updateSaveAllUi();
+    const setStatusText = (text, autoClearMs = 0) => {
+      if (!statusEl) return;
+      if (statusHideTimer) {
+        window.clearTimeout(statusHideTimer);
+        statusHideTimer = null;
+      }
+      statusEl.textContent = text;
+      if (autoClearMs > 0) {
+        statusHideTimer = window.setTimeout(() => {
+          if (statusEl.textContent === text) statusEl.textContent = '';
+        }, autoClearMs);
+      }
+    };
+
+    const syncCardBadge = (row) => {
+      const done = isStaffWeekComplete(row);
+      card.classList.toggle('incomplete', !done);
+      const badge = card.querySelector('[data-complete-badge]');
+      if (badge) {
+        badge.className = done ? 'badge badge-success' : 'badge badge-warning';
+        badge.textContent = done ? '입력완료' : '미완료';
+      }
+    };
+
+    const enqueuePersist = () => {
+      setStatusText('저장중...');
+      saveQueue = saveQueue
+        .catch(() => undefined)
+        .then(async () => {
+          for (const s of STAFF_SESSIONS) {
+            const p = s.key.replace('_status', '');
+            const stVal = draft[s.key];
+            if (p === 'sun_am' && stVal !== 'late') draft.sun_am_late_fee = false;
+            draft[`${p}_detail`] = {
+              late_fee: stVal === 'late' ? Boolean(draft[`${p}_detail`]?.late_fee) : false,
+              late_memo: stVal === 'late' ? (card.querySelector(`[data-input="${p}_late_memo"]`)?.value.trim() || '') : '',
+              absent_reason: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_reason"]`)?.value || '') : '',
+              absent_memo: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_memo"]`)?.value.trim() || '') : '',
+            };
+          }
+          const lpSt = draft.lesson_plan_status;
+          draft.lesson_plan_done = lpSt ? lpSt !== 'missing' : null;
+          draft.lesson_plan_memo =
+            lpSt === 'missing' || lpSt === 'excused'
+              ? (card.querySelector('[data-input="lesson_plan_memo"]')?.value.trim() || '')
+              : '';
+          const saved = await upsertStaffAttendanceAndSyncFines(draft, buddyPairs);
+          staffWeekMap.set(`${mid}_${selectedWeek}`, saved);
+          const idx = staffAttAll.findIndex((r) => r.member_id === mid && r.week_sunday === selectedWeek);
+          if (idx >= 0) staffAttAll[idx] = saved;
+          else staffAttAll.push(saved);
+          syncCardBadge(saved);
+          setStatusText('저장됨', 1600);
+        })
+        .catch((err) => {
+          setStatusText('저장실패');
+          showToast(err.message, 'error');
+        });
+      return saveQueue;
+    };
+
+    const scheduleMemoSave = () => {
+      if (memoTimer) window.clearTimeout(memoTimer);
+      setStatusText('입력중...');
+      memoTimer = window.setTimeout(() => {
+        memoTimer = null;
+        enqueuePersist();
+      }, 500);
     };
 
     card.querySelectorAll('[data-field]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const field = btn.dataset.field;
         const val = btn.dataset.val;
-        draft[field] = val;
+        const finalVal = draft[field] === val ? null : val;
+        draft[field] = finalVal;
         const prefix = field.replace('_status', '');
-        if (prefix === 'sun_am' && val !== 'late') draft.sun_am_late_fee = false;
+        if (finalVal !== 'late') {
+          if (prefix === 'sun_am') draft.sun_am_late_fee = false;
+          else draft[`${prefix}_detail`].late_fee = false;
+          const lm = card.querySelector(`[data-input="${prefix}_late_memo"]`);
+          if (lm) lm.value = '';
+          const lateGrp = card.querySelector(`[data-sub-late="${prefix}"] .seg-group`);
+          if (lateGrp) {
+            lateGrp.querySelectorAll('[data-late-fee]').forEach((lb) => {
+              lb.className = lb.dataset.val === 'false' ? 'seg-btn active' : 'seg-btn';
+            });
+          }
+        }
+        if (finalVal !== 'absent') {
+          const ar = card.querySelector(`[data-input="${prefix}_absent_reason"]`);
+          const am = card.querySelector(`[data-input="${prefix}_absent_memo"]`);
+          if (ar) ar.value = '';
+          if (am) am.value = '';
+        }
         const grp = btn.closest('.seg-group');
         grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
-        if (val === 'absent') btn.classList.add('active-absent');
-        else if (val === 'late') btn.classList.add('active-late');
-        else if (val === 'no_meeting') btn.classList.add('active-muted');
-        else btn.classList.add('active');
+        if (finalVal !== null) {
+          if (finalVal === 'absent') btn.classList.add('active-absent');
+          else if (finalVal === 'late') btn.classList.add('active-late');
+          else if (finalVal === 'no_meeting') btn.classList.add('active-muted');
+          else btn.classList.add('active');
+        }
 
-        card.querySelector(`[data-sub-late="${prefix}"]`).hidden = val !== 'late';
-        card.querySelector(`[data-sub-absent="${prefix}"]`).hidden = val !== 'absent';
-        markDirty();
+        card.querySelector(`[data-sub-late="${prefix}"]`).hidden = finalVal !== 'late';
+        card.querySelector(`[data-sub-absent="${prefix}"]`).hidden = finalVal !== 'absent';
+        if (memoTimer) {
+          window.clearTimeout(memoTimer);
+          memoTimer = null;
+        }
+        enqueuePersist();
       });
     });
 
@@ -1158,19 +1311,22 @@ function renderStaffCheck(bodyEl, ctx) {
         const grp = btn.closest('.seg-group');
         grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
         btn.classList.add(on ? 'active-late' : 'active');
-        markDirty();
+        enqueuePersist();
       });
     });
 
     card.querySelectorAll('[data-lp-status]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const st = btn.dataset.lpStatus;
+        const clicked = btn.dataset.lpStatus;
+        const st = draft.lesson_plan_status === clicked ? null : clicked;
         draft.lesson_plan_status = st;
-        draft.lesson_plan_done = st !== 'missing';
+        draft.lesson_plan_done = st ? st !== 'missing' : null;
         const grp = btn.closest('.seg-group');
         grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
-        const opt = LESSON_PLAN_OPTIONS.find((o) => o.v === st);
-        btn.classList.add(opt?.cls || 'active');
+        if (st !== null) {
+          const opt = LESSON_PLAN_OPTIONS.find((o) => o.v === st);
+          btn.classList.add(opt?.cls || 'active');
+        }
 
         const memoWrap = card.querySelector('[data-sub-lp-memo]');
         const memoInp = card.querySelector('[data-input="lesson_plan_memo"]');
@@ -1178,8 +1334,13 @@ function renderStaffCheck(bodyEl, ctx) {
         if (memoWrap) memoWrap.hidden = !showMemo;
         if (memoInp) {
           memoInp.placeholder = st === 'excused' ? '사유 입력 (예: 휴가, 병결 등)' : '미작성 메모 (선택)';
+          if (!showMemo) memoInp.value = '';
         }
-        markDirty();
+        if (memoTimer) {
+          window.clearTimeout(memoTimer);
+          memoTimer = null;
+        }
+        enqueuePersist();
       });
     });
 
@@ -1187,100 +1348,70 @@ function renderStaffCheck(bodyEl, ctx) {
       btn.addEventListener('click', () => {
         const key = btn.dataset.bool;
         const val = btn.dataset.val === 'true';
-        draft[key] = val;
+        const finalVal = val && draft[key] === true ? false : val;
+        draft[key] = finalVal;
         const grp = btn.closest('.seg-group');
-        grp.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
-        const isDanger = (key === 'lesson_plan_done' && !val) || (key !== 'lesson_plan_done' && val);
-        btn.classList.add(isDanger ? 'active-absent' : 'active');
-        markDirty();
+        grp.querySelectorAll('.seg-btn').forEach((b) => {
+          const bVal = b.dataset.val === 'true';
+          b.className = 'seg-btn';
+          if (bVal === finalVal) {
+            b.classList.add(finalVal ? 'active-absent' : 'active');
+          }
+        });
+        enqueuePersist();
       });
     });
 
     card.querySelectorAll('[data-input]').forEach((inp) => {
-      inp.addEventListener('input', markDirty);
-      inp.addEventListener('change', markDirty);
+      if (inp.tagName === 'SELECT') {
+        inp.addEventListener('change', () => enqueuePersist());
+      } else {
+        inp.addEventListener('input', scheduleMemoSave);
+        inp.addEventListener('blur', () => {
+          if (memoTimer) {
+            window.clearTimeout(memoTimer);
+            memoTimer = null;
+            enqueuePersist();
+          }
+        });
+      }
     });
 
-    const persistCard = async () => {
-      const btn = card.querySelector(`[data-save-staff="${mid}"]`);
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = '저장중...';
+    card.querySelector(`[data-clear-staff="${mid}"]`)?.addEventListener('click', async () => {
+      if (!window.confirm('이 교사의 해당 주차 출결·분반지도안·미납 지각비/벌금을 모두 해제(미입력)할까요?')) return;
+      if (memoTimer) {
+        window.clearTimeout(memoTimer);
+        memoTimer = null;
       }
+      setStatusText('해제중...');
       try {
+        await saveQueue.catch(() => undefined);
+        await clearStaffAttendanceWeek(mid, selectedWeek);
         for (const s of STAFF_SESSIONS) {
-          const p = s.key.replace('_status', '');
-          const stVal = draft[s.key];
-          if (p === 'sun_am' && stVal !== 'late') draft.sun_am_late_fee = false;
-          draft[`${p}_detail`] = {
-            late_fee: stVal === 'late' ? Boolean(draft[`${p}_detail`]?.late_fee) : false,
-            late_memo: stVal === 'late' ? (card.querySelector(`[data-input="${p}_late_memo"]`)?.value.trim() || '') : '',
-            absent_reason: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_reason"]`)?.value || '') : '',
-            absent_memo: stVal === 'absent' ? (card.querySelector(`[data-input="${p}_absent_memo"]`)?.value.trim() || '') : '',
-          };
+          draft[s.key] = null;
+          draft[`${s.key.replace('_status', '')}_detail`] = {};
         }
-        const lpSt = draft.lesson_plan_status;
-        draft.lesson_plan_done = lpSt ? lpSt !== 'missing' : draft.lesson_plan_done;
-        draft.lesson_plan_memo =
-          lpSt === 'missing' || lpSt === 'excused'
-            ? (card.querySelector('[data-input="lesson_plan_memo"]')?.value.trim() || '')
-            : '';
-        const saved = await upsertStaffAttendanceAndSyncFines(draft, buddyPairs);
-        staffWeekMap.set(`${mid}_${selectedWeek}`, saved);
+        draft.sun_am_late_fee = false;
+        draft.lesson_plan_status = null;
+        draft.lesson_plan_done = null;
+        draft.lesson_plan_memo = '';
+        draft.lesson_plan_fail = false;
+        draft.memory_verse_fail = false;
+
+        card.querySelectorAll('.seg-btn').forEach((b) => (b.className = 'seg-btn'));
+        card.querySelectorAll('[data-bool][data-val="false"]').forEach((b) => b.classList.add('active'));
+        card.querySelectorAll('[data-sub-late], [data-sub-absent], [data-sub-lp-memo]').forEach((el) => (el.hidden = true));
+        card.querySelectorAll('[data-input]').forEach((inp) => (inp.value = ''));
+        staffWeekMap.delete(`${mid}_${selectedWeek}`);
         const idx = staffAttAll.findIndex((r) => r.member_id === mid && r.week_sunday === selectedWeek);
-        if (idx >= 0) staffAttAll[idx] = saved;
-        else staffAttAll.push(saved);
-
-        const done = isStaffWeekComplete(saved);
-        card.classList.toggle('incomplete', !done);
-        const badge = card.querySelector('[data-complete-badge]');
-        if (badge) {
-          badge.className = done ? 'badge badge-success' : 'badge badge-warning';
-          badge.textContent = done ? '입력완료' : '미완료';
-        }
-        dirtyIds.delete(mid);
-        updateSaveAllUi();
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '저장';
-        }
-        return true;
+        if (idx >= 0) staffAttAll.splice(idx, 1);
+        syncCardBadge(null);
+        setStatusText('해제됨', 1600);
       } catch (err) {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '저장';
-        }
-        throw err;
-      }
-    };
-
-    saveFns.set(mid, persistCard);
-    card.querySelector(`[data-save-staff="${mid}"]`)?.addEventListener('click', async () => {
-      try {
-        await persistCard();
-        showToast('교사 출석 및 지각비/벌금이 저장되었습니다.', 'success');
-      } catch (err) {
+        setStatusText('실패');
         showToast(err.message, 'error');
       }
     });
-  });
-
-  saveAllBtn?.addEventListener('click', async () => {
-    const ids = [...dirtyIds];
-    if (ids.length === 0) return;
-    saveAllBtn.disabled = true;
-    saveAllBtn.textContent = '일괄 저장중...';
-    try {
-      for (const id of ids) {
-        const fn = saveFns.get(id);
-        if (fn) await fn();
-      }
-      showToast(`${ids.length}명 교사 출석이 일괄 저장되었습니다.`, 'success');
-      await ctx.onReload();
-    } catch (err) {
-      showToast(err.message, 'error');
-      updateSaveAllUi();
-    }
   });
 }
 

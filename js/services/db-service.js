@@ -199,6 +199,27 @@ export async function bulkSetStudentNoMeeting(studentIds, weekSunday, sessionKey
   assertNoError(error, '일괄 모임없음 처리 실패');
 }
 
+export async function clearStudentAttendanceWeek(studentId, weekSunday) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_student_attendance')
+    .delete()
+    .eq('student_id', studentId)
+    .eq('week_sunday', weekSunday)
+    .eq('talent_settled', false);
+  assertNoError(error, '학생 출석 초기화 실패');
+}
+
+export async function bulkClearStudentAttendanceWeek(weekSunday) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_student_attendance')
+    .delete()
+    .eq('week_sunday', weekSunday)
+    .eq('talent_settled', false);
+  assertNoError(error, '날짜별 학생 출석 전체 해제 실패');
+}
+
 // =====================================================================
 // [임원 전용] 교사 출석부 · 짝꿍 · 회비 · 지각비/벌금 자동 정산
 // =====================================================================
@@ -442,6 +463,48 @@ export async function bulkSetStaffLessonPlanNoLesson(memberIds, weekSunday) {
     .delete()
     .eq('week_sunday', weekSunday)
     .eq('fine_type', 'lesson_plan_fail')
+    .eq('is_paid', false);
+}
+
+export async function clearStaffAttendanceWeek(memberId, weekSunday) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_staff_attendance')
+    .delete()
+    .eq('member_id', memberId)
+    .eq('week_sunday', weekSunday);
+  assertNoError(error, '교사 출석 초기화 실패');
+
+  await Promise.all([
+    sb
+      .from('teacher_staff_fines')
+      .delete()
+      .eq('week_sunday', weekSunday)
+      .eq('source_member_id', memberId)
+      .in('fine_type', ['late_self', 'late_buddy'])
+      .eq('is_paid', false),
+    sb
+      .from('teacher_staff_fines')
+      .delete()
+      .eq('week_sunday', weekSunday)
+      .eq('member_id', memberId)
+      .in('fine_type', ['lesson_plan_fail', 'memory_verse_fail'])
+      .eq('is_paid', false),
+  ]);
+}
+
+export async function bulkClearStaffAttendanceWeek(weekSunday) {
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_staff_attendance')
+    .delete()
+    .eq('week_sunday', weekSunday);
+  assertNoError(error, '날짜별 교사 출석 전체 해제 실패');
+
+  await sb
+    .from('teacher_staff_fines')
+    .delete()
+    .eq('week_sunday', weekSunday)
     .eq('is_paid', false);
 }
 
