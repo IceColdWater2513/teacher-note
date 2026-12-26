@@ -305,6 +305,36 @@ Deno.serve(async (req: Request) => {
     }
 
     // ---------------------------------------------------------------
+    // Action 4-B: 본인 PIN 초기값(0000) 여부 조회 (자동 로그인 기기 동기화용)
+    // ---------------------------------------------------------------
+    if (action === "check_my_pin_status") {
+      const callerRole = await verifyCallerRole(req, adminClient);
+      if (!callerRole) {
+        return jsonResponse(req, { error: "로그인이 필요합니다." }, 401);
+      }
+      const memberId =
+        typeof body?.member_id === "string" ? body.member_id.trim() : "";
+      if (!UUID_REGEX.test(memberId)) {
+        return jsonResponse(req, { error: "교사 정보가 올바르지 않습니다." }, 400);
+      }
+      const { data: pinRow, error } = await adminClient
+        .from("teacher_member_pins")
+        .select("is_default_pin")
+        .eq("member_id", memberId)
+        .maybeSingle();
+      if (error) {
+        return jsonResponse(req, { error: "PIN 상태 조회 실패" }, 500);
+      }
+      const isDefaultPin = pinRow ? Boolean(pinRow.is_default_pin) : true;
+      return jsonResponse(
+        req,
+        { is_default_pin: isDefaultPin },
+        200,
+        { "Cache-Control": "no-store" },
+      );
+    }
+
+    // ---------------------------------------------------------------
     // Action 5: 이름 선택 + 개인 4자리 숫자 PIN 로그인 (횟수 제한/잠금 없음)
     // ---------------------------------------------------------------
     if (action !== "login") {

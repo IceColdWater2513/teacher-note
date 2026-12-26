@@ -12,6 +12,8 @@ import {
   listTable,
   loadAllBibleReading,
   loadAllStudentAttendance,
+  loadGraduatedStudents,
+  restoreGraduatedStudent,
   upsertStudent,
 } from '../services/db-service.js';
 import { getPhotoPaths, hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
@@ -41,13 +43,18 @@ export async function renderStudentsView(container, params) {
     listTable('teacher_student_prayers', 'created_at', false),
   ]);
 
+  const activeYr = state.activeYear || 2027;
+  const activeYrPrefix = `${activeYr}-`;
+
   const attByStudent = new Map();
   for (const r of stuAttAll) {
+    if (!String(r.week_sunday || '').startsWith(activeYrPrefix)) continue;
     if (!attByStudent.has(r.student_id)) attByStudent.set(r.student_id, []);
     attByStudent.get(r.student_id).push(r);
   }
   const bibleByStudent = new Map();
   for (const r of bibleAll) {
+    if (!String(r.read_date || '').startsWith(activeYrPrefix)) continue;
     if (!bibleByStudent.has(r.student_id)) bibleByStudent.set(r.student_id, []);
     bibleByStudent.get(r.student_id).push(r);
   }
@@ -62,7 +69,6 @@ export async function renderStudentsView(container, params) {
   let classFilter = params.get('class') || savedFilter.classFilter || myClass || 'ALL';
   let gradeFilter = savedFilter.gradeFilter || 'ALL';
 
-  const activeYr = state.activeYear || 2027;
   const today = getTodayStr();
   const yrStartStr = `${activeYr}-01-01`;
   const yrEndStr = `${activeYr}-12-31`;
@@ -93,7 +99,7 @@ export async function renderStudentsView(container, params) {
           <h2 class="card-title">학생 명단 (<span id="st-count">0</span>명)</h2>
           ${
             isAdmin()
-              ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-sm" id="btn-add-student">학생 추가</button></div>`
+              ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-secondary btn-sm" id="btn-grad-archive">졸업생 보관함</button><button type="button" class="btn btn-sm" id="btn-add-student">학생 추가</button></div>`
               : ''
           }
         </div>
@@ -131,6 +137,64 @@ export async function renderStudentsView(container, params) {
     });
     container.querySelector('#btn-add-student')?.addEventListener('click', () => {
       openStudentModal(null, () => renderStudentsView(container, new URLSearchParams()));
+    });
+    container.querySelector('#btn-grad-archive')?.addEventListener('click', async () => {
+      try {
+        const grads = await loadGraduatedStudents();
+        const modal = openModal(
+          `졸업생 보관함 (${grads.length}명 · 임원 전용)`,
+          grads.length === 0
+            ? `<p class="card-desc">졸업 보관 처리된 학생이 없습니다.</p>`
+            : `<p class="card-desc" style="margin-bottom:8px;">새 학년 전환 시 졸업 처리된 학생 목록입니다. 과거 심방·출석 기록을 열람하거나 필요 시 재학 명단으로 복구할 수 있습니다.</p>
+               <div class="item-list">
+                 ${grads
+                   .map(
+                     (g) => `
+                   <div class="list-row row-between">
+                     <div>
+                       <strong>${escapeHtml(g.name)}</strong>
+                       <span class="badge" style="margin-left:4px;">${g.graduated_year ? `${g.graduated_year}년 졸업` : '졸업/비활성'}</span>
+                       <span class="badge">${escapeHtml(g.class_name || '-')}</span>
+                       <div class="meta-line">${g.phone ? escapeHtml(g.phone) : '연락처 미등록'}${g.parents ? ` · 부모님: ${escapeHtml(g.parents)}` : ''}</div>
+                     </div>
+                     <div class="row-gap">
+                       <button type="button" class="btn btn-secondary btn-xs" data-grad-view="${g.id}">기록 보기</button>
+                       <button type="button" class="btn btn-xs" data-grad-restore="${g.id}" data-grad-name="${escapeHtml(g.name)}">재학 복구</button>
+                     </div>
+                   </div>
+                 `,
+                   )
+                   .join('')}
+               </div>`,
+        );
+        const gradMap = new Map(grads.map((g) => [g.id, g]));
+        modal.querySelectorAll('[data-grad-view]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const g = gradMap.get(btn.dataset.gradView);
+            if (!g) return;
+            closeModal();
+            renderDetail(g);
+          });
+        });
+        modal.querySelectorAll('[data-grad-restore]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const gname = btn.dataset.gradName || '학생';
+            if (!window.confirm(`${gname} 학생을 재학 명단으로 복구할까요?`)) return;
+            btn.disabled = true;
+            try {
+              await restoreGraduatedStudent(btn.dataset.gradRestore);
+              closeModal();
+              showToast(`${gname} 학생이 재학 명단으로 복구되었습니다.`, 'success');
+              renderStudentsView(container, new URLSearchParams());
+            } catch (err) {
+              showToast(err.message, 'error');
+              btn.disabled = false;
+            }
+          });
+        });
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
     });
 
     renderList();
@@ -217,6 +281,7 @@ export async function renderStudentsView(container, params) {
           <div style="flex:1;">
             <div class="row-gap">
               <h2 class="card-title" style="font-size:1.15rem;">${escapeHtml(st.name)}</h2>
+              ${!st.is_active ? `<span class="badge badge-warning">${st.graduated_year ? `${st.graduated_year}년 졸업` : '졸업/보관'}</span>` : ''}
               ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
               <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
               ${st.team_name ? `<span class="badge">${escapeHtml(st.team_name)}</span>` : ''}

@@ -52,7 +52,19 @@ export async function renderAppShell(root, { onLogout }) {
   `;
 
   root.querySelectorAll('[data-nav-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => navigateTo(btn.dataset.navTab));
+    btn.addEventListener('click', () => {
+      const targetTab = btn.dataset.navTab;
+      // 이미 보고 있는 동일 탭(쿼리 파라미터 없는 기본 목록)을 재클릭하면 맨 위로 스크롤
+      if (
+        targetTab === state.currentTab &&
+        window.location.hash === `#${targetTab}` &&
+        window.scrollY > 24
+      ) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      navigateTo(targetTab);
+    });
   });
 
   root.querySelector('#hdr-settings')?.addEventListener('click', () => navigateTo('settings'));

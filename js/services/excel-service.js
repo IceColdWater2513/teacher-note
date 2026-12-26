@@ -2,6 +2,7 @@ import { state, getMemberName } from '../core/state.js';
 import { getSundaysForYear } from '../core/date-utils.js';
 import {
   insertRows,
+  listTable,
   loadAllBibleReading,
   loadAllStaffAttendance,
   loadAllStudentAttendance,
@@ -55,10 +56,21 @@ function parseExcelDate(val) {
     // Excel serial date (1900 epoch)
     const utcMs = Math.round((val - 25569) * 86400 * 1000);
     const d = new Date(utcMs);
-    if (!Number.isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    if (!Number.isNaN(d.getTime())) {
+      const y = d.getUTCFullYear();
+      const mo = d.getUTCMonth() + 1;
+      const da = d.getUTCDate();
+      if (y >= 1900 && y <= 2200) {
+        return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+      }
+    }
+    return null;
   }
   if (val instanceof Date && !Number.isNaN(val.getTime())) {
-    return val.toISOString().slice(0, 10);
+    const y = val.getFullYear();
+    const mo = val.getMonth() + 1;
+    const da = val.getDate();
+    return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
   }
   const s = String(val).trim().replaceAll('.', '-').replaceAll('/', '-');
   const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
@@ -66,8 +78,20 @@ function parseExcelDate(val) {
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const da = Number(m[3]);
-  if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  if (y < 1900 || y > 2200 || mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  const check = new Date(Date.UTC(y, mo - 1, da));
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== mo - 1 ||
+    check.getUTCDate() !== da
+  ) {
+    return null; // 존재하지 않는 달력 날짜 (예: 2027-02-31)
+  }
   return `${y}-${String(mo).padStart(2, '0')}-${String(da).padStart(2, '0')}`;
+}
+
+function keepIfBlank(val, existingVal) {
+  return val !== '' ? val : existingVal || '';
 }
 
 function parseExcelTime(val) {
@@ -441,6 +465,7 @@ export async function parseAndValidateExcel(kind, file) {
   const errors = [];
   let createCount = 0;
   let updateCount = 0;
+  let skipCount = 0;
 
   const memberByName = new Map(state.members.map((m) => [m.display_name.trim(), m]));
 
@@ -526,21 +551,21 @@ export async function parseAndValidateExcel(kind, file) {
         error: rowErrors.join(', '),
         payload: {
           name,
-          gender: normCell(cell(row, iGender)),
+          gender: keepIfBlank(normCell(cell(row, iGender)), matched?.gender),
           grade,
           class_name,
-          team_name: normCell(cell(row, iTeam)) || matched?.team_name || '',
+          team_name: keepIfBlank(normCell(cell(row, iTeam)), matched?.team_name),
           assigned_member_id: assigned_member_id ?? matched?.assigned_member_id ?? null,
-          phone: normCell(cell(row, iPhone)),
-          birth_date: birthVal || null,
-          salvation_date: normCell(cell(row, iSalv)),
-          parents: normCell(cell(row, iParents)),
-          district: normCell(cell(row, iDist)),
-          school: normCell(cell(row, iSchool)),
-          mbti: normCell(cell(row, iMbti)).toUpperCase(),
-          likes: normCell(cell(row, iLikes)),
-          dislikes: normCell(cell(row, iDislikes)),
-          special_note: normCell(cell(row, iNote)),
+          phone: keepIfBlank(normCell(cell(row, iPhone)), matched?.phone),
+          birth_date: birthVal || matched?.birth_date || null,
+          salvation_date: keepIfBlank(normCell(cell(row, iSalv)), matched?.salvation_date),
+          parents: keepIfBlank(normCell(cell(row, iParents)), matched?.parents),
+          district: keepIfBlank(normCell(cell(row, iDist)), matched?.district),
+          school: keepIfBlank(normCell(cell(row, iSchool)), matched?.school),
+          mbti: keepIfBlank(normCell(cell(row, iMbti)).toUpperCase(), matched?.mbti),
+          likes: keepIfBlank(normCell(cell(row, iLikes)), matched?.likes),
+          dislikes: keepIfBlank(normCell(cell(row, iDislikes)), matched?.dislikes),
+          special_note: keepIfBlank(normCell(cell(row, iNote)), matched?.special_note),
           is_active: true,
         },
       });
@@ -581,16 +606,24 @@ export async function parseAndValidateExcel(kind, file) {
       const birthVal = parseExcelDate(cell(row, iBirth));
       if (birthVal === null) rowErrors.push('생년월일 형식 오류(YYYY-MM-DD)');
 
-      const rawAdmin = normCell(cell(row, iAdmin)).toLowerCase();
-      const role_hint = ['o', 'y', 'yes', 'admin', '임원', 'true', '1'].includes(rawAdmin)
-        ? 'admin'
-        : 'teacher';
-      const rawEmp = normCell(cell(row, iEmp));
-      const employment_status = rawEmp === '직장인' ? '직장인' : '비직장인';
-
       const rawId = normCell(cell(row, iId));
       const matched = (rawId ? memById.get(rawId) : null) || memberByName.get(display_name) || null;
       const mode = matched ? '수정' : '신규';
+
+      const rawAdmin = normCell(cell(row, iAdmin)).toLowerCase();
+      const role_hint =
+        rawAdmin === ''
+          ? matched?.role_hint || 'teacher'
+          : ['o', 'y', 'yes', 'admin', '임원', 'true', '1'].includes(rawAdmin)
+            ? 'admin'
+            : 'teacher';
+      const rawEmp = normCell(cell(row, iEmp));
+      const employment_status =
+        rawEmp === ''
+          ? matched?.employment_status || '비직장인'
+          : rawEmp === '직장인'
+            ? '직장인'
+            : '비직장인';
 
       if (rowErrors.length > 0) {
         errors.push({ rowNum, label: display_name, reason: rowErrors.join(', ') });
@@ -607,22 +640,22 @@ export async function parseAndValidateExcel(kind, file) {
         error: rowErrors.join(', '),
         payload: {
           display_name,
-          gender: normCell(cell(row, iGender)),
-          position: normCell(cell(row, iPos)),
-          class_name: normCell(cell(row, iClass)),
-          team_name: normCell(cell(row, iTeam)),
+          gender: keepIfBlank(normCell(cell(row, iGender)), matched?.gender),
+          position: keepIfBlank(normCell(cell(row, iPos)), matched?.position),
+          class_name: keepIfBlank(normCell(cell(row, iClass)), matched?.class_name),
+          team_name: keepIfBlank(normCell(cell(row, iTeam)), matched?.team_name),
           role_hint,
-          phone: normCell(cell(row, iPhone)),
-          birth_date: birthVal || null,
-          salvation_date: normCell(cell(row, iSalv)),
-          district: normCell(cell(row, iDist)),
-          youth_dept: normCell(cell(row, iYouth)),
-          extra_service: normCell(cell(row, iExtra)),
+          phone: keepIfBlank(normCell(cell(row, iPhone)), matched?.phone),
+          birth_date: birthVal || matched?.birth_date || null,
+          salvation_date: keepIfBlank(normCell(cell(row, iSalv)), matched?.salvation_date),
+          district: keepIfBlank(normCell(cell(row, iDist)), matched?.district),
+          youth_dept: keepIfBlank(normCell(cell(row, iYouth)), matched?.youth_dept),
+          extra_service: keepIfBlank(normCell(cell(row, iExtra)), matched?.extra_service),
           employment_status,
-          mbti: normCell(cell(row, iMbti)).toUpperCase(),
-          likes: normCell(cell(row, iLikes)),
-          dislikes: normCell(cell(row, iDislikes)),
-          bio: normCell(cell(row, iBio)),
+          mbti: keepIfBlank(normCell(cell(row, iMbti)).toUpperCase(), matched?.mbti),
+          likes: keepIfBlank(normCell(cell(row, iLikes)), matched?.likes),
+          dislikes: keepIfBlank(normCell(cell(row, iDislikes)), matched?.dislikes),
+          bio: keepIfBlank(normCell(cell(row, iBio)), matched?.bio),
           is_active: true,
         },
       });
@@ -677,6 +710,13 @@ export async function parseAndValidateExcel(kind, file) {
       throw new Error('필수 열(일정제목, 날짜, 태그)을 찾을 수 없습니다.');
     }
 
+    const existingEvents = await listTable('teacher_calendar_events', 'event_date', true);
+    const seenEventKeys = new Set(
+      existingEvents.map(
+        (ev) => `${ev.event_date || ''}|${normCell(ev.title)}|${normCell(ev.event_time)}`,
+      ),
+    );
+
     for (let r = 1; r < matrix.length; r++) {
       const row = matrix[r];
       const rowNum = r + 1;
@@ -693,15 +733,22 @@ export async function parseAndValidateExcel(kind, file) {
       if (event_time === null) rowErrors.push('시간 형식 오류(HH:MM)');
       if (!tag) rowErrors.push(`알 수 없는 태그('${rawTag}')`);
 
+      const dupKey = `${event_date || ''}|${title}|${event_time || ''}`;
+      const isDuplicate = rowErrors.length === 0 && seenEventKeys.has(dupKey);
+
       if (rowErrors.length > 0) {
         errors.push({ rowNum, label: title, reason: rowErrors.join(', ') });
+      } else if (isDuplicate) {
+        skipCount++;
       } else {
+        seenEventKeys.add(dupKey);
         createCount++;
       }
 
       parsedRows.push({
         rowNum,
-        mode: '신규',
+        mode: isDuplicate ? '중복 제외' : '신규',
+        skip: isDuplicate,
         label: `${event_date || '?'} · ${title}`,
         error: rowErrors.join(', '),
         payload: {
@@ -722,12 +769,13 @@ export async function parseAndValidateExcel(kind, file) {
     kind,
     sheetName,
     rows: parsedRows,
-    validRows: parsedRows.filter((r) => !r.error),
+    validRows: parsedRows.filter((r) => !r.error && !r.skip),
     errors,
     summary: {
       total: parsedRows.length,
       createCount,
       updateCount,
+      skipCount,
       errorCount: errors.length,
     },
   };

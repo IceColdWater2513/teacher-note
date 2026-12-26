@@ -213,8 +213,8 @@ function openExcelPreviewModal(result, onDone) {
     `
       <div class="alert ${hasErrors ? 'alert-error' : 'alert-info'}">
         시트: <strong>${escapeHtml(sheetName)}</strong> · 전체 <strong>${summary.total}건</strong>
-        (신규 <strong>${summary.createCount}</strong> · 수정 <strong>${summary.updateCount}</strong> · 오류 <strong>${summary.errorCount}</strong>)
-        ${hasErrors ? '<br>오류가 있는 행을 엑셀에서 수정한 뒤 다시 올려주세요.' : '<br>모든 행 검증을 통과했습니다. 아래 버튼을 누르면 DB에 반영됩니다.'}
+        (신규 <strong>${summary.createCount}</strong> · 수정 <strong>${summary.updateCount}</strong>${summary.skipCount ? ` · 중복 제외 <strong>${summary.skipCount}</strong>` : ''} · 오류 <strong>${summary.errorCount}</strong>)
+        ${hasErrors ? '<br>오류가 있는 행을 엑셀에서 수정한 뒤 다시 올려주세요.' : validRows.length === 0 ? '<br>새로 반영할 행이 없습니다.' : '<br>검증을 통과했습니다. 기존 수정 행의 빈 칸은 기존 정보를 유지합니다.'}
       </div>
 
       ${
@@ -238,9 +238,9 @@ function openExcelPreviewModal(result, onDone) {
                 (r) => `
               <tr class="${r.error ? 'row-invalid' : ''}">
                 <td>${r.rowNum}</td>
-                <td><span class="badge ${r.mode === '신규' ? 'badge-success' : ''}">${r.mode}</span></td>
+                <td><span class="badge ${r.mode === '신규' ? 'badge-success' : r.skip ? 'badge-warning' : ''}">${r.mode}</span></td>
                 <td>${escapeHtml(r.label)}</td>
-                <td>${r.error ? `<span style="color:var(--color-danger);">${escapeHtml(r.error)}</span>` : '정상'}</td>
+                <td>${r.error ? `<span style="color:var(--color-danger);">${escapeHtml(r.error)}</span>` : r.skip ? '기존 일정과 중복(건너뜀)' : '정상'}</td>
               </tr>
             `,
               )

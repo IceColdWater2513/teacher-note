@@ -2,6 +2,7 @@ import { state } from '../core/state.js';
 import {
   changeMyPin,
   listMemberPinStatuses,
+  refreshMyPinStatus,
   resetMemberPin,
   signOutLocal,
 } from '../services/auth-service.js';
@@ -25,6 +26,7 @@ export async function renderSettingsView(container, { onLogout }) {
   let [subInfo, pinStatusMap] = await Promise.all([
     isAdmin() ? loadSubscribedMemberIds() : Promise.resolve({ loaded: false, memberIds: new Set() }),
     isAdmin() ? listMemberPinStatuses() : Promise.resolve(new Map()),
+    refreshMyPinStatus(state.activeMember?.id),
   ]);
 
   container.innerHTML = `

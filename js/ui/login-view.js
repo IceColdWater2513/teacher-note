@@ -52,7 +52,7 @@ export async function renderLoginView(root, { onLoginSuccess }) {
               inputmode="numeric"
               pattern="[0-9]{4}"
               maxlength="4"
-              autocomplete="one-time-code"
+              autocomplete="off"
               placeholder="숫자 4자리 (초기 0000)"
               required
               ${configured ? '' : 'disabled'}

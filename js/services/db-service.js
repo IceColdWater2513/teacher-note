@@ -275,6 +275,31 @@ export async function deleteStudent(id) {
   await loadDirectories();
 }
 
+export async function loadGraduatedStudents() {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_students')
+    .select('*')
+    .eq('is_active', false)
+    .order('graduated_year', { ascending: false, nullsFirst: false })
+    .order('name', { ascending: true });
+  assertNoError(error, '졸업생 보관함 조회 실패');
+  return data || [];
+}
+
+export async function restoreGraduatedStudent(id) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_students')
+    .update({ is_active: true, graduated_year: null })
+    .eq('id', id)
+    .select()
+    .single();
+  assertNoError(error, '졸업생 복구 실패');
+  await loadDirectories();
+  return data;
+}
+
 // =====================================================================
 // 학생 출석부
 // =====================================================================

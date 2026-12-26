@@ -195,21 +195,27 @@ export async function renderAttendanceView(container, params) {
     });
     const elapsedSundays = getElapsedSundays2027(true);
 
-    // 학생 출석 맵 & 통계 계산
+    const activeYrPrefix = `${state.activeYear || 2027}-`;
+
+    // 학생 출석 맵 & 통계 계산 (현재 기준 연도 한정)
     const stuByStudent = new Map();
     const stuWeekMap = new Map();
     for (const r of stuAttAll) {
-      if (!stuByStudent.has(r.student_id)) stuByStudent.set(r.student_id, []);
-      stuByStudent.get(r.student_id).push(r);
+      if (String(r.week_sunday || '').startsWith(activeYrPrefix)) {
+        if (!stuByStudent.has(r.student_id)) stuByStudent.set(r.student_id, []);
+        stuByStudent.get(r.student_id).push(r);
+      }
       stuWeekMap.set(`${r.student_id}_${r.week_sunday}`, r);
     }
 
-    // 임원용 교사 출석 맵
+    // 임원용 교사 출석 맵 (현재 기준 연도 한정)
     const staffByMember = new Map();
     const staffWeekMap = new Map();
     for (const r of staffAttAll) {
-      if (!staffByMember.has(r.member_id)) staffByMember.set(r.member_id, []);
-      staffByMember.get(r.member_id).push(r);
+      if (String(r.week_sunday || '').startsWith(activeYrPrefix)) {
+        if (!staffByMember.has(r.member_id)) staffByMember.set(r.member_id, []);
+        staffByMember.get(r.member_id).push(r);
+      }
       staffWeekMap.set(`${r.member_id}_${r.week_sunday}`, r);
     }
 
@@ -1667,11 +1673,13 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
 function renderStaffFinance(bodyEl, ctx) {
   const { selectedYear, duesYearList, finesAll, buddyPairs } = ctx;
   const duesMap = new Map(duesYearList.map((d) => [`${d.member_id}_${d.year_month}`, d]));
+  const yearPrefix = `${selectedYear}-`;
+  const finesForYear = finesAll.filter((f) => String(f.week_sunday || '').startsWith(yearPrefix));
 
-  // 교사별 미납/총 벌금·지각비 집계
+  // 교사별 미납/총 벌금·지각비 집계 (선택 연도 기준)
   const fineSummary = new Map();
   for (const m of state.members) fineSummary.set(m.id, { unpaid: 0, paid: 0 });
-  for (const f of finesAll) {
+  for (const f of finesForYear) {
     const s = fineSummary.get(f.member_id);
     if (!s) continue;
     if (f.is_paid) s.paid += f.amount;
@@ -1776,7 +1784,7 @@ function renderStaffFinance(bodyEl, ctx) {
 
     <section class="card card-admin">
       <div class="card-header">
-        <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사별 지각비 · 벌금 합계</h3></div>
+        <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">${selectedYear}년 교사별 지각비 · 벌금 합계</h3></div>
       </div>
       <div class="table-wrap">
         <table class="data-table">
@@ -1802,16 +1810,16 @@ function renderStaffFinance(bodyEl, ctx) {
 
     <section class="card card-admin">
       <div class="card-header">
-        <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">지각비 · 벌금 상세 내역 (${finesAll.length}건)</h3></div>
+        <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">${selectedYear}년 지각비 · 벌금 상세 내역 (${finesForYear.length}건)</h3></div>
       </div>
       ${
-        finesAll.length === 0
-          ? `<p class="card-desc">발생한 지각비·벌금 내역이 없습니다.</p>`
+        finesForYear.length === 0
+          ? `<p class="card-desc">${selectedYear}년에 발생한 지각비·벌금 내역이 없습니다.</p>`
           : `<div class="table-wrap">
                <table class="data-table">
                  <thead><tr><th>주일</th><th>대상 교사</th><th>항목</th><th>금액</th><th>사유/발생자</th><th>상태</th><th>처리</th></tr></thead>
                  <tbody>
-                   ${finesAll
+                   ${finesForYear
                      .map(
                        (f) => `
                        <tr>

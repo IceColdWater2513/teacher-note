@@ -39,8 +39,10 @@ export async function renderTeachersView(container, params) {
     isAdmin() ? listTable('teacher_staff_visitations', 'visit_date', false) : Promise.resolve([]),
   ]);
 
+  const activeYrPrefix = `${state.activeYear || 2027}-`;
   const attByMember = new Map();
   for (const r of staffAttAll) {
+    if (!String(r.week_sunday || '').startsWith(activeYrPrefix)) continue;
     if (!attByMember.has(r.member_id)) attByMember.set(r.member_id, []);
     attByMember.get(r.member_id).push(r);
   }

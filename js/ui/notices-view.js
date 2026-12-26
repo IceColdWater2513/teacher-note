@@ -640,11 +640,32 @@ function openLessonZoomViewer(initialSun, lessonsMap, { prevSun, thisSun, nextSu
     }
   };
 
-  const closeViewer = () => {
+  const lvToken = Date.now();
+  let lvClosed = false;
+
+  const closeViewer = (fromPopState = false) => {
+    if (lvClosed) return;
+    lvClosed = true;
     backdrop.remove();
     document.body.style.overflow = prevOverflow;
     window.removeEventListener('keydown', onKeyDown);
-    window.removeEventListener('hashchange', closeViewer);
+    window.removeEventListener('hashchange', onHashClose);
+    window.removeEventListener('popstate', onPopClose);
+    if (!fromPopState) {
+      try {
+        if (window.history.state?.__lessonViewer === lvToken) {
+          window.history.back();
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
+  const onHashClose = () => closeViewer(true);
+  const onPopClose = () => {
+    if (window.history.state?.__lessonViewer !== lvToken) {
+      closeViewer(true);
+    }
   };
 
   const renderViewer = () => {
@@ -684,7 +705,7 @@ function openLessonZoomViewer(initialSun, lessonsMap, { prevSun, thisSun, nextSu
       </div>
     `;
 
-    backdrop.querySelector('[data-lv-close]')?.addEventListener('click', closeViewer);
+    backdrop.querySelector('[data-lv-close]')?.addEventListener('click', () => closeViewer(false));
     backdrop.querySelector('[data-lv-zoom="out"]')?.addEventListener('click', () => {
       scalePct = Math.max(100, scalePct - 20);
       renderViewer();
@@ -713,14 +734,28 @@ function openLessonZoomViewer(initialSun, lessonsMap, { prevSun, thisSun, nextSu
       }
     });
     backdrop.querySelector('[data-lv-stage]')?.addEventListener('click', (e) => {
-      if (e.target === e.currentTarget) closeViewer();
+      if (e.target === e.currentTarget) closeViewer(false);
     });
   };
 
   renderViewer();
   document.body.appendChild(backdrop);
+  try {
+    const prevState =
+      window.history.state && typeof window.history.state === 'object'
+        ? window.history.state
+        : {};
+    window.history.pushState(
+      { ...prevState, __lessonViewer: lvToken },
+      '',
+      window.location.href,
+    );
+  } catch {
+    // ignore
+  }
   window.addEventListener('keydown', onKeyDown);
-  window.addEventListener('hashchange', closeViewer);
+  window.addEventListener('hashchange', onHashClose);
+  window.addEventListener('popstate', onPopClose);
 }
 
 function openLessonsModal(lessonsMap, onSaved) {

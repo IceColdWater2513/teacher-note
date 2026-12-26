@@ -63,7 +63,7 @@ export async function verifyActiveMember(memberId) {
 
   const { data, error } = await supabase
     .from('teacher_members')
-    .select('id, display_name, class_name, team_name, position, is_active')
+    .select('id, display_name, class_name, team_name, position, role_hint, is_active')
     .eq('id', memberId)
     .maybeSingle();
 
@@ -74,6 +74,7 @@ export async function verifyActiveMember(memberId) {
     class_name: data.class_name || '',
     team_name: data.team_name || '',
     position: data.position || '',
+    role_hint: data.role_hint === 'admin' ? 'admin' : 'teacher',
   };
 }
 
@@ -113,11 +114,25 @@ export async function restoreAutoLogin() {
     return false;
   }
 
+  // DB role_hint(임원/일반)가 변경된 경우 기존 세션을 즉시 해제하고 재로그인 유도
+  if (activeMember.role_hint !== role) {
+    await signOutLocal();
+    return false;
+  }
+
+  const cleanMember = {
+    id: activeMember.id,
+    display_name: activeMember.display_name,
+    class_name: activeMember.class_name,
+    team_name: activeMember.team_name,
+    position: activeMember.position,
+  };
+
   state.session = session;
   state.role = role;
-  state.activeMember = activeMember;
-  storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, activeMember);
-  storage.set(STORAGE_KEYS.LAST_MEMBER_ID, activeMember.id);
+  state.activeMember = cleanMember;
+  storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, cleanMember);
+  storage.set(STORAGE_KEYS.LAST_MEMBER_ID, cleanMember.id);
   return true;
 }
 
@@ -208,7 +223,29 @@ export async function resetMemberPin(memberId) {
   if (error) {
     throw new Error(await extractFunctionError(error, '비밀번호 초기화에 실패했습니다.'));
   }
+  if (memberId && state.activeMember?.id === memberId) {
+    state.isDefaultPin = true;
+  }
   return data;
+}
+
+export async function refreshMyPinStatus(memberId) {
+  const supabase = getSupabase();
+  if (!supabase || !memberId) return state.isDefaultPin;
+  try {
+    const { data, error } = await supabase.functions.invoke('teacher-login', {
+      body: {
+        action: 'check_my_pin_status',
+        member_id: memberId,
+      },
+    });
+    if (!error && typeof data?.is_default_pin === 'boolean') {
+      state.isDefaultPin = data.is_default_pin;
+    }
+  } catch {
+    // ignore
+  }
+  return state.isDefaultPin;
 }
 
 export async function listMemberPinStatuses() {

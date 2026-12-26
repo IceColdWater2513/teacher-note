@@ -56,8 +56,13 @@ export function renderPhotoBox(photoPath, label = '사진', sizeClass = 'photo-t
   return `<span class="photo-placeholder ${sizeClass}">${fullLabel}</span>`;
 }
 
+let modalPopHandler = null;
+let modalKeyHandler = null;
+let modalTokenSeq = 0;
+let activeModalToken = 0;
+
 export function openModal(title, bodyHtml) {
-  closeModal();
+  closeModal({ keepHistory: true });
   const backdrop = document.createElement('div');
   backdrop.id = 'active-modal';
   backdrop.className = 'modal-backdrop';
@@ -76,11 +81,79 @@ export function openModal(title, bodyHtml) {
     }
   });
   document.body.appendChild(backdrop);
+
+  const myToken = ++modalTokenSeq;
+  activeModalToken = myToken;
+  try {
+    const prevState =
+      window.history.state && typeof window.history.state === 'object'
+        ? window.history.state
+        : {};
+    if (prevState.__activeModal) {
+      window.history.replaceState(
+        { ...prevState, __activeModal: myToken },
+        '',
+        window.location.href,
+      );
+    } else {
+      window.history.pushState(
+        { ...prevState, __activeModal: myToken },
+        '',
+        window.location.href,
+      );
+    }
+  } catch {
+    activeModalToken = 0;
+  }
+
+  modalPopHandler = () => {
+    if (
+      document.getElementById('active-modal') &&
+      window.history.state?.__activeModal !== myToken
+    ) {
+      closeModal({ fromPopState: true });
+    }
+  };
+  modalKeyHandler = (e) => {
+    if (
+      e.key === 'Escape' &&
+      !document.getElementById('photo-lightbox') &&
+      document.getElementById('active-modal')
+    ) {
+      e.preventDefault();
+      closeModal();
+    }
+  };
+  window.addEventListener('popstate', modalPopHandler);
+  window.addEventListener('keydown', modalKeyHandler);
+
   return backdrop;
 }
 
-export function closeModal() {
+export function closeModal({ fromPopState = false, keepHistory = false } = {}) {
   document.getElementById('active-modal')?.remove();
+  if (modalPopHandler) {
+    window.removeEventListener('popstate', modalPopHandler);
+    modalPopHandler = null;
+  }
+  if (modalKeyHandler) {
+    window.removeEventListener('keydown', modalKeyHandler);
+    modalKeyHandler = null;
+  }
+  const prevToken = activeModalToken;
+  activeModalToken = 0;
+  if (!fromPopState && !keepHistory && prevToken) {
+    try {
+      if (
+        window.history.state?.__activeModal === prevToken &&
+        !window.history.state?.__photoLightbox
+      ) {
+        window.history.back();
+      }
+    } catch {
+      // ignore
+    }
+  }
 }
 
 // =====================================================================

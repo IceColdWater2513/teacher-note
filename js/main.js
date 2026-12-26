@@ -111,11 +111,19 @@ function installMobileKeyboardWatcher() {
   });
 
   if (window.visualViewport) {
-    const baseHeight = window.innerHeight;
+    let baseHeight = window.innerHeight;
+    window.addEventListener('orientationchange', () => {
+      window.setTimeout(() => {
+        baseHeight = window.innerHeight;
+      }, 250);
+    });
     window.visualViewport.addEventListener('resize', () => {
       if (window.innerWidth > 767) {
         document.body.classList.remove('keyboard-open');
         return;
+      }
+      if (window.innerHeight > baseHeight) {
+        baseHeight = window.innerHeight;
       }
       const shrunk = baseHeight - window.visualViewport.height > 140;
       if (shrunk) document.body.classList.add('keyboard-open');
