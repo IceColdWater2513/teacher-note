@@ -138,6 +138,14 @@ export function openModal(title, bodyHtml) {
 export function closeModal({ fromPopState = false, keepHistory = false } = {}) {
   const existing = document.getElementById('active-modal');
   if (existing) {
+    if (typeof existing._onClose === 'function') {
+      try {
+        existing._onClose();
+      } catch {
+        // ignore
+      }
+      existing._onClose = null;
+    }
     existing.remove();
     if (!keepHistory && modalPrevBodyOverflow !== null && !document.getElementById('photo-lightbox')) {
       document.body.style.overflow = modalPrevBodyOverflow;

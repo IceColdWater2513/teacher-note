@@ -36,7 +36,7 @@ import {
   groupCommentsByPostId,
   renderCommentsSectionHtml,
 } from './comments-widget.js';
-import { renderNotificationsPanel } from './notifications-panel.js';
+import { invalidateUnreadBadgeCache, renderNotificationsPanel } from './notifications-panel.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 
 export async function renderNoticesView(container) {
@@ -318,7 +318,7 @@ export async function renderNoticesView(container) {
             btn.disabled = false;
           }
         } else if (action === 'push') {
-          await openNoticePushModal(item);
+          await openNoticePushModal(item, () => renderNoticesView(container));
         }
       });
     });
@@ -327,7 +327,7 @@ export async function renderNoticesView(container) {
   render();
 }
 
-async function openNoticePushModal(item) {
+async function openNoticePushModal(item, onSent = null) {
   const defaultTitle = `[공지] ${item.title}`;
   const defaultBody = (item.content || '교사수첩에서 공지사항을 확인해 주세요.').slice(0, 140);
   const subInfo = await loadSubscribedMemberIds();
@@ -380,7 +380,9 @@ async function openNoticePushModal(item) {
       } else {
         showToast(`발송 완료 (성공 ${res.sent} / 실패 ${res.failed} / 정리 ${res.cleaned})`, 'success', 3600);
       }
+      invalidateUnreadBadgeCache();
       closeModal();
+      onSent?.();
     } catch (err) {
       showToast(err.message, 'error', 3600);
       submitBtn.disabled = false;
@@ -442,6 +444,7 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
+  modal._onClose = () => photoPicker.destroy();
 
   modal.querySelector('#notice-form').addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -318,6 +318,7 @@ function openVisitModal(mode, existing, onSaved) {
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
+  modal._onClose = () => photoPicker.destroy();
 
   modal.querySelector('#visit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -659,6 +660,7 @@ function openEvangModal(existing, onSaved) {
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
+  modal._onClose = () => photoPicker.destroy();
 
   const sel = modal.querySelector('#ev-inducer');
   const wrap = modal.querySelector('#ev-custom-wrap');
@@ -822,6 +824,7 @@ export async function renderPrayerView(container, params) {
           existingPaths: getPhotoPaths(cur),
           max: 3,
         });
+        modal._onClose = () => photoPicker.destroy();
         modal.querySelector('#banner-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           const submitBtn = modal.querySelector('#banner-submit');
@@ -1178,6 +1181,7 @@ function openMeditationModal(existing, onSaved) {
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
+  modal._onClose = () => photoPicker.destroy();
 
   modal.querySelector('#med-form').addEventListener('submit', async (e) => {
     e.preventDefault();

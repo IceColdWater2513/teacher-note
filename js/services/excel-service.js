@@ -94,6 +94,19 @@ function keepIfBlank(val, existingVal) {
   return val !== '' ? val : existingVal || '';
 }
 
+function normalizeGender(raw) {
+  const s = normCell(raw);
+  if (!s) return { ok: true, value: '' };
+  const lower = s.toLowerCase();
+  if (['형제', '남', '남자', '남성', 'm', 'male', 'b'].includes(lower)) {
+    return { ok: true, value: '형제' };
+  }
+  if (['자매', '여', '여자', '여성', 'f', 'female', 's'].includes(lower)) {
+    return { ok: true, value: '자매' };
+  }
+  return { ok: false, value: '' };
+}
+
 function parseExcelTime(val) {
   if (val === null || val === undefined || val === '') return '';
   if (typeof val === 'number' && val >= 0 && val < 1) {
@@ -512,6 +525,8 @@ export async function parseAndValidateExcel(kind, file) {
 
       const birthVal = parseExcelDate(cell(row, iBirth));
       if (birthVal === null) rowErrors.push('생년월일 형식 오류(YYYY-MM-DD)');
+      const genderCheck = normalizeGender(cell(row, iGender));
+      if (!genderCheck.ok) rowErrors.push(`성별 오류('${normCell(cell(row, iGender))}' — 형제/자매)`);
 
       const teacherName = normCell(cell(row, iTeacher)).replace(/T$/i, '');
       let assigned_member_id = null;
@@ -551,7 +566,7 @@ export async function parseAndValidateExcel(kind, file) {
         error: rowErrors.join(', '),
         payload: {
           name,
-          gender: keepIfBlank(normCell(cell(row, iGender)), matched?.gender),
+          gender: keepIfBlank(genderCheck.value, matched?.gender),
           grade,
           class_name,
           team_name: keepIfBlank(normCell(cell(row, iTeam)), matched?.team_name),
@@ -605,6 +620,8 @@ export async function parseAndValidateExcel(kind, file) {
       const rowErrors = [];
       const birthVal = parseExcelDate(cell(row, iBirth));
       if (birthVal === null) rowErrors.push('생년월일 형식 오류(YYYY-MM-DD)');
+      const genderCheck = normalizeGender(cell(row, iGender));
+      if (!genderCheck.ok) rowErrors.push(`성별 오류('${normCell(cell(row, iGender))}' — 형제/자매)`);
 
       const rawId = normCell(cell(row, iId));
       const matched = (rawId ? memById.get(rawId) : null) || memberByName.get(display_name) || null;
@@ -640,7 +657,7 @@ export async function parseAndValidateExcel(kind, file) {
         error: rowErrors.join(', '),
         payload: {
           display_name,
-          gender: keepIfBlank(normCell(cell(row, iGender)), matched?.gender),
+          gender: keepIfBlank(genderCheck.value, matched?.gender),
           position: keepIfBlank(normCell(cell(row, iPos)), matched?.position),
           class_name: keepIfBlank(normCell(cell(row, iClass)), matched?.class_name),
           team_name: keepIfBlank(normCell(cell(row, iTeam)), matched?.team_name),

@@ -849,11 +849,14 @@ export async function setBibleReading(studentId, readDate, weekSunday, isRead) {
 export async function listTable(table, orderCol = 'created_at', ascending = false) {
   const sb = reqClient();
   return fetchAllPages(
-    () =>
-      sb
-        .from(table)
-        .select('*')
-        .order(orderCol, { ascending }),
+    () => {
+      let q = sb.from(table).select('*').order(orderCol, { ascending });
+      // 1,000행 초과 페이지네이션 경계 중복/누락 방지용 고유 PK 보조 정렬
+      if (orderCol !== 'id' && table !== 'teacher_prayer_banners') {
+        q = q.order('id', { ascending });
+      }
+      return q;
+    },
     `${table} 조회 실패`,
   );
 }
@@ -887,10 +890,37 @@ export async function insertRows(table, rows) {
   return data || [];
 }
 
+const POST_TABLE_TO_REF_TYPE = {
+  teacher_notices: 'notice',
+  teacher_student_visitations: 'student_visitation',
+  teacher_staff_visitations: 'staff_visitation',
+  teacher_evangelism: 'evangelism',
+  teacher_student_prayers: 'student_prayer',
+  teacher_meditation_relay: 'meditation_relay',
+};
+
 export async function deleteRow(table, id) {
   const sb = reqClient();
   const { error } = await sb.from(table).delete().eq('id', id);
   assertNoError(error, '삭제 실패');
+
+  // 게시글 삭제 시 연결된 고아 댓글 및 유령 알림 정리
+  const refType = POST_TABLE_TO_REF_TYPE[table];
+  if (refType && id) {
+    const sid = String(id);
+    await Promise.allSettled([
+      sb
+        .from('teacher_post_comments')
+        .delete()
+        .eq('post_type', refType)
+        .eq('post_id', sid),
+      sb
+        .from('teacher_notifications')
+        .delete()
+        .eq('ref_type', refType)
+        .eq('ref_id', sid),
+    ]);
+  }
 }
 
 export async function savePinnedNoticeOrder(orderedIds) {
