@@ -1,4 +1,5 @@
 // 학생/교사 출석부 & 성경읽기표 통계 및 2주 연속 결석 경고 계산 모듈
+import { addDays, getTodayStr } from './date-utils.js';
 
 export const STUDENT_SESSIONS = [
   { key: 'sat_status', label: '토요교제' },
@@ -198,16 +199,14 @@ export function computeBibleStatsForStudent(records, totalDaysDenom = 0) {
   const readSet = new Set(readDates);
   const totalRead = readSet.size;
 
-  // 최신 읽은 날 기준 연속 일수 계산
+  // 오늘/어제까지 이어지는 현재 연속 일수 계산 (오늘 아직 안 읽었어도 어제까지 읽었으면 유지)
+  const today = getTodayStr();
+  const yesterday = addDays(today, -1);
   let streak = 0;
-  if (readDates.length > 0) {
-    let cur = readDates[readDates.length - 1];
-    while (readSet.has(cur)) {
-      streak++;
-      const d = new Date(cur + 'T00:00:00Z');
-      d.setUTCDate(d.getUTCDate() - 1);
-      cur = d.toISOString().slice(0, 10);
-    }
+  let cur = readSet.has(today) ? today : readSet.has(yesterday) ? yesterday : '';
+  while (cur && readSet.has(cur)) {
+    streak++;
+    cur = addDays(cur, -1);
   }
 
   const pct = totalDaysDenom > 0 ? Math.round((totalRead / totalDaysDenom) * 100) : 0;

@@ -7,6 +7,7 @@ import {
   loadAllStaffAttendance,
   loadAllStudentAttendance,
   loadDirectories,
+  loadGraduatedStudents,
   loadStaffDuesForYear,
   loadStaffFines,
   loadWeeklyLessons,
@@ -309,14 +310,19 @@ export async function exportYearReportWorkbook(year = state.activeYear || 2027, 
   const XLSX = await getXlsx();
   const yPrefix = `${year}-`;
 
-  const [stuAttAll, bibleAll, lessonsMap, staffAttAll, duesYear, finesAll] = await Promise.all([
+  const [stuAttAll, bibleAll, lessonsMap, graduatedList, staffAttAll, duesYear, finesAll] = await Promise.all([
     loadAllStudentAttendance(),
     loadAllBibleReading(),
     loadWeeklyLessons(),
+    loadGraduatedStudents().catch(() => []),
     includeAdmin ? loadAllStaffAttendance() : Promise.resolve([]),
     includeAdmin ? loadStaffDuesForYear(String(year)) : Promise.resolve([]),
     includeAdmin ? loadStaffFines() : Promise.resolve([]),
   ]);
+
+  const allStudentsById = new Map(
+    [...graduatedList, ...state.students].map((s) => [s.id, s]),
+  );
 
   const wb = XLSX.utils.book_new();
   const stLabelMap = { present: '출석', late: '지각', absent: '결석', no_meeting: '모임없음' };
@@ -327,7 +333,7 @@ export async function exportYearReportWorkbook(year = state.activeYear || 2027, 
   const stuAttRows = stuAttAll
     .filter((r) => String(r.week_sunday || '').startsWith(yPrefix))
     .map((r) => {
-      const st = state.studentsById.get(r.student_id);
+      const st = allStudentsById.get(r.student_id);
       return [
         r.week_sunday,
         st?.class_name || '',
@@ -355,7 +361,7 @@ export async function exportYearReportWorkbook(year = state.activeYear || 2027, 
   const bibleRows = bibleAll
     .filter((r) => String(r.read_date || '').startsWith(yPrefix) && r.is_read)
     .map((r) => {
-      const st = state.studentsById.get(r.student_id);
+      const st = allStudentsById.get(r.student_id);
       return [r.read_date, r.week_sunday, st?.class_name || '', st?.grade || '', st?.name || r.student_id, 'O'];
     });
   XLSX.utils.book_append_sheet(

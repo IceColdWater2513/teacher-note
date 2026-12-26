@@ -529,8 +529,11 @@ function openMeditationRotationModal(config, onSaved) {
   let broOrder = (config.brother_order?.length ? config.brother_order : brothers.map((m) => m.id)).filter((id) => state.membersById.has(id));
   let sisOrder = (config.sister_order?.length ? config.sister_order : sisters.map((m) => m.id)).filter((id) => state.membersById.has(id));
 
-  const sundays = getSundays2027();
   let startSun = config.start_sunday || '2027-01-03';
+  const baseSundays = getSundays2027();
+  const sundays = baseSundays.includes(startSun)
+    ? baseSundays
+    : [startSun, ...baseSundays].sort();
 
   const renderBody = (modal) => {
     const missingBros = brothers.filter((m) => !broOrder.includes(m.id));

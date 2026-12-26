@@ -972,7 +972,7 @@ function openPrayerModal(existing, onSaved) {
           <label>기도제목 (필수)</label>
           <textarea name="content" rows="5" required>${escapeHtml(existing?.content || '')}</textarea>
         </div>
-        <button type="submit" class="btn btn-block">저장</button>
+        <button type="submit" class="btn btn-block" id="pr-submit">저장</button>
       </form>
     `,
   );
@@ -984,6 +984,11 @@ function openPrayerModal(existing, onSaved) {
     if (!content) {
       showToast('기도제목을 입력해 주세요.', 'error');
       return;
+    }
+    const submitBtn = modal.querySelector('#pr-submit');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '저장 중...';
     }
     try {
       const payload = {
@@ -1008,6 +1013,10 @@ function openPrayerModal(existing, onSaved) {
       onSaved();
     } catch (err) {
       showToast(err.message, 'error');
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '저장';
+      }
     }
   });
 }
