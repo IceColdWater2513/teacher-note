@@ -25,15 +25,6 @@ export function renderPhotoGalleryHtml(photoPaths, altPrefix = '사진', filenam
           data-filename="${escapeHtml(fname)}"
           alt="${escapeHtml(altPrefix)}"
         >
-        <div class="media-actions">
-          <button
-            type="button"
-            class="btn btn-secondary btn-xs"
-            data-gallery-download
-            data-path="${escapeHtml(p)}"
-            data-name="${escapeHtml(fname)}"
-          >사진 다운로드</button>
-        </div>
       </div>
     `;
   }
@@ -56,20 +47,6 @@ export function renderPhotoGalleryHtml(photoPaths, altPrefix = '사진', filenam
                 <span class="photo-gallery-badge">${idx + 1} / ${total}</span>
               </div>
             `;
-          })
-          .join('')}
-      </div>
-      <div class="media-actions">
-        ${paths
-          .map((p, idx) => {
-            const fname = `${safePrefix}_${idx + 1}.jpg`;
-            return `<button
-              type="button"
-              class="btn btn-secondary btn-xs"
-              data-gallery-download
-              data-path="${escapeHtml(p)}"
-              data-name="${escapeHtml(fname)}"
-            >사진 ${idx + 1} 다운로드</button>`;
           })
           .join('')}
       </div>

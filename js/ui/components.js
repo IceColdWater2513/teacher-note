@@ -91,10 +91,13 @@ const LIGHTBOX_MAX_ZOOM = 3;
 const LIGHTBOX_ZOOM_STEP = 0.5;
 
 let lightboxKeyHandler = null;
+let lightboxPopHandler = null;
+let lightboxTokenSeq = 0;
+let activeLightboxToken = 0;
 let prevBodyOverflow = '';
 let lightboxDelegationInstalled = false;
 
-export function closePhotoLightbox() {
+export function closePhotoLightbox({ fromPopState = false, keepHistory = false } = {}) {
   const existing = document.getElementById('photo-lightbox');
   if (existing) {
     existing.remove();
@@ -104,6 +107,21 @@ export function closePhotoLightbox() {
   if (lightboxKeyHandler) {
     window.removeEventListener('keydown', lightboxKeyHandler);
     lightboxKeyHandler = null;
+  }
+  if (lightboxPopHandler) {
+    window.removeEventListener('popstate', lightboxPopHandler);
+    lightboxPopHandler = null;
+  }
+  const prevToken = activeLightboxToken;
+  activeLightboxToken = 0;
+  if (!fromPopState && !keepHistory && prevToken) {
+    try {
+      if (window.history.state?.__photoLightbox === prevToken) {
+        window.history.back();
+      }
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -120,7 +138,7 @@ export function openPhotoLightbox(srcOrItems, altOrStartIndex = '사진') {
     : 0;
   const hasMultiple = items.length > 1;
 
-  closePhotoLightbox();
+  closePhotoLightbox({ keepHistory: true });
 
   let zoom = 1;
   let touchStartX = null;
@@ -317,6 +335,40 @@ export function openPhotoLightbox(srcOrItems, altOrStartIndex = '사진') {
   document.body.style.overflow = 'hidden';
   document.body.appendChild(backdrop);
   window.addEventListener('keydown', lightboxKeyHandler);
+
+  const myToken = ++lightboxTokenSeq;
+  activeLightboxToken = myToken;
+  try {
+    const prevState =
+      window.history.state && typeof window.history.state === 'object'
+        ? window.history.state
+        : {};
+    if (prevState.__photoLightbox) {
+      window.history.replaceState(
+        { ...prevState, __photoLightbox: myToken },
+        '',
+        window.location.href,
+      );
+    } else {
+      window.history.pushState(
+        { ...prevState, __photoLightbox: myToken },
+        '',
+        window.location.href,
+      );
+    }
+  } catch {
+    activeLightboxToken = 0;
+  }
+  lightboxPopHandler = () => {
+    if (
+      document.getElementById('photo-lightbox') &&
+      window.history.state?.__photoLightbox !== myToken
+    ) {
+      closePhotoLightbox({ fromPopState: true });
+    }
+  };
+  window.addEventListener('popstate', lightboxPopHandler);
+
   applyZoom(1);
 }
 

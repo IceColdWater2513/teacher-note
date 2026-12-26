@@ -124,49 +124,6 @@
   color: #ffffff;
 }
 
-/* Mobile: move 2-row 10-tab bar to fixed bottom for thumb reach; auto-hide when keyboard opens */
-@media (max-width: 767px) {
-  .top-sticky {
-    border-bottom: 1px solid var(--color-border-strong);
-  }
-
-  .top-tabs {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 40;
-    border-top: 2px solid var(--color-border-strong);
-    padding-bottom: var(--safe-bottom);
-    box-shadow: 0 -2px 8px rgba(17, 24, 39, 0.08);
-  }
-
-  .top-tab-btn {
-    padding: 10px 2px;
-    font-size: 0.78rem;
-  }
-
-  .app-main {
-    padding-bottom: calc(108px + var(--safe-bottom));
-  }
-
-  .toast-root {
-    bottom: calc(96px + var(--safe-bottom));
-  }
-
-  .sw-update-bar {
-    bottom: calc(96px + var(--safe-bottom));
-  }
-
-  body.keyboard-open .top-tabs {
-    display: none;
-  }
-
-  body.keyboard-open .app-main {
-    padding-bottom: calc(24px + var(--safe-bottom));
-  }
-}
-
 /* Main container */
 .app-main {
   flex: 1;
@@ -1611,4 +1568,47 @@ img[data-media-path]:hover {
   background: transparent;
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.5);
+}
+
+/* Mobile: move 2-row 10-tab bar to fixed bottom for thumb reach; auto-hide when keyboard opens */
+@media (max-width: 767px) {
+  .top-sticky {
+    border-bottom: 1px solid var(--color-border-strong);
+  }
+
+  .top-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    border-top: 2px solid var(--color-border-strong);
+    padding-bottom: var(--safe-bottom);
+    box-shadow: 0 -2px 8px rgba(17, 24, 39, 0.08);
+  }
+
+  .top-tab-btn {
+    padding: 10px 2px;
+    font-size: 0.78rem;
+  }
+
+  .app-main {
+    padding-bottom: calc(124px + var(--safe-bottom));
+  }
+
+  .toast-root {
+    bottom: calc(100px + var(--safe-bottom));
+  }
+
+  .sw-update-bar {
+    bottom: calc(100px + var(--safe-bottom));
+  }
+
+  body.keyboard-open .top-tabs {
+    display: none;
+  }
+
+  body.keyboard-open .app-main {
+    padding-bottom: calc(24px + var(--safe-bottom));
+  }
 }
