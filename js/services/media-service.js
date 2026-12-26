@@ -116,6 +116,9 @@ export function hydratePrivateImages(container) {
     const path = img.dataset.mediaPath;
     if (!path) return;
     const url = await getSignedMediaUrl(path);
-    if (url) img.src = url;
+    if (url) {
+      img.src = url;
+      if (!img.title) img.title = '클릭하여 확대 보기';
+    }
   });
 }

@@ -5,6 +5,7 @@ import { loadDirectories } from './services/db-service.js';
 import { syncPushSubscriptionIfActive } from './services/push-service.js';
 import { renderLoginView } from './ui/login-view.js';
 import { renderAppShell } from './ui/app-shell.js';
+import { closePhotoLightbox, installPhotoLightboxDelegation } from './ui/components.js';
 
 const root = document.getElementById('app');
 
@@ -51,8 +52,10 @@ async function renderCurrent() {
 async function bootstrap() {
   // 페이지 로드 시 알림 권한 요청은 절대 호출하지 않음 (버튼 클릭 전용)
   registerServiceWorker();
+  installPhotoLightboxDelegation();
 
   onRouteChange(({ tab, params }) => {
+    closePhotoLightbox();
     state.currentTab = tab;
     state.routeParams = params;
     if (state.session && state.activeMember && state.role) {
