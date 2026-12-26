@@ -150,14 +150,22 @@ export async function renderSettingsView(container, { onLogout }) {
     <div id="settings-excel-mount"></div>
   `;
 
-  const doSignOut = async () => {
+  const doSwitchUser = async () => {
     await signOutLocal();
-    showToast('이 기기에서 로그아웃되었습니다.', 'info');
+    showToast('사용자를 변경하려면 다시 로그인해 주세요.', 'info');
     onLogout();
   };
 
-  container.querySelector('#btn-switch-user')?.addEventListener('click', doSignOut);
-  container.querySelector('#btn-logout')?.addEventListener('click', doSignOut);
+  const doFullLogout = async () => {
+    // 공용 기기에서 로그아웃 시 이전 교사 푸시 알림 수신을 함께 해제
+    await disablePushNotifications().catch(() => undefined);
+    await signOutLocal();
+    showToast('이 기기에서 로그아웃 및 알림 연결이 해제되었습니다.', 'info');
+    onLogout();
+  };
+
+  container.querySelector('#btn-switch-user')?.addEventListener('click', doSwitchUser);
+  container.querySelector('#btn-logout')?.addEventListener('click', doFullLogout);
 
   container.querySelector('#pin-change-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();

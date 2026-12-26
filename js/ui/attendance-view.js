@@ -460,6 +460,8 @@ function renderStudentCheck(bodyEl, ctx) {
             'student',
           );
 
+          const settled = Boolean(rec.talent_settled);
+          const disAttr = settled ? 'disabled' : '';
           const sessionBlock = (prefix, label) => {
             const stVal = rec[`${prefix}_status`] || '';
             const lateMemo = rec[`${prefix}_late_memo`] || '';
@@ -471,39 +473,39 @@ function renderStudentCheck(bodyEl, ctx) {
                 <div class="seg-group">
                   ${STATUS_OPTIONS.map(
                     (o) =>
-                      `<button type="button" class="seg-btn ${stVal === o.v ? o.cls : ''}" data-field="${prefix}_status" data-val="${o.v}">${o.l}</button>`,
+                      `<button type="button" class="seg-btn ${stVal === o.v ? o.cls : ''}" data-field="${prefix}_status" data-val="${o.v}" ${disAttr}>${o.l}</button>`,
                   ).join('')}
                 </div>
                 <div class="att-sub-input" data-sub-late="${prefix}" ${stVal === 'late' ? '' : 'hidden'}>
-                  <input type="text" data-input="${prefix}_late_memo" placeholder="지각 시간 메모 (예: 10분 지각)" value="${escapeHtml(lateMemo)}">
+                  <input type="text" data-input="${prefix}_late_memo" placeholder="지각 시간 메모 (예: 10분 지각)" value="${escapeHtml(lateMemo)}" ${disAttr}>
                 </div>
                 <div class="att-sub-input" data-sub-absent="${prefix}" ${stVal === 'absent' ? '' : 'hidden'}>
-                  <select data-input="${prefix}_absent_reason">
+                  <select data-input="${prefix}_absent_reason" ${disAttr}>
                     <option value="">결석 사유 선택</option>
                     ${ABSENT_REASONS.map(
                       (r) => `<option value="${r}" ${absReason === r ? 'selected' : ''}>${r}</option>`,
                     ).join('')}
                   </select>
-                  <input type="text" data-input="${prefix}_absent_memo" placeholder="구체적인 결석 사유 메모" value="${escapeHtml(absMemo)}">
+                  <input type="text" data-input="${prefix}_absent_memo" placeholder="구체적인 결석 사유 메모" value="${escapeHtml(absMemo)}" ${disAttr}>
                 </div>
               </div>
             `;
           };
 
           return `
-            <div class="att-row-card ${complete ? '' : 'incomplete'}" data-student-id="${st.id}">
+            <div class="att-row-card ${complete ? '' : 'incomplete'}" data-student-id="${st.id}" data-settled="${settled ? '1' : '0'}">
               <div class="row-between">
                 <div class="row-gap">
                   <strong>${escapeHtml(st.name)}</strong>
                   <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
                   ${st.gender ? `<span class="badge">${escapeHtml(st.gender)}</span>` : ''}
                   ${complete ? `<span class="badge badge-success" data-complete-badge>입력완료</span>` : `<span class="badge badge-warning" data-complete-badge>미완료</span>`}
-                  ${rec.talent_settled ? `<span class="badge">달란트 정산완료</span>` : ''}
+                  ${settled ? `<span class="badge">달란트 정산완료(수정 잠금)</span>` : ''}
                   ${stats.hasAbsentWarning ? `<span class="badge badge-danger">경고(${stats.fullAbsentStreak}주 연속 결석)</span>` : ''}
                 </div>
                 <div class="row-gap">
                   <span class="meta-line" data-save-status style="font-size:0.75rem;"></span>
-                  <button type="button" class="btn btn-secondary btn-xs" data-clear-stu="${st.id}" ${rec.talent_settled ? 'disabled title="달란트 정산 완료 주차는 해제할 수 없습니다"' : ''}>전체 체크해제</button>
+                  <button type="button" class="btn btn-secondary btn-xs" data-clear-stu="${st.id}" ${settled ? 'disabled title="달란트 정산 완료 주차는 해제할 수 없습니다"' : ''}>전체 체크해제</button>
                 </div>
               </div>
 
@@ -519,22 +521,22 @@ function renderStudentCheck(bodyEl, ctx) {
                   <div class="seg-group">
                     ${CHAMBIT_OPTIONS.map(
                       (c) =>
-                        `<button type="button" class="seg-btn ${rec.chambit === c.v ? 'active' : ''}" data-field="chambit" data-val="${c.v}">${c.l}</button>`,
+                        `<button type="button" class="seg-btn ${rec.chambit === c.v ? 'active' : ''}" data-field="chambit" data-val="${c.v}" ${disAttr}>${c.l}</button>`,
                     ).join('')}
                   </div>
                 </div>
                 <div class="att-box">
                   <div class="att-box-label">헌금</div>
                   <div class="seg-group">
-                    <button type="button" class="seg-btn ${rec.offering === true ? 'active' : ''}" data-field="offering" data-val="true">O</button>
-                    <button type="button" class="seg-btn ${rec.offering === false ? 'active-absent' : ''}" data-field="offering" data-val="false">X</button>
+                    <button type="button" class="seg-btn ${rec.offering === true ? 'active' : ''}" data-field="offering" data-val="true" ${disAttr}>O</button>
+                    <button type="button" class="seg-btn ${rec.offering === false ? 'active-absent' : ''}" data-field="offering" data-val="false" ${disAttr}>X</button>
                   </div>
                 </div>
                 <div class="att-box">
                   <div class="att-box-label">암송</div>
                   <div class="seg-group">
-                    <button type="button" class="seg-btn ${rec.memory_verse === true ? 'active' : ''}" data-field="memory_verse" data-val="true">O</button>
-                    <button type="button" class="seg-btn ${rec.memory_verse === false ? 'active-absent' : ''}" data-field="memory_verse" data-val="false">X</button>
+                    <button type="button" class="seg-btn ${rec.memory_verse === true ? 'active' : ''}" data-field="memory_verse" data-val="true" ${disAttr}>O</button>
+                    <button type="button" class="seg-btn ${rec.memory_verse === false ? 'active-absent' : ''}" data-field="memory_verse" data-val="false" ${disAttr}>X</button>
                   </div>
                 </div>
               </div>
@@ -585,8 +587,9 @@ function renderStudentCheck(bodyEl, ctx) {
     if (!window.confirm(`${selectedWeek} 주일의 ${scopeLabel} [${labelMap[selVal]}] 항목을 일괄 '출석(O)'으로 체크할까요?`)) return;
     btn.disabled = true;
     try {
-      await bulkSetStudentPresent(students.map((s) => s.id), selectedWeek, keys);
-      showToast(`${selectedWeek} ${scopeLabel} [${labelMap[selVal]}] 전원 출석(O) 완료`, 'success');
+      const res = await bulkSetStudentPresent(students.map((s) => s.id), selectedWeek, keys);
+      const skipMsg = res?.skippedSettledCount ? ` (정산완료 ${res.skippedSettledCount}명 제외)` : '';
+      showToast(`${selectedWeek} ${scopeLabel} [${labelMap[selVal]}] 전원 출석(O) 완료${skipMsg}`, 'success');
       await ctx.onReload();
     } catch (err) {
       showToast(err.message, 'error');
@@ -612,8 +615,9 @@ function renderStudentCheck(bodyEl, ctx) {
       if (!ok2) return;
     }
     try {
-      await bulkSetStudentNoMeeting(state.students.map((s) => s.id), selectedWeek, keys);
-      showToast(`${selectedWeek} [${labelMap[selVal]}] '모임없음' 처리 완료`, 'success');
+      const res = await bulkSetStudentNoMeeting(state.students.map((s) => s.id), selectedWeek, keys);
+      const skipMsg = res?.skippedSettledCount ? ` (정산완료 ${res.skippedSettledCount}명 제외)` : '';
+      showToast(`${selectedWeek} [${labelMap[selVal]}] '모임없음' 처리 완료${skipMsg}`, 'success');
       await ctx.onReload();
     } catch (err) {
       showToast(err.message, 'error');

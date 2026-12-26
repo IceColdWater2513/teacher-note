@@ -319,12 +319,28 @@ export async function renderTeachersView(container, params) {
       }
     });
     container.querySelector('#btn-tm-del')?.addEventListener('click', async () => {
-      if (!window.confirm(`${m.display_name}T 정보를 삭제할까요?`)) return;
+      if (m.id === state.activeMember?.id) {
+        showToast('현재 로그인한 본인 계정은 삭제할 수 없습니다.', 'error');
+        return;
+      }
+      if (
+        !window.confirm(
+          `[1차 경고] ${m.display_name}T 정보를 삭제할까요?\n\n교사를 삭제하면 연결된 출석부·회비·지각비/벌금·교사 심방·묵상릴레이 기록이 모두 영구 삭제됩니다.`,
+        )
+      ) {
+        return;
+      }
+      if (
+        !window.confirm(
+          `[최종 확인] 정말로 ${m.display_name}T 및 연관 기록을 영구 삭제하시겠습니까?`,
+        )
+      ) {
+        return;
+      }
       try {
         await deleteMember(m.id);
-        showToast('삭제되었습니다.', 'info');
-        selectedId = '';
-        await renderTeachersView(container, new URLSearchParams());
+        showToast('교사 정보가 삭제되었습니다.', 'info');
+        navigateTo('teachers');
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -384,6 +400,16 @@ function openMemberModal(existing, onSaved) {
             </select>
           </div>
           <div class="field"><label>MBTI</label><input name="mbti" value="${escapeHtml(existing?.mbti || '')}"></div>
+          ${
+            isAdmin()
+              ? `<div class="field"><label>권한 구분 ${adminBadgeHtml('임원')}</label>
+                   <select name="role_hint">
+                     <option value="teacher" ${existing?.role_hint !== 'admin' ? 'selected' : ''}>일반 교사</option>
+                     <option value="admin" ${existing?.role_hint === 'admin' ? 'selected' : ''}>임원 교사</option>
+                   </select>
+                 </div>`
+              : ''
+          }
         </div>
         <div class="field"><label>좋아하는 것</label><input name="likes" value="${escapeHtml(existing?.likes || '')}"></div>
         <div class="field"><label>싫어하는 것</label><input name="dislikes" value="${escapeHtml(existing?.dislikes || '')}"></div>
@@ -418,28 +444,41 @@ function openMemberModal(existing, onSaved) {
       if (photoFile && photoFile.size > 0) {
         photo_path = await uploadPrivateImage('members', photoFile);
       }
-      await upsertMember(
-        {
-          display_name: String(fd.get('display_name') || '').trim(),
-          gender: String(fd.get('gender') || ''),
-          position: String(fd.get('position') || '').trim(),
-          class_name: String(fd.get('class_name') || '').trim(),
-          team_name: String(fd.get('team_name') || '').trim(),
-          phone: String(fd.get('phone') || '').trim(),
-          birth_date: String(fd.get('birth_date') || '') || null,
-          salvation_date: String(fd.get('salvation_date') || '').trim(),
-          district: String(fd.get('district') || '').trim(),
-          youth_dept: String(fd.get('youth_dept') || '').trim(),
-          extra_service: String(fd.get('extra_service') || '').trim(),
-          employment_status: String(fd.get('employment_status') || '비직장인'),
-          mbti: String(fd.get('mbti') || '').trim().toUpperCase(),
-          likes: String(fd.get('likes') || '').trim(),
-          dislikes: String(fd.get('dislikes') || '').trim(),
-          bio: String(fd.get('bio') || '').trim(),
-          photo_path,
-        },
-        existing?.id || null,
-      );
+      const payload = {
+        display_name: String(fd.get('display_name') || '').trim(),
+        gender: String(fd.get('gender') || ''),
+        position: String(fd.get('position') || '').trim(),
+        class_name: String(fd.get('class_name') || '').trim(),
+        team_name: String(fd.get('team_name') || '').trim(),
+        phone: String(fd.get('phone') || '').trim(),
+        birth_date: String(fd.get('birth_date') || '') || null,
+        salvation_date: String(fd.get('salvation_date') || '').trim(),
+        district: String(fd.get('district') || '').trim(),
+        youth_dept: String(fd.get('youth_dept') || '').trim(),
+        extra_service: String(fd.get('extra_service') || '').trim(),
+        employment_status: String(fd.get('employment_status') || '비직장인'),
+        mbti: String(fd.get('mbti') || '').trim().toUpperCase(),
+        likes: String(fd.get('likes') || '').trim(),
+        dislikes: String(fd.get('dislikes') || '').trim(),
+        bio: String(fd.get('bio') || '').trim(),
+        photo_path,
+      };
+      if (isAdmin() && fd.has('role_hint')) {
+        const nextRole = fd.get('role_hint') === 'admin' ? 'admin' : 'teacher';
+        if (
+          existing?.id === state.activeMember?.id &&
+          existing?.role_hint === 'admin' &&
+          nextRole !== 'admin'
+        ) {
+          if (!window.confirm('본인의 임원 권한을 해제하면 다음 접속 시 일반 교사로 전환됩니다. 계속할까요?')) {
+            btn.disabled = false;
+            btn.textContent = '저장';
+            return;
+          }
+        }
+        payload.role_hint = nextRole;
+      }
+      await upsertMember(payload, existing?.id || null);
       closeModal();
       showToast('교사 정보가 저장되었습니다.', 'success');
       onSaved();

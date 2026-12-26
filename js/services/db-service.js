@@ -287,6 +287,18 @@ export async function loadGraduatedStudents() {
   return data || [];
 }
 
+export async function loadStudentById(id) {
+  if (!id) return null;
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_students')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  assertNoError(error, '학생 단건 조회 실패');
+  return data || null;
+}
+
 export async function restoreGraduatedStudent(id) {
   const sb = reqClient();
   const { data, error } = await sb
@@ -342,13 +354,27 @@ export async function bulkSetStudentPresent(studentIds, weekSunday, sessionKeys 
 }
 
 async function bulkSetStudentStatus(studentIds, weekSunday, targetStatus, sessionKeys, errCtx) {
-  if (!studentIds.length) return;
+  if (!studentIds.length) return { updatedCount: 0, skippedSettledCount: 0 };
   const sb = reqClient();
+  // 달란트 정산 완료(talent_settled=true)된 학생은 덮어쓰지 않고 자동 제외
+  const { data: settledRows, error: settledErr } = await sb
+    .from('teacher_student_attendance')
+    .select('student_id')
+    .eq('week_sunday', weekSunday)
+    .eq('talent_settled', true)
+    .in('student_id', studentIds);
+  assertNoError(settledErr, '정산 상태 확인 실패');
+  const settledSet = new Set((settledRows || []).map((r) => r.student_id));
+  const editableIds = studentIds.filter((id) => !settledSet.has(id));
+  if (!editableIds.length) {
+    return { updatedCount: 0, skippedSettledCount: settledSet.size };
+  }
+
   const targetKeys =
     Array.isArray(sessionKeys) && sessionKeys.length > 0
       ? sessionKeys
       : ['sat_status', 'sun_am_status', 'sun_pm_status'];
-  const rows = studentIds.map((student_id) => {
+  const rows = editableIds.map((student_id) => {
     const patch = {
       student_id,
       week_sunday: weekSunday,
@@ -376,6 +402,7 @@ async function bulkSetStudentStatus(studentIds, weekSunday, targetStatus, sessio
     .from('teacher_student_attendance')
     .upsert(rows, { onConflict: 'student_id,week_sunday' });
   assertNoError(error, errCtx);
+  return { updatedCount: editableIds.length, skippedSettledCount: settledSet.size };
 }
 
 export async function clearStudentAttendanceWeek(studentId, weekSunday) {
@@ -1077,16 +1104,38 @@ export async function loadMyNotifications(limit = 60) {
   const sb = reqClient();
   const memberId = state.activeMember?.id || null;
   const role = state.role || 'teacher';
+  const fetchLimit = Math.max(limit * 4, 200);
 
   const nRes = await sb
     .from('teacher_notifications')
     .select('*')
     .order('created_at', { ascending: false })
-    .limit(limit);
+    .limit(fetchLimit);
   assertNoError(nRes.error, '알림 목록 조회 실패');
 
   const rawNotifs = nRes.data || [];
-  const notifIds = rawNotifs.map((n) => n.id);
+  const filtered = rawNotifs
+    .filter((n) => {
+      if (n.target_role === 'admin' && role !== 'admin') return false;
+      if (n.target_role === 'teacher' && role !== 'teacher') return false;
+      if (n.target_role === 'selected') {
+        if (!memberId || !Array.isArray(n.target_member_ids)) return false;
+        return n.target_member_ids.includes(memberId);
+      }
+      // 내가 직접 작성한 새 글 알림은 굳이 본인에게 미확인으로 노출하지 않음 (직접 푸시는 본인 포함 확인 가능)
+      if (
+        n.event_type !== 'manual_push' &&
+        n.source_member_id &&
+        memberId &&
+        n.source_member_id === memberId
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .slice(0, limit);
+
+  const notifIds = filtered.map((n) => n.id);
   let readRows = [];
   if (memberId && notifIds.length > 0) {
     const rRes = await sb
@@ -1099,26 +1148,7 @@ export async function loadMyNotifications(limit = 60) {
   }
 
   const readSet = new Set(readRows.map((r) => r.notification_id));
-  const items = rawNotifs.filter((n) => {
-    if (n.target_role === 'admin' && role !== 'admin') return false;
-    if (n.target_role === 'teacher' && role !== 'teacher') return false;
-    if (n.target_role === 'selected') {
-      if (!memberId || !Array.isArray(n.target_member_ids)) return false;
-      return n.target_member_ids.includes(memberId);
-    }
-    // 내가 직접 작성한 새 글 알림은 굳이 본인에게 미확인으로 노출하지 않음 (직접 푸시는 본인 포함 확인 가능)
-    if (
-      n.event_type !== 'manual_push' &&
-      n.source_member_id &&
-      memberId &&
-      n.source_member_id === memberId
-    ) {
-      return false;
-    }
-    return true;
-  });
-
-  return items.map((n) => ({
+  return filtered.map((n) => ({
     ...n,
     is_read: readSet.has(n.id),
   }));

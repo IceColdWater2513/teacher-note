@@ -13,6 +13,7 @@ import {
   loadAllBibleReading,
   loadAllStudentAttendance,
   loadGraduatedStudents,
+  loadStudentById,
   restoreGraduatedStudent,
   upsertStudent,
 } from '../services/db-service.js';
@@ -272,6 +273,7 @@ export async function renderStudentsView(container, params) {
       <div class="toolbar">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-st-back">목록으로</button>
         <button type="button" class="btn btn-sm" id="btn-st-edit">정보 수정</button>
+        ${!st.is_active && isAdmin() ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-st-restore">재학 복구 ${adminBadgeHtml('임원')}</button>` : ''}
         ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" id="btn-st-del">삭제 ${adminBadgeHtml('임원')}</button>` : ''}
       </div>
 
@@ -430,15 +432,36 @@ export async function renderStudentsView(container, params) {
       navigateTo('students');
     });
     container.querySelector('#btn-st-edit')?.addEventListener('click', () => {
-      openStudentModal(st, () => renderStudentsView(container, new URLSearchParams({ id: st.id })));
+      openStudentModal(st, async () => {
+        if (!st.is_active) {
+          const updated = await loadStudentById(st.id).catch(() => null);
+          if (updated) {
+            renderDetail(updated);
+            return;
+          }
+        }
+        renderStudentsView(container, new URLSearchParams({ id: st.id }));
+      });
+    });
+    container.querySelector('#btn-st-restore')?.addEventListener('click', async (e) => {
+      if (!window.confirm(`${st.name} 학생을 재학 명단으로 복구할까요?`)) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        await restoreGraduatedStudent(st.id);
+        showToast(`${st.name} 학생이 재학 명단으로 복구되었습니다.`, 'success');
+        navigateTo('students', { id: st.id });
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
     });
     container.querySelector('#btn-st-del')?.addEventListener('click', async () => {
       if (!window.confirm(`${st.name} 학생을 삭제할까요? 연결된 출석/심방 기록도 함께 삭제됩니다.`)) return;
       try {
         await deleteStudent(st.id);
         showToast('학생이 삭제되었습니다.', 'info');
-        selectedId = '';
-        await renderStudentsView(container, new URLSearchParams());
+        navigateTo('students');
       } catch (err) {
         showToast(err.message, 'error');
       }
