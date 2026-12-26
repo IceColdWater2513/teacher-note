@@ -83,9 +83,16 @@ export async function renderNoticesView(container) {
     const lessonBox = (label, sun, isCurrent = false) => {
       const row = lessonsMap.get(sun);
       return `
-        <div class="lesson-box ${isCurrent ? 'current' : ''}">
+        <div
+          class="lesson-box lesson-box-clickable ${isCurrent ? 'current' : ''}"
+          role="button"
+          tabindex="0"
+          data-open-lesson="${sun}"
+          title="클릭하여 확대 보기"
+        >
           <div class="row-between">
             <strong>${label} (${sun})</strong>
+            <span class="meta-line lesson-zoom-hint">확대</span>
           </div>
           <div class="meta-line"><strong>공과:</strong> ${escapeHtml(row?.lesson_title || '미등록')}</div>
           <div class="meta-line" style="white-space:pre-wrap;"><strong>암송:</strong> ${escapeHtml(row?.memory_verse || '미등록')}</div>
@@ -223,6 +230,17 @@ export async function renderNoticesView(container) {
         input.focus();
         input.setSelectionRange(searchQuery.length, searchQuery.length);
       }
+    });
+
+    container.querySelectorAll('[data-open-lesson]').forEach((box) => {
+      const open = () => openLessonZoomViewer(box.dataset.openLesson, lessonsMap, { prevSun, thisSun, nextSun });
+      box.addEventListener('click', open);
+      box.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
     });
 
     container.querySelector('#btn-new-notice')?.addEventListener('click', () => {
@@ -557,6 +575,134 @@ function openPinOrderModal(pinnedNotices, onSaved) {
   };
 
   renderModalList();
+}
+
+function openLessonZoomViewer(initialSun, lessonsMap, { prevSun, thisSun, nextSun }) {
+  document.getElementById('lesson-zoom-viewer')?.remove();
+
+  let currentSun = initialSun;
+  let scalePct = 100; // 100 ~ 220
+
+  const getWeekLabel = (sun) => {
+    if (sun === prevSun) return '지난주';
+    if (sun === thisSun) return '이번주';
+    if (sun === nextSun) return '다음주';
+    return '주일';
+  };
+
+  const backdrop = document.createElement('div');
+  backdrop.id = 'lesson-zoom-viewer';
+  backdrop.className = 'lightbox-backdrop lesson-viewer-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.setAttribute('aria-label', '공과제목 및 암송 확대 보기');
+
+  const prevOverflow = document.body.style.overflow;
+  document.body.style.overflow = 'hidden';
+
+  const onKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeViewer();
+    } else if (e.key === '+' || e.key === '=') {
+      scalePct = Math.min(220, scalePct + 20);
+      renderViewer();
+    } else if (e.key === '-') {
+      scalePct = Math.max(100, scalePct - 20);
+      renderViewer();
+    } else if (e.key === '0') {
+      scalePct = 100;
+      renderViewer();
+    } else if (e.key === 'ArrowLeft') {
+      currentSun = addDays(currentSun, -7);
+      renderViewer();
+    } else if (e.key === 'ArrowRight') {
+      currentSun = addDays(currentSun, 7);
+      renderViewer();
+    }
+  };
+
+  const closeViewer = () => {
+    backdrop.remove();
+    document.body.style.overflow = prevOverflow;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('hashchange', closeViewer);
+  };
+
+  const renderViewer = () => {
+    const row = lessonsMap.get(currentSun);
+    const title = row?.lesson_title || '미등록';
+    const verse = row?.memory_verse || '미등록';
+    const label = getWeekLabel(currentSun);
+    const fontMult = scalePct / 100;
+
+    backdrop.innerHTML = `
+      <div class="lightbox-topbar">
+        <div class="lightbox-title">${escapeHtml(label)} (${escapeHtml(currentSun)}) 공과 · 암송</div>
+        <div class="lightbox-actions">
+          <button type="button" class="lightbox-btn" data-lv-zoom="out" ${scalePct <= 100 ? 'disabled' : ''}>−</button>
+          <button type="button" class="lightbox-btn lightbox-zoom-label" data-lv-zoom="reset" title="기본 크기">${scalePct}%</button>
+          <button type="button" class="lightbox-btn" data-lv-zoom="in" ${scalePct >= 220 ? 'disabled' : ''}>+</button>
+          <button type="button" class="lightbox-btn" data-lv-copy>복사</button>
+          <button type="button" class="lightbox-btn lightbox-close-btn" data-lv-close>닫기</button>
+        </div>
+      </div>
+      <div class="lesson-viewer-stage" data-lv-stage>
+        <div class="lesson-viewer-card">
+          <div class="lesson-viewer-nav">
+            <button type="button" class="btn btn-secondary btn-sm" data-lv-week="${addDays(currentSun, -7)}">이전 주</button>
+            <span class="lesson-viewer-week">${escapeHtml(label)} · ${escapeHtml(currentSun)}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-lv-week="${addDays(currentSun, 7)}">다음 주</button>
+          </div>
+          <div class="lesson-viewer-section">
+            <div class="lesson-viewer-label">공과제목</div>
+            <div class="lesson-viewer-title" style="font-size:${(1.55 * fontMult).toFixed(2)}rem;">${escapeHtml(title)}</div>
+          </div>
+          <div class="lesson-viewer-section lesson-viewer-verse-wrap">
+            <div class="lesson-viewer-label">암송 구절</div>
+            <div class="lesson-viewer-verse" style="font-size:${(1.35 * fontMult).toFixed(2)}rem;">${escapeHtml(verse)}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    backdrop.querySelector('[data-lv-close]')?.addEventListener('click', closeViewer);
+    backdrop.querySelector('[data-lv-zoom="out"]')?.addEventListener('click', () => {
+      scalePct = Math.max(100, scalePct - 20);
+      renderViewer();
+    });
+    backdrop.querySelector('[data-lv-zoom="reset"]')?.addEventListener('click', () => {
+      scalePct = 100;
+      renderViewer();
+    });
+    backdrop.querySelector('[data-lv-zoom="in"]')?.addEventListener('click', () => {
+      scalePct = Math.min(220, scalePct + 20);
+      renderViewer();
+    });
+    backdrop.querySelectorAll('[data-lv-week]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentSun = btn.dataset.lvWeek;
+        renderViewer();
+      });
+    });
+    backdrop.querySelector('[data-lv-copy]')?.addEventListener('click', async () => {
+      const text = `[${label} ${currentSun}]\n공과: ${title}\n암송: ${verse}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('공과제목·암송이 복사되었습니다.', 'success');
+      } catch {
+        showToast('복사에 실패했습니다.', 'error');
+      }
+    });
+    backdrop.querySelector('[data-lv-stage]')?.addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeViewer();
+    });
+  };
+
+  renderViewer();
+  document.body.appendChild(backdrop);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('hashchange', closeViewer);
 }
 
 function openLessonsModal(lessonsMap, onSaved) {
