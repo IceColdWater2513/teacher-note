@@ -83,10 +83,52 @@ async function renderCurrent() {
   }
 }
 
+function installMobileKeyboardWatcher() {
+  const isTextInput = (el) => {
+    if (!el) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag !== 'INPUT') return false;
+    const t = (el.type || 'text').toLowerCase();
+    return !['checkbox', 'radio', 'file', 'button', 'submit', 'reset', 'range', 'color'].includes(t);
+  };
+
+  let blurTimer = null;
+  document.addEventListener('focusin', (e) => {
+    if (window.innerWidth > 767) return;
+    if (isTextInput(e.target)) {
+      if (blurTimer) { window.clearTimeout(blurTimer); blurTimer = null; }
+      document.body.classList.add('keyboard-open');
+    }
+  });
+  document.addEventListener('focusout', () => {
+    if (blurTimer) window.clearTimeout(blurTimer);
+    blurTimer = window.setTimeout(() => {
+      if (!isTextInput(document.activeElement)) {
+        document.body.classList.remove('keyboard-open');
+      }
+    }, 120);
+  });
+
+  if (window.visualViewport) {
+    const baseHeight = window.innerHeight;
+    window.visualViewport.addEventListener('resize', () => {
+      if (window.innerWidth > 767) {
+        document.body.classList.remove('keyboard-open');
+        return;
+      }
+      const shrunk = baseHeight - window.visualViewport.height > 140;
+      if (shrunk) document.body.classList.add('keyboard-open');
+      else if (!isTextInput(document.activeElement)) document.body.classList.remove('keyboard-open');
+    });
+  }
+}
+
 async function bootstrap() {
   // 페이지 로드 시 알림 권한 요청은 절대 호출하지 않음 (버튼 클릭 전용)
   registerServiceWorker();
   installPhotoLightboxDelegation();
+  installMobileKeyboardWatcher();
 
   onRouteChange(({ tab, params }) => {
     if (typeof state.beforeRouteLeave === 'function') {

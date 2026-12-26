@@ -9,7 +9,24 @@ export const state = {
   currentTab: 'notices',
   routeParams: new URLSearchParams(),
   beforeRouteLeave: null,
+  activeYear: 2027,
+  siteTitle: '2027 중고등부 교사수첩',
+  isDefaultPin: false,
 };
+
+export function setAppSettings(settings) {
+  if (!settings) return;
+  const yr = Number(settings.active_year);
+  if (Number.isInteger(yr) && yr >= 2024 && yr <= 2100) {
+    state.activeYear = yr;
+  }
+  state.siteTitle =
+    (settings.site_title && String(settings.site_title).trim()) ||
+    `${state.activeYear} 중고등부 교사수첩`;
+  if (typeof document !== 'undefined') {
+    document.title = state.siteTitle;
+  }
+}
 
 export function resetAuthState() {
   state.session = null;
@@ -20,6 +37,7 @@ export function resetAuthState() {
   state.membersById = new Map();
   state.studentsById = new Map();
   state.beforeRouteLeave = null;
+  state.isDefaultPin = false;
 }
 
 export function setDirectoryCache(members, students) {

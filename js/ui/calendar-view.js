@@ -44,9 +44,11 @@ export async function renderCalendarView(container) {
   ]);
 
   const today = getTodayStr();
-  let viewYear = today.startsWith('2027-') ? 2027 : 2027;
-  let viewMonth = today.startsWith('2027-') ? Number(today.slice(5, 7)) : 1;
-  let selectedDate = today.startsWith('2027-') ? today : '2027-01-03';
+  const activeYr = state.activeYear || 2027;
+  const activePrefix = `${activeYr}-`;
+  let viewYear = activeYr;
+  let viewMonth = today.startsWith(activePrefix) ? Number(today.slice(5, 7)) : 1;
+  let selectedDate = today.startsWith(activePrefix) ? today : (getSundays2027()[0] || `${activeYr}-01-01`);
   let tagFilter = 'ALL';
 
   const thisSun = getCurrentWeekSunday();

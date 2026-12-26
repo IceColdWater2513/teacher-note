@@ -109,11 +109,15 @@ export async function renderBibleView(container, params) {
       return true;
     });
 
-    // 전체 통계 분모: 2027-01-01 ~ 오늘까지 경과 일수 (최소 1일)
+    // 전체 통계 분모: 기준 연도 1월 1일 ~ 오늘까지 경과 일수 (최소 1일)
+    const activeYr = state.activeYear || 2027;
     const today = getTodayStr();
-    const start2027 = new Date('2027-01-01T00:00:00Z');
-    const nowD = new Date((today < '2027-01-01' ? '2027-01-01' : today) + 'T00:00:00Z');
-    const elapsedDays = Math.max(1, Math.floor((nowD - start2027) / 86400000) + 1);
+    const yrStartStr = `${activeYr}-01-01`;
+    const yrEndStr = `${activeYr}-12-31`;
+    const clampedToday = today < yrStartStr ? yrStartStr : today > yrEndStr ? yrEndStr : today;
+    const startYearDate = new Date(yrStartStr + 'T00:00:00Z');
+    const nowD = new Date(clampedToday + 'T00:00:00Z');
+    const elapsedDays = Math.max(1, Math.floor((nowD - startYearDate) / 86400000) + 1);
 
     const bodyEl = container.querySelector('#bible-body');
     if (!bodyEl) return;
@@ -231,7 +235,7 @@ export async function renderBibleView(container, params) {
 
       bodyEl.innerHTML = `
         <section class="card">
-          <h3 class="card-title">전체 요약 (2027년 경과 ${elapsedDays}일 기준)</h3>
+          <h3 class="card-title">전체 요약 (${activeYr}년 경과 ${elapsedDays}일 기준)</h3>
           <p class="card-desc">총 읽기 누적: <strong>${totalReadsAll}회</strong> · 전체 평균 읽기율: <strong>${overallPct}%</strong> · 기록된 날짜 수: ${allTrackedDates.size}일</p>
         </section>
 

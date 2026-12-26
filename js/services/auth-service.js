@@ -1,6 +1,6 @@
 import { getSupabase } from '../core/supabase-client.js';
 import { storage, STORAGE_KEYS } from '../core/storage.js';
-import { resetAuthState, state } from '../core/state.js';
+import { resetAuthState, setAppSettings, state } from '../core/state.js';
 
 async function extractFunctionError(error, fallbackMessage) {
   if (!error) return fallbackMessage;
@@ -36,6 +36,9 @@ export async function fetchMemberList() {
   }
 
   const list = Array.isArray(data?.members) ? data.members : [];
+  if (data?.active_year || data?.site_title) {
+    setAppSettings({ active_year: data.active_year, site_title: data.site_title });
+  }
   storage.setJson(STORAGE_KEYS.MEMBERS_CACHE, list);
   return list;
 }
@@ -118,7 +121,7 @@ export async function restoreAutoLogin() {
   return true;
 }
 
-export async function loginWithMember(memberId, password) {
+export async function loginWithMember(memberId, pin) {
   const supabase = getSupabase();
   if (!supabase) {
     throw new Error('Supabase 연결 설정(js/config.js)을 먼저 완료해 주세요.');
@@ -128,7 +131,7 @@ export async function loginWithMember(memberId, password) {
     body: {
       action: 'login',
       member_id: memberId,
-      password,
+      pin: String(pin || '').trim(),
     },
   });
 
@@ -164,10 +167,58 @@ export async function loginWithMember(memberId, password) {
   state.session = sessionData.session;
   state.role = verifiedRole;
   state.activeMember = activeMember;
+  state.isDefaultPin = Boolean(data.is_default_pin);
   storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, activeMember);
   storage.set(STORAGE_KEYS.LAST_MEMBER_ID, activeMember.id);
 
-  return { role: verifiedRole, member: activeMember };
+  return {
+    role: verifiedRole,
+    member: activeMember,
+    isDefaultPin: Boolean(data.is_default_pin),
+  };
+}
+
+export async function changeMyPin(memberId, currentPin, newPin) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase 연결이 필요합니다.');
+  const { data, error } = await supabase.functions.invoke('teacher-login', {
+    body: {
+      action: 'change_pin',
+      member_id: memberId,
+      current_pin: String(currentPin || '').trim(),
+      new_pin: String(newPin || '').trim(),
+    },
+  });
+  if (error) {
+    throw new Error(await extractFunctionError(error, '비밀번호 변경에 실패했습니다.'));
+  }
+  state.isDefaultPin = Boolean(data?.is_default_pin);
+  return data;
+}
+
+export async function resetMemberPin(memberId) {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Supabase 연결이 필요합니다.');
+  const { data, error } = await supabase.functions.invoke('teacher-login', {
+    body: {
+      action: 'reset_pin',
+      member_id: memberId,
+    },
+  });
+  if (error) {
+    throw new Error(await extractFunctionError(error, '비밀번호 초기화에 실패했습니다.'));
+  }
+  return data;
+}
+
+export async function listMemberPinStatuses() {
+  const supabase = getSupabase();
+  if (!supabase) return new Map();
+  const { data, error } = await supabase.functions.invoke('teacher-login', {
+    body: { action: 'list_pin_statuses' },
+  });
+  if (error || !Array.isArray(data?.statuses)) return new Map();
+  return new Map(data.statuses.map((r) => [r.member_id, r]));
 }
 
 // 반드시 local 범위로만 로그아웃 (다른 교사 기기 세션 유지)

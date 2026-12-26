@@ -114,7 +114,7 @@ export async function renderAttendanceView(container, params) {
     ? params.get('week')
     : defaultWeek;
   let selectedClass = params.get('class') || myClass || 'ALL';
-  let selectedYear = '2027';
+  let selectedYear = String(state.activeYear || 2027);
 
   container.innerHTML = `<div class="card"><p class="card-desc">출석부 데이터를 불러오는 중...</p></div>`;
 
@@ -911,8 +911,9 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
     const isMulti = activeItems.length > 1;
     const totalCols = 1 + weeks.length * activeItems.length;
 
+    const activeYr = state.activeYear || 2027;
     const fmtMatrixColDate = (w) =>
-      w.startsWith('2027-') ? w.slice(5).replace('-', '/') : w.slice(2).replaceAll('-', '/');
+      w.startsWith(`${activeYr}-`) ? w.slice(5).replace('-', '/') : w.slice(2).replaceAll('-', '/');
 
     const headHtml = isMulti
       ? `<tr>
@@ -990,7 +991,7 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
               <option value="Q2" ${rangeKey === 'Q2' ? 'selected' : ''}>4~6월</option>
               <option value="Q3" ${rangeKey === 'Q3' ? 'selected' : ''}>7~9월</option>
               <option value="Q4" ${rangeKey === 'Q4' ? 'selected' : ''}>10~12월</option>
-              <option value="ALL" ${rangeKey === 'ALL' ? 'selected' : ''}>2027 전체</option>
+              <option value="ALL" ${rangeKey === 'ALL' ? 'selected' : ''}>${activeYr} 전체</option>
             </select>
           </div>
         </div>
@@ -1704,7 +1705,7 @@ function renderStaffFinance(bodyEl, ctx) {
       <div class="card-header">
         <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">${selectedYear}년 교사회비 현황표 (연간)</h3></div>
         <select id="dues-year-sel">
-          ${['2026', '2027', '2028'].map((y) => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}년</option>`).join('')}
+          ${[String((state.activeYear || 2027) - 1), String(state.activeYear || 2027), String((state.activeYear || 2027) + 1)].map((y) => `<option value="${y}" ${y === selectedYear ? 'selected' : ''}>${y}년</option>`).join('')}
         </select>
       </div>
       <p class="card-desc" style="margin-bottom:8px;">

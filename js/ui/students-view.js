@@ -62,9 +62,13 @@ export async function renderStudentsView(container, params) {
   let classFilter = params.get('class') || savedFilter.classFilter || myClass || 'ALL';
   let gradeFilter = savedFilter.gradeFilter || 'ALL';
 
+  const activeYr = state.activeYear || 2027;
   const today = getTodayStr();
-  const start2027 = new Date('2027-01-01T00:00:00Z');
-  const nowD = new Date((today < '2027-01-01' ? '2027-01-01' : today) + 'T00:00:00Z');
+  const yrStartStr = `${activeYr}-01-01`;
+  const yrEndStr = `${activeYr}-12-31`;
+  const clampedToday = today < yrStartStr ? yrStartStr : today > yrEndStr ? yrEndStr : today;
+  const start2027 = new Date(yrStartStr + 'T00:00:00Z');
+  const nowD = new Date(clampedToday + 'T00:00:00Z');
   const elapsedDays = Math.max(1, Math.floor((nowD - start2027) / 86400000) + 1);
 
   const render = () => {

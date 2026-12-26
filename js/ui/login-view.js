@@ -1,3 +1,4 @@
+import { state } from '../core/state.js';
 import {
   fetchMemberList,
   getLastSelectedMemberId,
@@ -20,8 +21,8 @@ export async function renderLoginView(root, { onLoginSuccess }) {
   root.innerHTML = `
     <main class="login-shell">
       <section class="login-card">
-        <h1 class="login-title">2027 중고등부 교사수첩</h1>
-        <p class="login-subtitle">이름을 선택하고 공용 비밀번호를 입력해 주세요.</p>
+        <h1 class="login-title" id="login-brand-title">${escapeHtml(state.siteTitle || '2027 중고등부 교사수첩')}</h1>
+        <p class="login-subtitle">이름을 선택하고 <strong>숫자 4자리 비밀번호(PIN)</strong>를 입력해 주세요.<br>초기 비밀번호는 <strong>0000</strong>이며, 로그인 후 <strong>설정·알림</strong>에서 변경할 수 있습니다.</p>
 
         ${
           !configured
@@ -43,13 +44,16 @@ export async function renderLoginView(root, { onLoginSuccess }) {
           </div>
 
           <div class="field">
-            <label for="shared-password">공용 비밀번호</label>
+            <label for="shared-password">4자리 숫자 비밀번호 (PIN)</label>
             <input
               id="shared-password"
               name="password"
               type="password"
-              autocomplete="current-password"
-              placeholder="비밀번호 입력"
+              inputmode="numeric"
+              pattern="[0-9]{4}"
+              maxlength="4"
+              autocomplete="one-time-code"
+              placeholder="숫자 4자리 (초기 0000)"
               required
               ${configured ? '' : 'disabled'}
             >
@@ -78,6 +82,8 @@ export async function renderLoginView(root, { onLoginSuccess }) {
 
   try {
     const members = await fetchMemberList();
+    const titleEl = root.querySelector('#login-brand-title');
+    if (titleEl && state.siteTitle) titleEl.textContent = state.siteTitle;
     if (!members.length) {
       selectEl.innerHTML = `<option value="">등록된 교사 명단이 없습니다</option>`;
       submitEl.disabled = true;
@@ -103,15 +109,15 @@ export async function renderLoginView(root, { onLoginSuccess }) {
     errEl.hidden = true;
 
     const memberId = selectEl.value.trim();
-    const password = pwEl.value.trim();
+    const pin = pwEl.value.trim();
 
     if (!memberId) {
       showError('교사 이름을 선택해 주세요.');
       selectEl.focus();
       return;
     }
-    if (!password) {
-      showError('공용 비밀번호를 입력해 주세요.');
+    if (!/^\d{4}$/.test(pin)) {
+      showError('숫자 4자리 비밀번호(PIN)를 입력해 주세요. (초기 비밀번호: 0000)');
       pwEl.focus();
       return;
     }
@@ -120,7 +126,7 @@ export async function renderLoginView(root, { onLoginSuccess }) {
     submitEl.textContent = '확인 중...';
 
     try {
-      const { member } = await loginWithMember(memberId, password);
+      const { member, isDefaultPin } = await loginWithMember(memberId, pin);
       if (
         isPushSupported() &&
         Notification.permission === 'default' &&
@@ -136,7 +142,11 @@ export async function renderLoginView(root, { onLoginSuccess }) {
       } else {
         await syncPushSubscriptionIfActive(member.id);
       }
-      showToast(`${member.display_name} 선생님 로그인 완료`, 'success');
+      if (isDefaultPin) {
+        showToast(`${member.display_name}T 로그인 완료 — 설정·알림 탭에서 0000 비밀번호를 변경해 주세요.`, 'info', 4800);
+      } else {
+        showToast(`${member.display_name} 선생님 로그인 완료`, 'success');
+      }
       onLoginSuccess();
     } catch (err) {
       showError(err.message || '로그인에 실패했습니다.');

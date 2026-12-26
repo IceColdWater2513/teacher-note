@@ -1,4 +1,5 @@
 // KST(UTC+9) 기준 날짜/주차/나이/묵상순번 유틸리티
+import { state } from './state.js';
 
 export function getKstNow() {
   const now = new Date();
@@ -38,21 +39,31 @@ export function getCurrentWeekSunday() {
   return getWeekSundayForDate(getTodayStr());
 }
 
-// 2027년 전체 주일 목록 (2027-01-03 ~ 2027-12-26)
-export function getSundays2027() {
+// 지정 연도 전체 주일 목록 (기본: state.activeYear)
+export function getSundaysForYear(year = state.activeYear || 2027) {
+  const y = Number(year) || 2027;
+  const jan1 = new Date(Date.UTC(y, 0, 1));
+  const offsetToSun = (7 - jan1.getUTCDay()) % 7;
+  const firstSun = new Date(Date.UTC(y, 0, 1 + offsetToSun));
+  const endYmd = `${y}-12-31`;
   const list = [];
-  let cur = '2027-01-03';
-  while (cur <= '2027-12-31') {
+  let cur = formatYmd(firstSun);
+  while (cur <= endYmd) {
     list.push(cur);
     cur = addDays(cur, 7);
   }
   return list;
 }
 
-// 2027년 시작부터 '이번 주 주일'까지 (출석 미입력 경고 검사 대상 주일)
+// 하위 호환 별칭 (현재 기준 연도 state.activeYear의 전체 주일 반환)
+export function getSundays2027() {
+  return getSundaysForYear(state.activeYear || 2027);
+}
+
+// 기준 연도 시작부터 '이번 주 주일'까지 (출석 미입력 경고 검사 대상 주일)
 export function getElapsedSundays2027(includeCurrent = true) {
   const currentSun = getCurrentWeekSunday();
-  const all = getSundays2027();
+  const all = getSundaysForYear(state.activeYear || 2027);
   if (includeCurrent) {
     return all.filter((s) => s <= currentSun);
   }

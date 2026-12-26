@@ -1,5 +1,10 @@
 import { state } from '../core/state.js';
-import { signOutLocal } from '../services/auth-service.js';
+import {
+  changeMyPin,
+  listMemberPinStatuses,
+  resetMemberPin,
+  signOutLocal,
+} from '../services/auth-service.js';
 import {
   disablePushNotifications,
   enablePushNotifications,
@@ -12,13 +17,15 @@ import {
 } from '../services/push-service.js';
 import { adminBadgeHtml, escapeHtml, isAdmin, showToast } from './components.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
+import { renderSettingsExcelAndRollover } from './settings-excel.js';
 
 export async function renderSettingsView(container, { onLogout }) {
   const memberName = escapeHtml(state.activeMember?.display_name || '교사');
   const iosNeedsInstall = isIosDevice() && !isStandalonePwa();
-  let subInfo = isAdmin()
-    ? await loadSubscribedMemberIds()
-    : { loaded: false, memberIds: new Set() };
+  let [subInfo, pinStatusMap] = await Promise.all([
+    isAdmin() ? loadSubscribedMemberIds() : Promise.resolve({ loaded: false, memberIds: new Set() }),
+    isAdmin() ? listMemberPinStatuses() : Promise.resolve(new Map()),
+  ]);
 
   container.innerHTML = `
     <section class="card card-strong">
@@ -36,6 +43,64 @@ export async function renderSettingsView(container, { onLogout }) {
       </div>
       <p class="meta-line">※ 로그아웃 및 사용자 변경은 현재 기기에서만 해제되며 다른 교사 기기 로그인은 유지됩니다.</p>
     </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h3 class="card-title">내 4자리 비밀번호(PIN) 변경</h3>
+      </div>
+      ${
+        state.isDefaultPin
+          ? `<div class="alert alert-warning">현재 초기 비밀번호(<strong>0000</strong>)를 사용 중입니다. 본인만의 숫자 4자리로 변경해 주세요.</div>`
+          : ''
+      }
+      <form id="pin-change-form">
+        <div class="form-grid-2">
+          <div class="field">
+            <label for="pin-cur">현재 비밀번호 (4자리)</label>
+            <input id="pin-cur" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="현재 숫자 4자리 (초기 0000)">
+          </div>
+          <div class="field">
+            <label for="pin-new">새 비밀번호 (4자리)</label>
+            <input id="pin-new" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="새 숫자 4자리">
+          </div>
+        </div>
+        <div class="field">
+          <label for="pin-confirm">새 비밀번호 확인 (4자리)</label>
+          <input id="pin-confirm" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required placeholder="새 숫자 4자리 다시 입력">
+        </div>
+        <button type="submit" class="btn btn-sm" id="btn-pin-change">비밀번호 변경</button>
+      </form>
+    </section>
+
+    ${
+      isAdmin()
+        ? `
+      <section class="card card-admin">
+        <div class="card-header">
+          <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사 비밀번호(PIN) 0000 초기화</h3></div>
+        </div>
+        <p class="card-desc" style="margin-bottom:8px;">비밀번호를 잊어버린 교사의 PIN을 초기값(<strong>0000</strong>)으로 초기화합니다.</p>
+        <div class="push-member-grid" id="pin-reset-grid">
+          ${state.members
+            .map((m) => {
+              const st = pinStatusMap.get(m.id);
+              const isDef = !st || st.is_default_pin;
+              return `
+                <div class="list-row row-between" style="padding:7px 9px;">
+                  <div>
+                    <strong>${escapeHtml(m.display_name)}T</strong>
+                    <span class="badge ${isDef ? 'badge-warning' : 'badge-success'}" style="margin-left:4px;">${isDef ? '초기(0000)' : '변경됨'}</span>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-xs" data-pin-reset="${m.id}" data-pin-name="${escapeHtml(m.display_name)}">초기화</button>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+      </section>
+    `
+        : ''
+    }
 
     <section class="card">
       <div class="card-header">
@@ -79,6 +144,8 @@ export async function renderSettingsView(container, { onLogout }) {
     `
         : ''
     }
+
+    <div id="settings-excel-mount"></div>
   `;
 
   const doSignOut = async () => {
@@ -89,6 +156,58 @@ export async function renderSettingsView(container, { onLogout }) {
 
   container.querySelector('#btn-switch-user')?.addEventListener('click', doSignOut);
   container.querySelector('#btn-logout')?.addEventListener('click', doSignOut);
+
+  container.querySelector('#pin-change-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cur = container.querySelector('#pin-cur').value.trim();
+    const next = container.querySelector('#pin-new').value.trim();
+    const conf = container.querySelector('#pin-confirm').value.trim();
+    const btn = container.querySelector('#btn-pin-change');
+
+    if (!/^\d{4}$/.test(cur) || !/^\d{4}$/.test(next)) {
+      showToast('비밀번호는 숫자 4자리로 입력해 주세요.', 'error');
+      return;
+    }
+    if (next !== conf) {
+      showToast('새 비밀번호와 확인 입력이 일치하지 않습니다.', 'error');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = '변경 중...';
+    try {
+      await changeMyPin(state.activeMember?.id, cur, next);
+      showToast('비밀번호가 변경되었습니다.', 'success');
+      await renderSettingsView(container, { onLogout });
+    } catch (err) {
+      showToast(err.message, 'error', 3600);
+      btn.disabled = false;
+      btn.textContent = '비밀번호 변경';
+    }
+  });
+
+  container.querySelectorAll('[data-pin-reset]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const mid = btn.dataset.pinReset;
+      const mname = btn.dataset.pinName || '교사';
+      if (!window.confirm(`${mname}T의 비밀번호(PIN)를 초기값 '0000'으로 초기화할까요?`)) return;
+      btn.disabled = true;
+      try {
+        await resetMemberPin(mid);
+        showToast(`${mname}T 비밀번호가 0000으로 초기화되었습니다.`, 'success');
+        await renderSettingsView(container, { onLogout });
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  renderSettingsExcelAndRollover(container.querySelector('#settings-excel-mount'), {
+    onReloadSettings: () => {
+      // 기준 연도 변경 시 헤더까지 함께 갱신되도록 hashchange 재실행
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    },
+  });
 
   const statusEl = container.querySelector('#push-status');
   const enableBtn = container.querySelector('#btn-enable-push');

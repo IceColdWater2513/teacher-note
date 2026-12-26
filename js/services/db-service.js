@@ -1,5 +1,5 @@
 import { getSupabase } from '../core/supabase-client.js';
-import { setDirectoryCache, state } from '../core/state.js';
+import { setAppSettings, setDirectoryCache, state } from '../core/state.js';
 import { storage, STORAGE_KEYS } from '../core/storage.js';
 
 function reqClient() {
@@ -32,7 +32,7 @@ async function fetchAllPages(buildQuery, errorCtx, pageSize = 1000) {
 // =====================================================================
 export async function loadDirectories() {
   const sb = reqClient();
-  const [mRes, sRes] = await Promise.all([
+  const [mRes, sRes, cfgRes] = await Promise.all([
     sb
       .from('teacher_members')
       .select('*')
@@ -46,11 +46,139 @@ export async function loadDirectories() {
       .order('class_name', { ascending: true })
       .order('grade', { ascending: true })
       .order('name', { ascending: true }),
+    sb
+      .from('teacher_app_settings')
+      .select('*')
+      .eq('id', 'default')
+      .maybeSingle(),
   ]);
   assertNoError(mRes.error, '교사 목록 조회 실패');
   assertNoError(sRes.error, '학생 목록 조회 실패');
+  if (!cfgRes.error && cfgRes.data) {
+    setAppSettings(cfgRes.data);
+  }
   setDirectoryCache(mRes.data || [], sRes.data || []);
   return { members: mRes.data || [], students: sRes.data || [] };
+}
+
+export async function saveAppSettings({ active_year, site_title }) {
+  const sb = reqClient();
+  const yr = Number(active_year) || 2027;
+  const title = String(site_title || `${yr} 중고등부 교사수첩`).trim();
+  const { data, error } = await sb
+    .from('teacher_app_settings')
+    .upsert(
+      {
+        id: 'default',
+        active_year: yr,
+        site_title: title,
+        updated_by_member_id: state.activeMember?.id || null,
+      },
+      { onConflict: 'id' },
+    )
+    .select()
+    .single();
+  assertNoError(error, '연도 설정 저장 실패');
+  setAppSettings(data);
+  return data;
+}
+
+export async function seedRecurringCalendarForYear(year) {
+  const sb = reqClient();
+  const y = Number(year);
+  const existing = await fetchAllPages(
+    () =>
+      sb
+        .from('teacher_calendar_events')
+        .select('event_date, title')
+        .gte('event_date', `${y}-01-01`)
+        .lte('event_date', `${y}-12-31`)
+        .order('id', { ascending: true }),
+    '기존 일정 확인 실패',
+  );
+  const existSet = new Set(existing.map((r) => `${r.event_date}|${r.title}`));
+
+  const toInsert = [];
+  const d = new Date(Date.UTC(y, 0, 1));
+  while (d.getUTCFullYear() === y) {
+    const ymd = d.toISOString().slice(0, 10);
+    const dow = d.getUTCDay();
+    if (dow === 3) {
+      if (!existSet.has(`${ymd}|수요 교사모임`)) {
+        toInsert.push({ title: '수요 교사모임', event_date: ymd, event_time: '21:00', tag: 'teacher_meeting', memo: '정기 수요 교사모임' });
+      }
+    } else if (dow === 6) {
+      if (!existSet.has(`${ymd}|토요 기도모임`)) {
+        toInsert.push({ title: '토요 기도모임', event_date: ymd, event_time: '13:20', tag: 'teacher_meeting', memo: '정기 토요 기도모임' });
+      }
+    } else if (dow === 0) {
+      if (!existSet.has(`${ymd}|오전 교사모임`)) {
+        toInsert.push({ title: '오전 교사모임', event_date: ymd, event_time: '08:20', tag: 'teacher_meeting', memo: '정기 주일 오전 교사모임' });
+      }
+      if (!existSet.has(`${ymd}|오후 교사모임`)) {
+        toInsert.push({ title: '오후 교사모임', event_date: ymd, event_time: '14:30', tag: 'teacher_meeting', memo: '정기 주일 오후 교사모임' });
+      }
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+
+  if (toInsert.length > 0) {
+    const { error } = await sb.from('teacher_calendar_events').insert(toInsert);
+    assertNoError(error, `${y}년 정기 일정 생성 실패`);
+  }
+  return toInsert.length;
+}
+
+export async function executeYearRollover({
+  currentYear,
+  nextYear,
+  studentActions, // [{ id, action: 'promote' | 'graduate' | 'keep', nextGrade }]
+  resetClassAssignments = false,
+  seedRecurringEvents = true,
+}) {
+  const sb = reqClient();
+  let graduatedCount = 0;
+  let promotedCount = 0;
+
+  for (const item of studentActions || []) {
+    if (item.action === 'graduate') {
+      const { error } = await sb
+        .from('teacher_students')
+        .update({ is_active: false, graduated_year: Number(currentYear) })
+        .eq('id', item.id);
+      assertNoError(error, '졸업 처리 실패');
+      graduatedCount++;
+    } else if (item.action === 'promote' || resetClassAssignments) {
+      const patch = {};
+      if (item.action === 'promote' && item.nextGrade) patch.grade = item.nextGrade;
+      if (resetClassAssignments) {
+        patch.class_name = '미배정';
+        patch.team_name = '';
+        patch.assigned_member_id = null;
+      }
+      if (Object.keys(patch).length > 0) {
+        const { error } = await sb
+          .from('teacher_students')
+          .update(patch)
+          .eq('id', item.id);
+        assertNoError(error, '학년 진급 처리 실패');
+        if (item.action === 'promote') promotedCount++;
+      }
+    }
+  }
+
+  let createdEvents = 0;
+  if (seedRecurringEvents) {
+    createdEvents = await seedRecurringCalendarForYear(nextYear);
+  }
+
+  await saveAppSettings({
+    active_year: Number(nextYear),
+    site_title: `${nextYear} 중고등부 교사수첩`,
+  });
+  await loadDirectories();
+
+  return { graduatedCount, promotedCount, createdEvents };
 }
 
 // =====================================================================

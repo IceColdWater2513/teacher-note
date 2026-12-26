@@ -14,6 +14,7 @@ import {
   saveMemberPrivateNote,
   upsertMember,
 } from '../services/db-service.js';
+import { resetMemberPin } from '../services/auth-service.js';
 import { getPhotoPaths, hydratePrivateImages, uploadPrivateImage } from '../services/media-service.js';
 import {
   adminBadgeHtml,
@@ -165,6 +166,7 @@ export async function renderTeachersView(container, params) {
       <div class="toolbar">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-tm-back">목록으로</button>
         <button type="button" class="btn btn-sm" id="btn-tm-edit">정보 수정</button>
+        ${isAdmin() ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-tm-reset-pin">PIN 초기화(0000) ${adminBadgeHtml('임원')}</button>` : ''}
         ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" id="btn-tm-del">삭제 ${adminBadgeHtml('임원')}</button>` : ''}
       </div>
 
@@ -300,6 +302,19 @@ export async function renderTeachersView(container, params) {
     });
     container.querySelector('#btn-tm-edit')?.addEventListener('click', () => {
       openMemberModal(m, () => renderTeachersView(container, new URLSearchParams({ id: m.id })));
+    });
+    container.querySelector('#btn-tm-reset-pin')?.addEventListener('click', async (e) => {
+      if (!window.confirm(`${m.display_name}T의 로그인 비밀번호(PIN)를 초기값 '0000'으로 초기화할까요?`)) return;
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        await resetMemberPin(m.id);
+        showToast(`${m.display_name}T 비밀번호가 0000으로 초기화되었습니다.`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
     });
     container.querySelector('#btn-tm-del')?.addEventListener('click', async () => {
       if (!window.confirm(`${m.display_name}T 정보를 삭제할까요?`)) return;
