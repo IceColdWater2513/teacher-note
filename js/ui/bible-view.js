@@ -33,8 +33,10 @@ export async function renderBibleView(container, params) {
 
       <div class="card">
         <div class="toolbar">
-          <label for="b-date" style="font-size:0.82rem;font-weight:700;">날짜</label>
+          <button type="button" class="btn btn-secondary btn-sm" id="b-prev-week" title="이전 주">◀</button>
           <input id="b-date" type="date" value="${escapeHtml(selectedDate)}">
+          <button type="button" class="btn btn-secondary btn-sm" id="b-next-week" title="다음 주">▶</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="b-today">오늘</button>
           <select id="b-class">
             <option value="ALL" ${selectedClass === 'ALL' ? 'selected' : ''}>전체 분반</option>
             ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
@@ -56,15 +58,28 @@ export async function renderBibleView(container, params) {
         renderBody();
       });
     });
-    container.querySelector('#b-date')?.addEventListener('change', (e) => {
-      if (e.target.value) {
-        selectedDate = e.target.value;
-        const noteEl = container.querySelector('#bible-week-note');
-        if (noteEl) {
-          noteEl.textContent = `※ 주일 기준(${getWeekSundayForDate(selectedDate)})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.`;
-        }
-        renderBody();
+    const setDateAndRedraw = (nextDate) => {
+      if (!nextDate) return;
+      selectedDate = nextDate;
+      const dateInput = container.querySelector('#b-date');
+      if (dateInput) dateInput.value = selectedDate;
+      const noteEl = container.querySelector('#bible-week-note');
+      if (noteEl) {
+        noteEl.textContent = `※ 주일 기준(${getWeekSundayForDate(selectedDate)})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.`;
       }
+      renderBody();
+    };
+    container.querySelector('#b-date')?.addEventListener('change', (e) => {
+      setDateAndRedraw(e.target.value);
+    });
+    container.querySelector('#b-prev-week')?.addEventListener('click', () => {
+      setDateAndRedraw(addDays(selectedDate, -7));
+    });
+    container.querySelector('#b-next-week')?.addEventListener('click', () => {
+      setDateAndRedraw(addDays(selectedDate, 7));
+    });
+    container.querySelector('#b-today')?.addEventListener('click', () => {
+      setDateAndRedraw(getTodayStr());
     });
     container.querySelector('#b-class')?.addEventListener('change', (e) => {
       selectedClass = e.target.value;
@@ -84,15 +99,19 @@ export async function renderBibleView(container, params) {
       if (b === myClass) return 1;
       return a.localeCompare(b, 'ko');
     });
+    const activeYr = state.activeYear || 2027;
+    const activeYrPrefix = `${activeYr}-`;
     const recMap = new Map();
     const byStudent = new Map();
     const allTrackedDates = new Set();
 
     for (const r of allRecords) {
       recMap.set(`${r.student_id}_${r.read_date}`, r);
-      if (!byStudent.has(r.student_id)) byStudent.set(r.student_id, []);
-      byStudent.get(r.student_id).push(r);
-      if (r.is_read) allTrackedDates.add(r.read_date);
+      if (String(r.read_date || '').startsWith(activeYrPrefix)) {
+        if (!byStudent.has(r.student_id)) byStudent.set(r.student_id, []);
+        byStudent.get(r.student_id).push(r);
+        if (r.is_read) allTrackedDates.add(r.read_date);
+      }
     }
 
     const weekSunday = getWeekSundayForDate(selectedDate);
@@ -110,7 +129,6 @@ export async function renderBibleView(container, params) {
     });
 
     // 전체 통계 분모: 기준 연도 1월 1일 ~ 오늘까지 경과 일수 (최소 1일)
-    const activeYr = state.activeYear || 2027;
     const today = getTodayStr();
     const yrStartStr = `${activeYr}-01-01`;
     const yrEndStr = `${activeYr}-12-31`;
@@ -148,6 +166,7 @@ export async function renderBibleView(container, params) {
                     .map((d) => {
                       const rec = recMap.get(`${st.id}_${d}`);
                       const isRead = Boolean(rec?.is_read);
+                      const settled = Boolean(rec?.talent_settled);
                       if (isRead) wkCnt++;
                       return `
                         <td style="text-align:center;">
@@ -157,17 +176,19 @@ export async function renderBibleView(container, params) {
                             data-bible-sid="${st.id}"
                             data-bible-date="${d}"
                             data-bible-read="${isRead}"
-                          >${isRead ? 'O' : '-'}</button>
+                            data-bible-settled="${settled ? '1' : '0'}"
+                            ${settled ? 'disabled title="달란트 정산 완료 — 수정 불가"' : ''}
+                          >${isRead ? 'O' : '-'}${settled ? '·정산' : ''}</button>
                         </td>
                       `;
                     })
                     .join('');
                   return `
-                    <tr>
+                    <tr data-bible-row="${st.id}">
                       <td><strong>${escapeHtml(st.name)}</strong> ${st.gender ? `(${st.gender})` : ''}</td>
                       <td>${escapeHtml(st.class_name)}</td>
                       ${cells}
-                      <td style="text-align:center;font-weight:700;">${wkCnt} / 7</td>
+                      <td style="text-align:center;font-weight:700;" data-bible-sum="${st.id}">${wkCnt} / 7</td>
                     </tr>
                   `;
                 };
@@ -193,6 +214,10 @@ export async function renderBibleView(container, params) {
 
       bodyEl.querySelectorAll('[data-bible-sid]').forEach((btn) => {
         btn.addEventListener('click', async () => {
+          if (btn.dataset.bibleSettled === '1') {
+            showToast('달란트 정산이 완료된 기록은 수정할 수 없습니다.', 'info');
+            return;
+          }
           const sid = btn.dataset.bibleSid;
           const dt = btn.dataset.bibleDate;
           const nextVal = btn.dataset.bibleRead !== 'true';
@@ -206,7 +231,19 @@ export async function renderBibleView(container, params) {
             );
             if (existing) existing.is_read = nextVal;
             else allRecords.push({ student_id: sid, read_date: dt, week_sunday: ws, is_read: nextVal });
-            renderBody();
+
+            // 모바일 가로 스크롤 위치를 유지하기 위해 해당 버튼과 주간합계만 부분 갱신
+            btn.dataset.bibleRead = String(nextVal);
+            btn.classList.toggle('active', nextVal);
+            btn.textContent = nextVal ? 'O' : '-';
+            btn.disabled = false;
+
+            const rowEl = btn.closest('tr');
+            const sumEl = rowEl?.querySelector('[data-bible-sum]');
+            if (rowEl && sumEl) {
+              const cnt = rowEl.querySelectorAll('[data-bible-read="true"]').length;
+              sumEl.textContent = `${cnt} / 7`;
+            }
           } catch (err) {
             showToast(err.message, 'error');
             btn.disabled = false;

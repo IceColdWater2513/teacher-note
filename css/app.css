@@ -799,6 +799,21 @@ img[data-media-path]:hover {
   color: var(--color-text-muted);
 }
 
+.cal-cell.is-today {
+  background: #f3f4f6;
+}
+
+.cal-today-tag {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 3px;
+  background: var(--color-primary);
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
 .cal-cell.selected {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;

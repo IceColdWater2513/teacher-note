@@ -121,6 +121,7 @@ export async function renderCalendarView(container) {
             <button type="button" class="btn btn-secondary btn-sm" id="cal-prev">이전달</button>
             <h2 class="card-title">${viewYear}년 ${viewMonth}월</h2>
             <button type="button" class="btn btn-secondary btn-sm" id="cal-next">다음달</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="cal-today">오늘</button>
           </div>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-bulk-events">여러 일정 입력(표)</button>
@@ -143,9 +144,10 @@ export async function renderCalendarView(container) {
           ${cells
             .map((c) => {
               const evs = eventsByDate.get(c.ymd) || [];
+              const isToday = c.ymd === today;
               return `
-                <div class="cal-cell ${c.inMonth ? '' : 'other-month'} ${c.ymd === selectedDate ? 'selected' : ''}" data-cal-date="${c.ymd}">
-                  <div class="cal-day-num">${c.day}</div>
+                <div class="cal-cell ${c.inMonth ? '' : 'other-month'} ${isToday ? 'is-today' : ''} ${c.ymd === selectedDate ? 'selected' : ''}" data-cal-date="${c.ymd}">
+                  <div class="cal-day-num">${c.day}${isToday ? ' <span class="cal-today-tag">오늘</span>' : ''}</div>
                   ${evs
                     .slice(0, 3)
                     .map(
@@ -209,6 +211,13 @@ export async function renderCalendarView(container) {
     container.querySelector('#cal-next')?.addEventListener('click', () => {
       viewMonth++;
       if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+      render();
+    });
+    container.querySelector('#cal-today')?.addEventListener('click', () => {
+      const nowYmd = getTodayStr();
+      viewYear = Number(nowYmd.slice(0, 4));
+      viewMonth = Number(nowYmd.slice(5, 7));
+      selectedDate = nowYmd;
       render();
     });
     container.querySelectorAll('[data-tag]').forEach((b) => {
@@ -288,7 +297,6 @@ function openEventModal(existing, defaultDate, onSaved) {
   );
 
   modal.querySelector('#btn-switch-bulk')?.addEventListener('click', () => {
-    closeModal();
     openBulkEventsModal(defaultDate, onSaved);
   });
 

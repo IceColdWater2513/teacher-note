@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v35';
+const CACHE_NAME = 'teacher-note-v36';
 
 const APP_SHELL = [
   './',
@@ -64,7 +64,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let title = '2027 중고등부 교사수첩';
+  let title = '중고등부 교사수첩';
   let body = '새 알림이 도착했습니다.';
   let url = './';
 
@@ -114,7 +114,12 @@ self.addEventListener('notificationclick', (event) => {
       .then((clientList) => {
         for (const client of clientList) {
           if (client.url.startsWith(scopeHref) && 'focus' in client) {
-            if ('navigate' in client) {
+            try {
+              client.postMessage({ type: 'NAVIGATE_HASH', url: targetUrl });
+            } catch {
+              // ignore
+            }
+            if ('navigate' in client && client.url !== targetUrl) {
               client.navigate(targetUrl).catch(() => undefined);
             }
             return client.focus();

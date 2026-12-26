@@ -60,6 +60,7 @@ let modalPopHandler = null;
 let modalKeyHandler = null;
 let modalTokenSeq = 0;
 let activeModalToken = 0;
+let modalPrevBodyOverflow = null;
 
 export function openModal(title, bodyHtml) {
   closeModal({ keepHistory: true });
@@ -80,6 +81,10 @@ export function openModal(title, bodyHtml) {
       closeModal();
     }
   });
+  if (modalPrevBodyOverflow === null) {
+    modalPrevBodyOverflow = document.body.style.overflow;
+  }
+  document.body.style.overflow = 'hidden';
   document.body.appendChild(backdrop);
 
   const myToken = ++modalTokenSeq;
@@ -131,7 +136,14 @@ export function openModal(title, bodyHtml) {
 }
 
 export function closeModal({ fromPopState = false, keepHistory = false } = {}) {
-  document.getElementById('active-modal')?.remove();
+  const existing = document.getElementById('active-modal');
+  if (existing) {
+    existing.remove();
+    if (!keepHistory && modalPrevBodyOverflow !== null && !document.getElementById('photo-lightbox')) {
+      document.body.style.overflow = modalPrevBodyOverflow;
+      modalPrevBodyOverflow = null;
+    }
+  }
   if (modalPopHandler) {
     window.removeEventListener('popstate', modalPopHandler);
     modalPopHandler = null;

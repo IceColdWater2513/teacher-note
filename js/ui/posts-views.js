@@ -56,6 +56,13 @@ function bindMediaDownloadButtons(container) {
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
 
+const savedPostFilters = {
+  visitation: { classFilter: null, search: '' },
+  evangelism: { classFilter: null, search: '' },
+  prayer: { filterStudent: 'ALL', search: '' },
+  meditation: { search: '' },
+};
+
 // =====================================================================
 // TAB 6: 심방 (학생 심방 + [임원 전용] 교사 심방)
 // =====================================================================
@@ -69,9 +76,9 @@ export async function renderVisitationView(container, params) {
   let filterStudent = params.get('student') || 'ALL';
   let classFilter =
     params.get('class') ||
-    (params.get('student') ? 'ALL' : myClass || 'ALL');
+    (params.get('student') ? 'ALL' : savedPostFilters.visitation.classFilter || myClass || 'ALL');
   let filterMember = params.get('member') || 'ALL';
-  let search = '';
+  let search = params.get('student') || params.get('member') ? '' : savedPostFilters.visitation.search || '';
 
   container.innerHTML = `<div class="card"><p class="card-desc">심방기록을 불러오는 중...</p></div>`;
 
@@ -141,10 +148,12 @@ export async function renderVisitationView(container, params) {
     });
     container.querySelector('#v-search')?.addEventListener('input', (e) => {
       search = e.target.value;
+      savedPostFilters.visitation.search = search;
       renderList();
     });
     container.querySelector('#v-filter-class')?.addEventListener('change', (e) => {
       classFilter = e.target.value;
+      savedPostFilters.visitation.classFilter = classFilter;
       filterStudent = 'ALL';
       render();
     });
@@ -401,13 +410,15 @@ export async function renderEvangelismView(container, params) {
 
   let classFilter =
     params.get('class') ||
-    (params.get('student') || params.get('member') ? 'ALL' : myClass || 'ALL');
+    (params.get('student') || params.get('member')
+      ? 'ALL'
+      : savedPostFilters.evangelism.classFilter || myClass || 'ALL');
   let filterInducer = params.get('student')
     ? `student:${params.get('student')}`
     : params.get('member')
       ? `member:${params.get('member')}`
       : 'ALL';
-  let search = '';
+  let search = params.get('student') || params.get('member') ? '' : savedPostFilters.evangelism.search || '';
 
   const render = () => {
     const classes = [
@@ -465,10 +476,12 @@ export async function renderEvangelismView(container, params) {
 
     container.querySelector('#ev-search')?.addEventListener('input', (e) => {
       search = e.target.value;
+      savedPostFilters.evangelism.search = search;
       renderList();
     });
     container.querySelector('#ev-filter-class')?.addEventListener('change', (e) => {
       classFilter = e.target.value;
+      savedPostFilters.evangelism.classFilter = classFilter;
       filterInducer = 'ALL';
       render();
     });
@@ -724,8 +737,8 @@ export async function renderPrayerView(container, params) {
   const prayerCommentsMap = groupCommentsByPostId(prayerComments);
 
   const bannerMap = new Map(banners.map((b) => [b.key, b]));
-  let filterStudent = params.get('student') || 'ALL';
-  let search = '';
+  let filterStudent = params.get('student') || savedPostFilters.prayer.filterStudent || 'ALL';
+  let search = params.get('student') ? '' : savedPostFilters.prayer.search || '';
 
   const renderBanner = (key, defaultTitle) => {
     const b = bannerMap.get(key) || { key, title: defaultTitle, content: '', photo_path: '', photo_paths: [] };
@@ -842,9 +855,14 @@ export async function renderPrayerView(container, params) {
 
     container.querySelector('#pr-search')?.addEventListener('input', (e) => {
       search = e.target.value;
+      savedPostFilters.prayer.search = search;
       renderList();
     });
-    container.querySelector('#pr-filter-st')?.addEventListener('change', (e) => { filterStudent = e.target.value; renderList(); });
+    container.querySelector('#pr-filter-st')?.addEventListener('change', (e) => {
+      filterStudent = e.target.value;
+      savedPostFilters.prayer.filterStudent = filterStudent;
+      renderList();
+    });
     container.querySelector('#btn-new-prayer')?.addEventListener('click', () => {
       openPrayerModal(null, () => renderPrayerView(container, new URLSearchParams()));
     });
@@ -1008,7 +1026,7 @@ export async function renderMeditationView(container) {
   const broName = nextTurn.brotherId ? `${getMemberName(nextTurn.brotherId)}T` : '미설정';
   const sisName = nextTurn.sisterId ? `${getMemberName(nextTurn.sisterId)}T` : '미설정';
 
-  let search = '';
+  let search = savedPostFilters.meditation.search || '';
 
   const render = () => {
     container.innerHTML = `
@@ -1034,6 +1052,7 @@ export async function renderMeditationView(container) {
 
     container.querySelector('#med-search')?.addEventListener('input', (e) => {
       search = e.target.value;
+      savedPostFilters.meditation.search = search;
       renderList();
     });
     container.querySelector('#btn-new-med')?.addEventListener('click', () => {

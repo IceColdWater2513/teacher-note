@@ -65,6 +65,7 @@ async function loadDynamicAlerts() {
     state.membersById.get(state.activeMember?.id)?.class_name ||
     '';
   const myId = state.activeMember?.id || null;
+  const activeYrPrefix = `${state.activeYear || 2027}-`;
   const elapsed = getElapsedSundays2027(true);
 
   try {
@@ -81,8 +82,10 @@ async function loadDynamicAlerts() {
       const byStu = new Map();
       const stuWeekMap = new Map();
       for (const r of stuAtt) {
-        if (!byStu.has(r.student_id)) byStu.set(r.student_id, []);
-        byStu.get(r.student_id).push(r);
+        if (String(r.week_sunday || '').startsWith(activeYrPrefix)) {
+          if (!byStu.has(r.student_id)) byStu.set(r.student_id, []);
+          byStu.get(r.student_id).push(r);
+        }
         stuWeekMap.set(`${r.student_id}_${r.week_sunday}`, r);
       }
 
@@ -127,8 +130,10 @@ async function loadDynamicAlerts() {
       const byMem = new Map();
       const staffWeekMap = new Map();
       for (const r of staffAtt) {
-        if (!byMem.has(r.member_id)) byMem.set(r.member_id, []);
-        byMem.get(r.member_id).push(r);
+        if (String(r.week_sunday || '').startsWith(activeYrPrefix)) {
+          if (!byMem.has(r.member_id)) byMem.set(r.member_id, []);
+          byMem.get(r.member_id).push(r);
+        }
         staffWeekMap.set(`${r.member_id}_${r.week_sunday}`, r);
       }
 

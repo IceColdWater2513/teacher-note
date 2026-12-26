@@ -31,6 +31,19 @@ function showSwUpdateBanner() {
 async function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    const data = event.data;
+    if (data?.type === 'NAVIGATE_HASH' && typeof data.url === 'string') {
+      try {
+        const parsed = new URL(data.url, window.location.href);
+        if (parsed.hash && parsed.hash !== window.location.hash) {
+          window.location.hash = parsed.hash;
+        }
+      } catch {
+        // ignore
+      }
+    }
+  });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (hadController) {
       showSwUpdateBanner();
