@@ -1,11 +1,12 @@
 import { state, getMemberName } from '../core/state.js';
+import { formatKstDateTime } from '../core/date-utils.js';
 import {
   addPostComment,
   createNotification,
   deletePostComment,
   updatePostComment,
 } from '../services/db-service.js';
-import { canEditPost, escapeHtml, showToast } from './components.js';
+import { canEditPost, closeModal, escapeHtml, openModal, showToast } from './components.js';
 
 export function groupCommentsByPostId(comments) {
   const map = new Map();
@@ -22,7 +23,7 @@ export function renderCommentsSectionHtml(postType, postId, comments = []) {
   const listHtml = comments
     .map((c) => {
       const editable = canEditPost(c.author_member_id);
-      const dateStr = (c.created_at || '').slice(0, 16).replace('T', ' ');
+      const dateStr = formatKstDateTime(c.created_at, 'datetime');
       return `
         <div class="comment-item" data-comment-id="${escapeHtml(c.id)}">
           <div class="row-between">
@@ -80,7 +81,7 @@ export function bindCommentsInContainer(container, { postType, commentsMap, getP
       listEl.innerHTML = items
         .map((c) => {
           const editable = canEditPost(c.author_member_id);
-          const dateStr = (c.created_at || '').slice(0, 16).replace('T', ' ');
+          const dateStr = formatKstDateTime(c.created_at, 'datetime');
           return `
             <div class="comment-item" data-comment-id="${escapeHtml(c.id)}">
               <div class="row-between">
@@ -116,22 +117,53 @@ export function bindCommentsInContainer(container, { postType, commentsMap, getP
         const items = commentsMap.get(postId) || [];
         const target = items.find((x) => x.id === cid);
         if (!target) return;
-        const nextText = window.prompt('댓글 수정', target.content);
-        if (nextText == null) return;
-        const trimmed = nextText.trim();
-        if (!trimmed) {
-          showToast('댓글 내용을 입력해 주세요.', 'error');
-          return;
+        const modal = openModal(
+          '댓글 수정',
+          `
+            <form id="comment-edit-form">
+              <div class="field">
+                <label for="comment-edit-input">댓글 내용</label>
+                <textarea id="comment-edit-input" name="content" rows="4" maxlength="500" required>${escapeHtml(target.content || '')}</textarea>
+              </div>
+              <div class="row-gap" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary btn-sm" data-modal-close>취소</button>
+                <button type="submit" class="btn btn-sm" id="comment-edit-submit">저장</button>
+              </div>
+            </form>
+          `,
+        );
+        const inp = modal.querySelector('#comment-edit-input');
+        if (inp) {
+          inp.focus();
+          inp.setSelectionRange(inp.value.length, inp.value.length);
         }
-        try {
-          const updated = await updatePostComment(cid, trimmed);
-          target.content = updated.content;
-          target.updated_at = updated.updated_at;
-          redraw();
-          showToast('댓글이 수정되었습니다.', 'success');
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
+        modal.querySelector('#comment-edit-form')?.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const trimmed = (inp?.value || '').trim();
+          if (!trimmed) {
+            showToast('댓글 내용을 입력해 주세요.', 'error');
+            return;
+          }
+          const saveBtn = modal.querySelector('#comment-edit-submit');
+          if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = '저장 중...';
+          }
+          try {
+            const updated = await updatePostComment(cid, trimmed);
+            target.content = updated.content;
+            target.updated_at = updated.updated_at;
+            closeModal();
+            redraw();
+            showToast('댓글이 수정되었습니다.', 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+            if (saveBtn) {
+              saveBtn.disabled = false;
+              saveBtn.textContent = '저장';
+            }
+          }
+        });
         return;
       }
 

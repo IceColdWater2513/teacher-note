@@ -1,5 +1,5 @@
 import { state, getMemberName } from '../core/state.js';
-import { addDays, getCurrentWeekSunday, getSundays2027 } from '../core/date-utils.js';
+import { addDays, formatKstDateTime, getCurrentWeekSunday, getSundays2027 } from '../core/date-utils.js';
 import {
   createNotification,
   deleteRow,
@@ -193,7 +193,7 @@ export async function renderNoticesView(container) {
         : filtered
             .map((n) => {
               const author = getMemberName(n.author_member_id);
-              const dateStr = (n.created_at || '').slice(0, 10);
+              const dateStr = formatKstDateTime(n.created_at, 'date');
               const editable = canEditPost(n.author_member_id);
               const pinIdx = pinnedIndexMap.get(n.id);
               const showInlineOrder = isAdmin() && n.is_pinned && !q && pinnedNotices.length > 1;
@@ -548,7 +548,7 @@ function openPinOrderModal(pinnedNotices, onSaved) {
               <div class="list-row row-between">
                 <div>
                   <strong>${idx + 1}. ${escapeHtml(n.title)}</strong>
-                  <div class="meta-line">작성자: ${escapeHtml(getMemberName(n.author_member_id))} · ${escapeHtml((n.created_at || '').slice(0, 10))}</div>
+                  <div class="meta-line">작성자: ${escapeHtml(getMemberName(n.author_member_id))} · ${escapeHtml(formatKstDateTime(n.created_at, 'date'))}</div>
                 </div>
                 <div class="row-gap">
                   <button type="button" class="btn btn-secondary btn-sm" data-move="up" data-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>▲</button>

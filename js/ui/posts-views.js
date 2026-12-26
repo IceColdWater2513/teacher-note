@@ -1,6 +1,7 @@
 import { state, getMemberName, getStudentLabel } from '../core/state.js';
 import {
   addDays,
+  formatKstDateTime,
   getCurrentWeekSunday,
   getMeditationTurnForWeek,
   getTodayStr,
@@ -751,7 +752,7 @@ export async function renderPrayerView(container, params) {
         </div>
         ${b.content ? `<p class="post-body">${escapeHtml(b.content)}</p>` : (bPhotos.length === 0 ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
         ${renderPhotoWithDownloadHtml(bPhotos, `${b.title || defaultTitle} 사진`, `${key}_photo`)}
-        ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${(b.updated_at || '').slice(0, 10)})</div>` : ''}
+        ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${formatKstDateTime(b.updated_at, 'date')})</div>` : ''}
         ${renderCommentsSectionHtml('prayer_banner', key, bannerCommentsMap.get(key) || [])}
       </section>
     `;
@@ -898,7 +899,7 @@ export async function renderPrayerView(container, params) {
                   <div class="row-between">
                     <div class="row-gap">
                       <strong>${p.student_id ? escapeHtml(getStudentLabel(p.student_id)) : '학생 미지정'}</strong>
-                      <span class="badge">${(p.created_at || '').slice(0, 10)}</span>
+                      <span class="badge">${formatKstDateTime(p.created_at, 'date')}</span>
                     </div>
                     ${
                       editable

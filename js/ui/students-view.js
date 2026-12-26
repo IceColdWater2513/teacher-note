@@ -1,6 +1,6 @@
 import { state, getMemberName } from '../core/state.js';
 import { navigateTo } from '../core/router.js';
-import { getTodayStr } from '../core/date-utils.js';
+import { formatKstDateTime, getTodayStr } from '../core/date-utils.js';
 import {
   STUDENT_SESSIONS,
   computeBibleStatsForStudent,
@@ -416,7 +416,7 @@ export async function renderStudentsView(container, params) {
             : `<div class="item-list">${stPrayers
                 .slice(0, 5)
                 .map(
-                  (p) => `<div class="list-row"><div class="meta-line">${(p.created_at || '').slice(0, 10)} · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div><p class="post-body">${escapeHtml(p.content)}</p></div>`,
+                  (p) => `<div class="list-row"><div class="meta-line">${formatKstDateTime(p.created_at, 'date')} · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div><p class="post-body">${escapeHtml(p.content)}</p></div>`,
                 )
                 .join('')}</div>`
         }

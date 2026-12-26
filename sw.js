@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v36';
+const CACHE_NAME = 'teacher-note-v37';
 
 const APP_SHELL = [
   './',

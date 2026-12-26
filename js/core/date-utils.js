@@ -117,3 +117,23 @@ export function formatShortKoDate(ymd) {
   const [y, m, d] = ymd.split('-');
   return `${y}.${m}.${d}`;
 }
+
+// Supabase UTC timestamptz 문자열을 한국 표준시(KST, UTC+9)로 변환
+export function formatKstDateTime(isoStr, mode = 'datetime') {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) {
+    if (mode === 'date') return String(isoStr).slice(0, 10);
+    if (mode === 'short') return String(isoStr).slice(5, 16).replace('T', ' ');
+    return String(isoStr).slice(0, 16).replace('T', ' ');
+  }
+  const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const mo = String(kst.getUTCMonth() + 1).padStart(2, '0');
+  const da = String(kst.getUTCDate()).padStart(2, '0');
+  if (mode === 'date') return `${y}-${mo}-${da}`;
+  const hh = String(kst.getUTCHours()).padStart(2, '0');
+  const mm = String(kst.getUTCMinutes()).padStart(2, '0');
+  if (mode === 'short') return `${mo}-${da} ${hh}:${mm}`;
+  return `${y}-${mo}-${da} ${hh}:${mm}`;
+}

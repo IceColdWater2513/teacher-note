@@ -1,6 +1,7 @@
 import { state, getMemberName } from '../core/state.js';
 import {
   addDays,
+  formatKstDateTime,
   getCurrentWeekSunday,
   getElapsedSundays2027,
   getMeditationTurnForWeek,
@@ -303,7 +304,7 @@ export async function renderNotificationsPanel(mountEl) {
                  ${visibleNotifs
                    .map((n) => {
                      const meta = EVENT_LABELS[n.event_type] || { label: '알림', cls: '' };
-                     const timeStr = (n.created_at || '').slice(5, 16).replace('T', ' ');
+                     const timeStr = formatKstDateTime(n.created_at, 'short');
                      const sender = n.source_member_id ? `${getMemberName(n.source_member_id)}T` : '';
                      return `
                        <div class="notif-item ${n.is_read ? 'is-read' : ''}">
