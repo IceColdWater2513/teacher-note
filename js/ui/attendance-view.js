@@ -124,7 +124,28 @@ export async function renderAttendanceView(container, params) {
 
   let duesYearList = isAdmin() ? await loadStaffDuesForYear(selectedYear) : [];
 
+  // 즉시 자동 저장 큐 & 메모 디바운스 플러시 추적 (탭 전환 전 저장 완료 보장)
+  const pendingSaves = new Set();
+  const pendingFlushers = new Set();
+
+  const flushPendingSaves = async () => {
+    const flushers = [...pendingFlushers];
+    for (const fn of flushers) {
+      try { fn(); } catch { /* ignore */ }
+    }
+    if (pendingSaves.size > 0) {
+      await Promise.allSettled([...pendingSaves]);
+    }
+  };
+
+  const trackSave = (promise) => {
+    pendingSaves.add(promise);
+    promise.finally(() => pendingSaves.delete(promise));
+    return promise;
+  };
+
   const reloadAll = async () => {
+    await flushPendingSaves();
     const [a1, a2, bp, fn, dy] = await Promise.all([
       loadAllStudentAttendance(),
       isAdmin() ? loadAllStaffAttendance() : Promise.resolve([]),
@@ -140,7 +161,23 @@ export async function renderAttendanceView(container, params) {
     render();
   };
 
+  const reloadFinesAndStats = async () => {
+    await flushPendingSaves();
+    const [a1, a2, bp, fn] = await Promise.all([
+      loadAllStudentAttendance(),
+      isAdmin() ? loadAllStaffAttendance() : Promise.resolve([]),
+      isAdmin() ? loadBuddyPairs() : Promise.resolve([]),
+      isAdmin() ? loadStaffFines() : Promise.resolve([]),
+    ]);
+    stuAttAll.length = 0; stuAttAll.push(...a1);
+    staffAttAll.length = 0; staffAttAll.push(...a2);
+    buddyPairs.length = 0; buddyPairs.push(...bp);
+    finesAll.length = 0; finesAll.push(...fn);
+    render();
+  };
+
   const render = () => {
+    pendingFlushers.clear();
     const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
       if (a === myClass) return -1;
       if (b === myClass) return 1;
@@ -249,25 +286,29 @@ export async function renderAttendanceView(container, params) {
     `;
 
     container.querySelectorAll('[data-mode]').forEach((b) => {
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
+        b.disabled = true;
         mode = b.dataset.mode;
         if (mode === 'student' && subMode === 'finance') subMode = 'check';
-        render();
+        await reloadFinesAndStats();
       });
     });
 
     container.querySelectorAll('[data-sub]').forEach((b) => {
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
+        b.disabled = true;
         subMode = b.dataset.sub;
-        render();
+        await reloadFinesAndStats();
       });
     });
 
     container.querySelectorAll('[data-jump-week]').forEach((b) => {
-      b.addEventListener('click', () => {
+      b.addEventListener('click', async () => {
+        b.disabled = true;
         selectedWeek = b.dataset.jumpWeek;
         subMode = 'check';
         if (mode === 'student' && myClass) selectedClass = myClass;
+        await flushPendingSaves();
         render();
       });
     });
@@ -283,8 +324,10 @@ export async function renderAttendanceView(container, params) {
           stuWeekMap,
           stuByStudent,
           stuAttAll,
-          onChangeWeek: (w) => { selectedWeek = w; render(); },
-          onChangeClass: (c) => { selectedClass = c; render(); },
+          trackSave,
+          pendingFlushers,
+          onChangeWeek: async (w) => { selectedWeek = w; await flushPendingSaves(); render(); },
+          onChangeClass: async (c) => { selectedClass = c; await flushPendingSaves(); render(); },
           onReload: reloadAll,
         });
       } else {
@@ -306,7 +349,9 @@ export async function renderAttendanceView(container, params) {
           staffByMember,
           staffAttAll,
           buddyPairs,
-          onChangeWeek: (w) => { selectedWeek = w; render(); },
+          trackSave,
+          pendingFlushers,
+          onChangeWeek: async (w) => { selectedWeek = w; await flushPendingSaves(); render(); },
           onReload: reloadAll,
         });
       } else if (subMode === 'stats') {
@@ -615,7 +660,7 @@ function renderStudentCheck(bodyEl, ctx) {
           setStatusText('저장실패');
           showToast(err.message, 'error');
         });
-      return saveQueue;
+      return ctx.trackSave ? ctx.trackSave(saveQueue) : saveQueue;
     };
 
     const scheduleMemoSave = () => {
@@ -626,6 +671,16 @@ function renderStudentCheck(bodyEl, ctx) {
         enqueuePersist();
       }, 500);
     };
+
+    if (ctx.pendingFlushers) {
+      ctx.pendingFlushers.add(() => {
+        if (memoTimer) {
+          window.clearTimeout(memoTimer);
+          memoTimer = null;
+          enqueuePersist();
+        }
+      });
+    }
 
     card.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1270,7 +1325,7 @@ function renderStaffCheck(bodyEl, ctx) {
           setStatusText('저장실패');
           showToast(err.message, 'error');
         });
-      return saveQueue;
+      return ctx.trackSave ? ctx.trackSave(saveQueue) : saveQueue;
     };
 
     const scheduleMemoSave = () => {
@@ -1281,6 +1336,16 @@ function renderStaffCheck(bodyEl, ctx) {
         enqueuePersist();
       }, 500);
     };
+
+    if (ctx.pendingFlushers) {
+      ctx.pendingFlushers.add(() => {
+        if (memoTimer) {
+          window.clearTimeout(memoTimer);
+          memoTimer = null;
+          enqueuePersist();
+        }
+      });
+    }
 
     card.querySelectorAll('[data-field]').forEach((btn) => {
       btn.addEventListener('click', () => {
