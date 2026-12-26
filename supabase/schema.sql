@@ -40,6 +40,9 @@ create table if not exists public.teacher_members (
   phone text not null default '',
   birth_date date,                              -- 연나이(만나이) 자동 계산 기준
   salvation_date text not null default '',      -- 구원생일 (연도 또는 날짜 자유 입력)
+  district text not null default '',            -- 구역
+  youth_dept text not null default '',          -- 청년회 부서
+  extra_service text not null default '',       -- 겸직봉사
   employment_status text not null default '비직장인' check (employment_status in ('직장인', '비직장인')),
   mbti text not null default '',
   likes text not null default '',
@@ -103,6 +106,7 @@ create table if not exists public.teacher_students (
   birth_date date,
   salvation_date text not null default '',
   parents text not null default '',
+  district text not null default '',
   school text not null default '',
   mbti text not null default '',
   likes text not null default '',

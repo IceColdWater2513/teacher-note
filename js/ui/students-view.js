@@ -84,7 +84,7 @@ export async function renderStudentsView(container, params) {
       if (classFilter !== 'ALL' && st.class_name !== classFilter) return false;
       if (gradeFilter !== 'ALL' && st.grade !== gradeFilter) return false;
       if (q) {
-        const hay = `${st.name} ${st.class_name} ${st.team_name} ${st.school} ${st.parents} ${st.phone}`.toLowerCase();
+        const hay = `${st.name} ${st.class_name} ${st.team_name} ${st.school} ${st.parents} ${st.district || ''} ${st.phone}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -209,6 +209,7 @@ export async function renderStudentsView(container, params) {
           <dt>생년월일</dt><dd>${escapeHtml(st.birth_date || '-')}</dd>
           <dt>구원생일</dt><dd>${escapeHtml(st.salvation_date || '-')}</dd>
           <dt>부모님</dt><dd>${escapeHtml(st.parents || '-')}</dd>
+          <dt>구역</dt><dd>${escapeHtml(st.district || '-')}</dd>
           <dt>학교</dt><dd>${escapeHtml(st.school || '-')}</dd>
           <dt>MBTI</dt><dd>${escapeHtml(st.mbti || '-')}</dd>
           <dt>좋아하는 것</dt><dd>${escapeHtml(st.likes || '-')}</dd>
@@ -385,6 +386,7 @@ function openStudentModal(existing, onSaved) {
           <div class="field"><label>생년월일</label><input name="birth_date" type="date" value="${escapeHtml(existing?.birth_date || '')}"></div>
           <div class="field"><label>구원생일</label><input name="salvation_date" placeholder="예: 2024-07-15 또는 2024년 여름" value="${escapeHtml(existing?.salvation_date || '')}"></div>
           <div class="field"><label>부모님</label><input name="parents" value="${escapeHtml(existing?.parents || '')}"></div>
+          <div class="field"><label>구역</label><input name="district" value="${escapeHtml(existing?.district || '')}"></div>
           <div class="field"><label>학교</label><input name="school" value="${escapeHtml(existing?.school || '')}"></div>
           <div class="field"><label>MBTI</label><input name="mbti" value="${escapeHtml(existing?.mbti || '')}"></div>
         </div>
@@ -421,6 +423,7 @@ function openStudentModal(existing, onSaved) {
           birth_date: String(fd.get('birth_date') || '') || null,
           salvation_date: String(fd.get('salvation_date') || '').trim(),
           parents: String(fd.get('parents') || '').trim(),
+          district: String(fd.get('district') || '').trim(),
           school: String(fd.get('school') || '').trim(),
           mbti: String(fd.get('mbti') || '').trim().toUpperCase(),
           likes: String(fd.get('likes') || '').trim(),

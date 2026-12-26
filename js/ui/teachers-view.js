@@ -60,7 +60,7 @@ export async function renderTeachersView(container, params) {
       if (teamFilter !== 'ALL' && m.team_name !== teamFilter) return false;
       if (q) {
         const priv = isAdmin() ? privateNotesMap.get(m.id)?.special_note || '' : '';
-        const hay = `${m.display_name} ${m.class_name} ${m.team_name} ${m.position} ${m.phone} ${m.mbti} ${priv}`.toLowerCase();
+        const hay = `${m.display_name} ${m.class_name} ${m.team_name} ${m.position} ${m.district || ''} ${m.youth_dept || ''} ${m.extra_service || ''} ${m.phone} ${m.mbti} ${priv}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -171,6 +171,9 @@ export async function renderTeachersView(container, params) {
           <dt>전화번호</dt><dd>${escapeHtml(m.phone || '-')}</dd>
           <dt>생년월일</dt><dd>${escapeHtml(m.birth_date || '-')} (${formatAgePair(m.birth_date)})</dd>
           <dt>구원생일</dt><dd>${escapeHtml(m.salvation_date || '-')}</dd>
+          <dt>구역</dt><dd>${escapeHtml(m.district || '-')}</dd>
+          <dt>청년회 부서</dt><dd>${escapeHtml(m.youth_dept || '-')}</dd>
+          <dt>겸직봉사</dt><dd>${escapeHtml(m.extra_service || '-')}</dd>
           <dt>직장 여부</dt><dd>${escapeHtml(m.employment_status || '비직장인')}</dd>
           <dt>MBTI</dt><dd>${escapeHtml(m.mbti || '-')}</dd>
           <dt>좋아하는 것</dt><dd>${escapeHtml(m.likes || '-')}</dd>
@@ -326,6 +329,9 @@ function openMemberModal(existing, onSaved) {
           <div class="field"><label>전화번호</label><input name="phone" value="${escapeHtml(existing?.phone || '')}"></div>
           <div class="field"><label>생년월일</label><input name="birth_date" type="date" value="${escapeHtml(existing?.birth_date || '')}"></div>
           <div class="field"><label>구원생일</label><input name="salvation_date" value="${escapeHtml(existing?.salvation_date || '')}"></div>
+          <div class="field"><label>구역</label><input name="district" value="${escapeHtml(existing?.district || '')}"></div>
+          <div class="field"><label>청년회 부서</label><input name="youth_dept" value="${escapeHtml(existing?.youth_dept || '')}"></div>
+          <div class="field"><label>겸직봉사</label><input name="extra_service" value="${escapeHtml(existing?.extra_service || '')}"></div>
           <div class="field"><label>직장인/비직장인</label>
             <select name="employment_status">
               <option value="비직장인" ${existing?.employment_status !== '직장인' ? 'selected' : ''}>비직장인 (회비 3,000원)</option>
@@ -365,6 +371,9 @@ function openMemberModal(existing, onSaved) {
           phone: String(fd.get('phone') || '').trim(),
           birth_date: String(fd.get('birth_date') || '') || null,
           salvation_date: String(fd.get('salvation_date') || '').trim(),
+          district: String(fd.get('district') || '').trim(),
+          youth_dept: String(fd.get('youth_dept') || '').trim(),
+          extra_service: String(fd.get('extra_service') || '').trim(),
           employment_status: String(fd.get('employment_status') || '비직장인'),
           mbti: String(fd.get('mbti') || '').trim().toUpperCase(),
           likes: String(fd.get('likes') || '').trim(),
