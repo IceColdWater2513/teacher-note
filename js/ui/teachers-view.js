@@ -266,6 +266,7 @@ export async function renderTeachersView(container, params) {
                   </tbody>
                 </table>
               </div>
+              ${rows.length > 12 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 12주만 요약 표시됩니다. (전체 ${rows.length}주는 교사 출석부 바로가기에서 확인)</p>` : ''}
             `;
           })()}
         </section>
@@ -288,7 +289,7 @@ export async function renderTeachersView(container, params) {
                       ${renderPhotoGalleryHtml(vPhotos, `${m.display_name}T 심방 사진`, `staff_visit_${v.visit_date || 'photo'}`)}
                     </div>`;
                   })
-                  .join('')}</div>`
+                  .join('')}</div>${myVisits.length > 5 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 5건만 표시됩니다. (전체 ${myVisits.length}건은 교사 심방 바로가기에서 확인)</p>` : ''}`
           }
         </section>
       `

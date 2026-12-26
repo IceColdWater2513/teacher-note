@@ -359,6 +359,7 @@ export async function renderStudentsView(container, params) {
                 </tbody>
               </table>
             </div>
+            ${rows.length > 12 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 12주만 요약 표시됩니다. (전체 ${rows.length}주는 출석부 바로가기에서 확인)</p>` : ''}
           `;
         })()}
       </section>
@@ -381,7 +382,7 @@ export async function renderStudentsView(container, params) {
                     ${renderPhotoGalleryHtml(vPhotos, `${st.name} 심방 사진`, `visit_${v.visit_date || 'photo'}`)}
                   </div>`;
                 })
-                .join('')}</div>`
+                .join('')}</div>${stVisits.length > 5 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 5건만 표시됩니다. (전체 ${stVisits.length}건은 심방 탭 바로가기에서 확인)</p>` : ''}`
         }
       </section>
 
@@ -403,7 +404,7 @@ export async function renderStudentsView(container, params) {
                     ${renderPhotoGalleryHtml(ePhotos, `${e.target_name || '전도'} 사진`, `evang_${e.event_date || 'photo'}`)}
                   </div>`;
                 })
-                .join('')}</div>`
+                .join('')}</div>${stEvang.length > 5 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 5건만 표시됩니다. (전체 ${stEvang.length}건은 전도 탭 바로가기에서 확인)</p>` : ''}`
         }
       </section>
 
@@ -420,7 +421,7 @@ export async function renderStudentsView(container, params) {
                 .map(
                   (p) => `<div class="list-row"><div class="meta-line">${formatKstDateTime(p.created_at, 'date')} · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div><p class="post-body">${escapeHtml(p.content)}</p></div>`,
                 )
-                .join('')}</div>`
+                .join('')}</div>${stPrayers.length > 5 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 5건만 표시됩니다. (전체 ${stPrayers.length}건은 기도 탭 바로가기에서 확인)</p>` : ''}`
         }
       </section>
     `;

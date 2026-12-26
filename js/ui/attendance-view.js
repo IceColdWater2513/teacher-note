@@ -895,20 +895,24 @@ function getSymbolInfo(val, kind, rec = null) {
 }
 
 function getMatrixWeeks(allRows, rangeKey) {
-  const all2027 = getSundays2027();
-  if (rangeKey === 'ALL') return all2027;
-  if (rangeKey === 'Q1') return all2027.filter((s) => s.slice(5, 7) <= '03');
-  if (rangeKey === 'Q2') return all2027.filter((s) => s.slice(5, 7) >= '04' && s.slice(5, 7) <= '06');
-  if (rangeKey === 'Q3') return all2027.filter((s) => s.slice(5, 7) >= '07' && s.slice(5, 7) <= '09');
-  if (rangeKey === 'Q4') return all2027.filter((s) => s.slice(5, 7) >= '10');
+  const activeYr = state.activeYear || 2027;
+  const activePrefix = `${activeYr}-`;
+  const allYear = getSundays2027();
+  if (rangeKey === 'ALL') return allYear;
+  if (rangeKey === 'Q1') return allYear.filter((s) => s.slice(5, 7) <= '03');
+  if (rangeKey === 'Q2') return allYear.filter((s) => s.slice(5, 7) >= '04' && s.slice(5, 7) <= '06');
+  if (rangeKey === 'Q3') return allYear.filter((s) => s.slice(5, 7) >= '07' && s.slice(5, 7) <= '09');
+  if (rangeKey === 'Q4') return allYear.filter((s) => s.slice(5, 7) >= '10');
 
-  // 기본('recent'): 기록이 있는 주일 + 2027 경과 주일 (없으면 2027년 첫 4주 표시)
+  // 기본('recent'): 현재 기준 연도의 기록 주일 + 경과 주일 (없으면 첫 4주 표시)
   const set = new Set(getElapsedSundays2027(true));
   for (const r of allRows || []) {
-    if (r.week_sunday) set.add(r.week_sunday);
+    if (r.week_sunday && String(r.week_sunday).startsWith(activePrefix)) {
+      set.add(r.week_sunday);
+    }
   }
   const sorted = [...set].sort();
-  return sorted.length > 0 ? sorted : all2027.slice(0, 4);
+  return sorted.length > 0 ? sorted : allYear.slice(0, 4);
 }
 
 function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabel, groupByClass, classes, weekMap, allRows, items, stateKeyPrefix }) {
@@ -970,14 +974,17 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
       return `<tr><td class="sticky-col"><strong>${nameText}</strong></td>${cells}</tr>`;
     };
 
+    const classOrder = groupByClass
+      ? [...new Set([...classes, ...entities.map((e) => e.class_name || '')])]
+      : [];
     const bodyHtml = !groupByClass
       ? entities.map(renderEntityRow).join('')
-      : classes
+      : classOrder
           .map((cls) => {
-            const grp = entities.filter((e) => e.class_name === cls);
+            const grp = entities.filter((e) => (e.class_name || '') === cls);
             if (grp.length === 0) return '';
             return `
-              <tr class="class-group-row"><td colspan="${totalCols}">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+              <tr class="class-group-row"><td colspan="${totalCols}">${escapeHtml(cls || '미배정')} (${grp.length}명)</td></tr>
               ${grp.map(renderEntityRow).join('')}
             `;
           })

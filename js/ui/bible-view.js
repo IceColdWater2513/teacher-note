@@ -196,12 +196,13 @@ export async function renderBibleView(container, params) {
                 if (selectedClass !== 'ALL') {
                   return filteredStudents.map(renderRow).join('');
                 }
-                return classes
+                const classOrder = [...new Set([...classes, ...filteredStudents.map((s) => s.class_name || '')])];
+                return classOrder
                   .map((cls) => {
-                    const grp = filteredStudents.filter((s) => s.class_name === cls);
+                    const grp = filteredStudents.filter((s) => (s.class_name || '') === cls);
                     if (grp.length === 0) return '';
                     return `
-                      <tr class="class-group-row"><td colspan="10">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+                      <tr class="class-group-row"><td colspan="10">${escapeHtml(cls || '미배정')} (${grp.length}명)</td></tr>
                       ${grp.map(renderRow).join('')}
                     `;
                   })
@@ -315,12 +316,13 @@ export async function renderBibleView(container, params) {
                   if (selectedClass !== 'ALL') {
                     return studentRows.map(renderRow).join('');
                   }
-                  return classes
+                  const classOrder = [...new Set([...classes, ...studentRows.map((r) => r.st.class_name || '')])];
+                  return classOrder
                     .map((cls) => {
-                      const grp = studentRows.filter((r) => r.st.class_name === cls);
+                      const grp = studentRows.filter((r) => (r.st.class_name || '') === cls);
                       if (grp.length === 0) return '';
                       return `
-                        <tr class="class-group-row"><td colspan="5">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+                        <tr class="class-group-row"><td colspan="5">${escapeHtml(cls || '미배정')} (${grp.length}명)</td></tr>
                         ${grp.map(renderRow).join('')}
                       `;
                     })
