@@ -1,5 +1,5 @@
 import { state } from '../core/state.js';
-import { triggerUrlDownload } from '../services/media-service.js';
+import { getSignedMediaUrl, triggerUrlDownload } from '../services/media-service.js';
 
 export function escapeHtml(value) {
   return String(value ?? '')
@@ -315,33 +315,50 @@ export function installPhotoLightboxDelegation() {
     (e) => {
       const img = e.target.closest?.('img[data-media-path]');
       if (!img || img.dataset.noLightbox === '1') return;
-      const clickedSrc = img.currentSrc || img.getAttribute('src') || '';
-      if (!clickedSrc) return;
-      // 학생/교사 목록 행 클릭 상세 이동과 충돌 방지
+      // 학생/교사 목록 행 클릭 상세 이동과 충돌 방지 (반드시 동기적으로 차단)
       e.preventDefault();
       e.stopPropagation();
 
-      const gallery = img.closest('[data-photo-gallery]');
-      if (gallery) {
-        const imgs = [...gallery.querySelectorAll('img[data-media-path]')];
-        const items = [];
-        let startIdx = 0;
-        for (const el of imgs) {
-          const s = el.currentSrc || el.getAttribute('src') || '';
-          if (!s) continue;
-          if (el === img) startIdx = items.length;
-          items.push({
-            src: s,
-            alt: el.getAttribute('alt') || '사진',
-            filename: el.dataset.filename || '',
+      (async () => {
+        const clickedSrc =
+          img.currentSrc ||
+          img.getAttribute('src') ||
+          (await getSignedMediaUrl(img.dataset.mediaPath));
+        if (!clickedSrc) return;
+        if (!img.getAttribute('src')) img.src = clickedSrc;
+
+        const gallery = img.closest('[data-photo-gallery]');
+        if (gallery) {
+          const imgs = [...gallery.querySelectorAll('img[data-media-path]')];
+          const resolvedUrls = await Promise.all(
+            imgs.map(async (el) => {
+              if (el === img) return clickedSrc;
+              const cur = el.currentSrc || el.getAttribute('src') || '';
+              if (cur) return cur;
+              const fetched = await getSignedMediaUrl(el.dataset.mediaPath);
+              if (fetched) el.src = fetched;
+              return fetched;
+            }),
+          );
+          const items = [];
+          let startIdx = 0;
+          imgs.forEach((el, idx) => {
+            const s = resolvedUrls[idx];
+            if (!s) return;
+            if (el === img) startIdx = items.length;
+            items.push({
+              src: s,
+              alt: el.getAttribute('alt') || '사진',
+              filename: el.dataset.filename || '',
+            });
           });
+          if (items.length > 0) {
+            openPhotoLightbox(items, startIdx);
+            return;
+          }
         }
-        if (items.length > 0) {
-          openPhotoLightbox(items, startIdx);
-          return;
-        }
-      }
-      openPhotoLightbox(clickedSrc, img.getAttribute('alt') || '사진');
+        openPhotoLightbox(clickedSrc, img.getAttribute('alt') || '사진');
+      })();
     },
     true,
   );

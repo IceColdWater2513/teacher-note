@@ -5,7 +5,7 @@ import { loadDirectories } from './services/db-service.js';
 import { syncPushSubscriptionIfActive } from './services/push-service.js';
 import { renderLoginView } from './ui/login-view.js';
 import { renderAppShell } from './ui/app-shell.js';
-import { closePhotoLightbox, installPhotoLightboxDelegation } from './ui/components.js';
+import { closeModal, closePhotoLightbox, installPhotoLightboxDelegation } from './ui/components.js';
 import { maybePromptPushOnEntry } from './ui/notifications-panel.js';
 
 const root = document.getElementById('app');
@@ -56,6 +56,16 @@ async function bootstrap() {
   installPhotoLightboxDelegation();
 
   onRouteChange(({ tab, params }) => {
+    if (typeof state.beforeRouteLeave === 'function') {
+      const leaveFn = state.beforeRouteLeave;
+      state.beforeRouteLeave = null;
+      try {
+        leaveFn();
+      } catch {
+        // ignore
+      }
+    }
+    closeModal();
     closePhotoLightbox();
     state.currentTab = tab;
     state.routeParams = params;

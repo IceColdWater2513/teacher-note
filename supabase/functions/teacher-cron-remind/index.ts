@@ -132,11 +132,29 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // 1,000행 상한 우회용 페이지네이션 조회
+    const fetchAll = async <T extends Record<string, unknown>>(
+      build: () => { range: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }> },
+      pageSize = 1000,
+    ): Promise<T[]> => {
+      const out: T[] = [];
+      let from = 0;
+      while (true) {
+        const { data, error } = await build().range(from, from + pageSize - 1);
+        if (error) throw new Error(error.message);
+        const rows = data ?? [];
+        out.push(...rows);
+        if (rows.length < pageSize) break;
+        from += pageSize;
+      }
+      return out;
+    };
+
     const [
       { data: members },
       { data: students },
-      { data: stuAtt },
-      { data: staffAtt },
+      stuAtt,
+      staffAtt,
       { data: subs },
     ] = await Promise.all([
       adminClient
@@ -147,14 +165,20 @@ Deno.serve(async (req: Request) => {
         .from("teacher_students")
         .select("id, name, class_name")
         .eq("is_active", true),
-      adminClient
-        .from("teacher_student_attendance")
-        .select("student_id, week_sunday, sat_status, sun_am_status, sun_pm_status, chambit, offering, memory_verse")
-        .in("week_sunday", pastSundays),
-      adminClient
-        .from("teacher_staff_attendance")
-        .select("member_id, week_sunday, wed_status, thu_status, sat_prayer_status, sat_fellowship_status, sun_am_status, sun_pm_status, lesson_plan_done")
-        .in("week_sunday", pastSundays),
+      fetchAll(() =>
+        adminClient
+          .from("teacher_student_attendance")
+          .select("id, student_id, week_sunday, sat_status, sun_am_status, sun_pm_status, chambit, offering, memory_verse")
+          .in("week_sunday", pastSundays)
+          .order("id", { ascending: true })
+      ),
+      fetchAll(() =>
+        adminClient
+          .from("teacher_staff_attendance")
+          .select("id, member_id, week_sunday, wed_status, thu_status, sat_prayer_status, sat_fellowship_status, sun_am_status, sun_pm_status, lesson_plan_status, lesson_plan_done")
+          .in("week_sunday", pastSundays)
+          .order("id", { ascending: true })
+      ),
       adminClient
         .from("teacher_push_subs")
         .select("endpoint, p256dh, auth, role, member_id"),
@@ -272,7 +296,7 @@ Deno.serve(async (req: Request) => {
             sub,
             "[임원] 교사 출석부 미입력 안내",
             `지난 주일(${latestWeek} 등 ${missingStaffWeeks.size}주) 미완료 교사 출석 ${missingStaffCount}건이 있습니다.`,
-            "#attendance",
+            "#attendance?mode=staff",
           ),
         );
       }

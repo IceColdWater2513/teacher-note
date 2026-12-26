@@ -26,7 +26,11 @@ export function navigateTo(tab, paramsObj = null) {
   let hash = `#${target}`;
   if (paramsObj) {
     const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(paramsObj)) {
+    const entries =
+      paramsObj instanceof URLSearchParams
+        ? [...paramsObj.entries()]
+        : Object.entries(paramsObj);
+    for (const [k, v] of entries) {
       if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
     }
     const str = qs.toString();

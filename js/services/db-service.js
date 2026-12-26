@@ -12,6 +12,21 @@ function assertNoError(error, ctx) {
   if (error) throw new Error(`${ctx}: ${error.message}`);
 }
 
+// Supabase(PostgREST) 기본 1,000행 상한 우회용 페이지네이션 조회 헬퍼
+async function fetchAllPages(buildQuery, errorCtx, pageSize = 1000) {
+  const all = [];
+  let from = 0;
+  while (true) {
+    const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+    assertNoError(error, errorCtx);
+    const rows = data || [];
+    all.push(...rows);
+    if (rows.length < pageSize) break;
+    from += pageSize;
+  }
+  return all;
+}
+
 // =====================================================================
 // 공통 디렉터리 로드 (교사 / 학생 목록)
 // =====================================================================
@@ -137,12 +152,15 @@ export async function deleteStudent(id) {
 // =====================================================================
 export async function loadAllStudentAttendance() {
   const sb = reqClient();
-  const { data, error } = await sb
-    .from('teacher_student_attendance')
-    .select('*')
-    .order('week_sunday', { ascending: true });
-  assertNoError(error, '학생 출석부 조회 실패');
-  return data || [];
+  return fetchAllPages(
+    () =>
+      sb
+        .from('teacher_student_attendance')
+        .select('*')
+        .order('week_sunday', { ascending: true })
+        .order('id', { ascending: true }),
+    '학생 출석부 조회 실패',
+  );
 }
 
 export async function upsertStudentAttendance(row) {
@@ -210,13 +228,17 @@ export async function clearStudentAttendanceWeek(studentId, weekSunday) {
   assertNoError(error, '학생 출석 초기화 실패');
 }
 
-export async function bulkClearStudentAttendanceWeek(weekSunday) {
+export async function bulkClearStudentAttendanceWeek(weekSunday, studentIds = null) {
   const sb = reqClient();
-  const { error } = await sb
+  let query = sb
     .from('teacher_student_attendance')
     .delete()
     .eq('week_sunday', weekSunday)
     .eq('talent_settled', false);
+  if (Array.isArray(studentIds) && studentIds.length > 0) {
+    query = query.in('student_id', studentIds);
+  }
+  const { error } = await query;
   assertNoError(error, '날짜별 학생 출석 전체 해제 실패');
 }
 
@@ -226,12 +248,15 @@ export async function bulkClearStudentAttendanceWeek(weekSunday) {
 export async function loadAllStaffAttendance() {
   if (state.role !== 'admin') return [];
   const sb = reqClient();
-  const { data, error } = await sb
-    .from('teacher_staff_attendance')
-    .select('*')
-    .order('week_sunday', { ascending: true });
-  assertNoError(error, '교사 출석부 조회 실패');
-  return data || [];
+  return fetchAllPages(
+    () =>
+      sb
+        .from('teacher_staff_attendance')
+        .select('*')
+        .order('week_sunday', { ascending: true })
+        .order('id', { ascending: true }),
+    '교사 출석부 조회 실패',
+  );
 }
 
 export async function loadBuddyPairs() {
@@ -567,13 +592,16 @@ export async function toggleStaffDues(memberId, yearMonth, amount, isPaid) {
 export async function loadStaffFines() {
   if (state.role !== 'admin') return [];
   const sb = reqClient();
-  const { data, error } = await sb
-    .from('teacher_staff_fines')
-    .select('*')
-    .order('week_sunday', { ascending: false })
-    .order('created_at', { ascending: false });
-  assertNoError(error, '지각비/벌금 내역 조회 실패');
-  return data || [];
+  return fetchAllPages(
+    () =>
+      sb
+        .from('teacher_staff_fines')
+        .select('*')
+        .order('week_sunday', { ascending: false })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false }),
+    '지각비/벌금 내역 조회 실패',
+  );
 }
 
 export async function toggleFinePaid(fineId, isPaid) {
@@ -593,12 +621,15 @@ export async function toggleFinePaid(fineId, isPaid) {
 // =====================================================================
 export async function loadAllBibleReading() {
   const sb = reqClient();
-  const { data, error } = await sb
-    .from('teacher_bible_reading')
-    .select('*')
-    .order('read_date', { ascending: true });
-  assertNoError(error, '성경읽기표 조회 실패');
-  return data || [];
+  return fetchAllPages(
+    () =>
+      sb
+        .from('teacher_bible_reading')
+        .select('*')
+        .order('read_date', { ascending: true })
+        .order('id', { ascending: true }),
+    '성경읽기표 조회 실패',
+  );
 }
 
 export async function setBibleReading(studentId, readDate, weekSunday, isRead) {
@@ -621,12 +652,14 @@ export async function setBibleReading(studentId, readDate, weekSunday, isRead) {
 // =====================================================================
 export async function listTable(table, orderCol = 'created_at', ascending = false) {
   const sb = reqClient();
-  const { data, error } = await sb
-    .from(table)
-    .select('*')
-    .order(orderCol, { ascending });
-  assertNoError(error, `${table} 조회 실패`);
-  return data || [];
+  return fetchAllPages(
+    () =>
+      sb
+        .from(table)
+        .select('*')
+        .order(orderCol, { ascending }),
+    `${table} 조회 실패`,
+  );
 }
 
 export async function saveRow(table, payload, id = null) {
@@ -791,13 +824,16 @@ export async function saveWeeklyLesson(weekSunday, lessonTitle, memoryVerse) {
 // =====================================================================
 export async function loadCommentsForPostType(postType) {
   const sb = reqClient();
-  const { data, error } = await sb
-    .from('teacher_post_comments')
-    .select('*')
-    .eq('post_type', postType)
-    .order('created_at', { ascending: true });
-  assertNoError(error, '댓글 조회 실패');
-  return data || [];
+  return fetchAllPages(
+    () =>
+      sb
+        .from('teacher_post_comments')
+        .select('*')
+        .eq('post_type', postType)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true }),
+    '댓글 조회 실패',
+  );
 }
 
 export async function addPostComment(postType, postId, content) {
@@ -873,25 +909,28 @@ export async function loadMyNotifications(limit = 60) {
   const memberId = state.activeMember?.id || null;
   const role = state.role || 'teacher';
 
-  const [nRes, rRes] = await Promise.all([
-    sb
-      .from('teacher_notifications')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(limit),
-    memberId
-      ? sb
-          .from('teacher_notification_reads')
-          .select('notification_id')
-          .eq('member_id', memberId)
-      : Promise.resolve({ data: [], error: null }),
-  ]);
-
+  const nRes = await sb
+    .from('teacher_notifications')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(limit);
   assertNoError(nRes.error, '알림 목록 조회 실패');
-  assertNoError(rRes.error, '알림 읽음 상태 조회 실패');
 
-  const readSet = new Set((rRes.data || []).map((r) => r.notification_id));
-  const items = (nRes.data || []).filter((n) => {
+  const rawNotifs = nRes.data || [];
+  const notifIds = rawNotifs.map((n) => n.id);
+  let readRows = [];
+  if (memberId && notifIds.length > 0) {
+    const rRes = await sb
+      .from('teacher_notification_reads')
+      .select('notification_id')
+      .eq('member_id', memberId)
+      .in('notification_id', notifIds);
+    assertNoError(rRes.error, '알림 읽음 상태 조회 실패');
+    readRows = rRes.data || [];
+  }
+
+  const readSet = new Set(readRows.map((r) => r.notification_id));
+  const items = rawNotifs.filter((n) => {
     if (n.target_role === 'admin' && role !== 'admin') return false;
     if (n.target_role === 'teacher' && role !== 'teacher') return false;
     if (n.target_role === 'selected') {

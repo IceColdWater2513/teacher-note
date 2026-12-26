@@ -326,8 +326,10 @@ export async function renderNotificationsPanel(mountEl) {
       </section>
     `;
 
-    // 상단 공지사항 탭의 미확인 카운트 갱신
-    updateTopTabUnreadBadge(unreadNotifs.length + dynamicAlerts.filter((a) => a.kind !== 'info').length);
+    // 상단 공지사항 탭의 미확인 카운트 갱신 및 캐시 동기화
+    const badgeTotal = unreadNotifs.length + dynamicAlerts.filter((a) => a.kind !== 'info').length;
+    updateTopTabUnreadBadge(badgeTotal);
+    setUnreadBadgeCache(badgeTotal);
 
     mountEl.querySelector('#btn-inline-enable-push')?.addEventListener('click', async (e) => {
       const btn = e.currentTarget;
@@ -397,14 +399,35 @@ export async function renderNotificationsPanel(mountEl) {
   draw();
 }
 
+const BADGE_CACHE_TTL_MS = 45_000;
+let badgeCache = { key: '', count: 0, at: 0 };
+
+function getBadgeCacheKey() {
+  return `${state.activeMember?.id || ''}:${state.role || ''}`;
+}
+
+function setUnreadBadgeCache(count) {
+  badgeCache = { key: getBadgeCacheKey(), count: Number(count || 0), at: Date.now() };
+}
+
+export function invalidateUnreadBadgeCache() {
+  badgeCache = { key: '', count: 0, at: 0 };
+}
+
 export function updateTopTabUnreadBadge(count) {
   const btn = document.querySelector('.top-tab-btn[data-nav-tab="notices"]');
   if (!btn) return;
   const n = Number(count || 0);
-  btn.textContent = n > 0 ? `공지사항(${n > 99 ? '99+' : n})` : '공지사항';
+  // 좁은 모바일 5열 탭에서 말줄임(...) 방지용 축약 표기
+  btn.textContent = n > 0 ? `공지(${n > 99 ? '99+' : n})` : '공지사항';
 }
 
-export async function refreshNoticeUnreadBadgeQuietly() {
+export async function refreshNoticeUnreadBadgeQuietly(force = false) {
+  const key = getBadgeCacheKey();
+  if (!force && badgeCache.key === key && Date.now() - badgeCache.at < BADGE_CACHE_TTL_MS) {
+    updateTopTabUnreadBadge(badgeCache.count);
+    return;
+  }
   try {
     const [notifs, dyn] = await Promise.all([
       loadMyNotifications(50),
@@ -412,7 +435,9 @@ export async function refreshNoticeUnreadBadgeQuietly() {
     ]);
     const unread = notifs.filter((n) => !n.is_read).length;
     const urgent = dyn.filter((a) => a.kind !== 'info').length;
-    updateTopTabUnreadBadge(unread + urgent);
+    const total = unread + urgent;
+    setUnreadBadgeCache(total);
+    updateTopTabUnreadBadge(total);
   } catch {
     // ignore
   }

@@ -35,6 +35,7 @@ import {
   upsertStaffAttendanceAndSyncFines,
   upsertStudentAttendance,
 } from '../services/db-service.js';
+import { invalidateUnreadBadgeCache } from './notifications-panel.js';
 import {
   adminBadgeHtml,
   closeModal,
@@ -139,12 +140,19 @@ export async function renderAttendanceView(container, params) {
   };
 
   const trackSave = (promise) => {
+    invalidateUnreadBadgeCache();
     pendingSaves.add(promise);
     promise.finally(() => pendingSaves.delete(promise));
     return promise;
   };
 
+  // 상단 메뉴 클릭 등 라우트 이탈 시에도 미저장 메모 디바운스를 즉시 플러시
+  state.beforeRouteLeave = () => {
+    flushPendingSaves();
+  };
+
   const reloadAll = async () => {
+    invalidateUnreadBadgeCache();
     await flushPendingSaves();
     const [a1, a2, bp, fn, dy] = await Promise.all([
       loadAllStudentAttendance(),
@@ -396,7 +404,7 @@ function renderStudentCheck(bodyEl, ctx) {
           ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
         </select>
 
-        <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-clear">해당 날짜 전체 체크해제</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btn-stu-bulk-clear">${selectedClass === 'ALL' ? `해당 날짜 전체 체크해제 (${students.length}명)` : `${escapeHtml(selectedClass)} 전체 체크해제 (${students.length}명)`}</button>
       </div>
       <div class="toolbar" style="margin-top:6px;">
         <label for="stu-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">모임없음 일괄:</label>
@@ -562,15 +570,20 @@ function renderStudentCheck(bodyEl, ctx) {
   });
 
   bodyEl.querySelector('#btn-stu-bulk-clear')?.addEventListener('click', async () => {
+    const scopeLabel =
+      selectedClass === 'ALL'
+        ? `전체 학생(${students.length}명)`
+        : `${selectedClass} 학생(${students.length}명)`;
+    const targetIds = selectedClass === 'ALL' ? null : students.map((s) => s.id);
     const ok1 = window.confirm(
-      `[주의] ${selectedWeek} 주일의 모든 학생 출결 체크(출석·참빛·헌금·암송·메모)를 전체 해제(미입력)할까요?`,
+      `[주의] ${selectedWeek} 주일의 ${scopeLabel} 출결 체크(출석·참빛·헌금·암송·메모)를 전체 해제(미입력)할까요?`,
     );
     if (!ok1) return;
-    const ok2 = window.confirm('정말로 해당 날짜 전체 학생 체크를 해제하시겠습니까? (2차 확인)');
+    const ok2 = window.confirm(`정말로 ${scopeLabel} 체크를 해제하시겠습니까? (2차 확인)`);
     if (!ok2) return;
     try {
-      await bulkClearStudentAttendanceWeek(selectedWeek);
-      showToast(`${selectedWeek} 전체 학생 체크가 해제되었습니다.`, 'info');
+      await bulkClearStudentAttendanceWeek(selectedWeek, targetIds);
+      showToast(`${selectedWeek} ${scopeLabel} 체크가 해제되었습니다.`, 'info');
       await ctx.onReload();
     } catch (err) {
       showToast(err.message, 'error');

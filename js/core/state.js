@@ -8,6 +8,7 @@ export const state = {
   studentsById: new Map(),
   currentTab: 'notices',
   routeParams: new URLSearchParams(),
+  beforeRouteLeave: null,
 };
 
 export function resetAuthState() {
@@ -18,6 +19,7 @@ export function resetAuthState() {
   state.students = [];
   state.membersById = new Map();
   state.studentsById = new Map();
+  state.beforeRouteLeave = null;
 }
 
 export function setDirectoryCache(members, students) {
