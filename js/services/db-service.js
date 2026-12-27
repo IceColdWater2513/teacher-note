@@ -933,6 +933,22 @@ export async function deleteRow(table, id) {
   }
 }
 
+export async function saveCalendarEventOrders(updates) {
+  if (!Array.isArray(updates) || updates.length === 0) return;
+  const sb = reqClient();
+  const results = await Promise.all(
+    updates.map(({ id, sort_order }) =>
+      sb
+        .from('teacher_calendar_events')
+        .update({ sort_order })
+        .eq('id', id),
+    ),
+  );
+  for (const res of results) {
+    assertNoError(res.error, '일정 순서 저장 실패');
+  }
+}
+
 export async function savePinnedNoticeOrder(orderedIds) {
   if (state.role !== 'admin') {
     throw new Error('임원 교사만 상단 고정 공지 순서를 변경할 수 있습니다.');

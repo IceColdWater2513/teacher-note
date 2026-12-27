@@ -12,6 +12,7 @@ import {
   insertRows,
   listTable,
   loadMeditationSchedule,
+  saveCalendarEventOrders,
   saveMeditationConfig,
   saveMeditationOverride,
   saveRow,
@@ -35,6 +36,17 @@ const TAGS = [
   { key: 'lesson', label: '공과', color: 'var(--tag-lesson)' },
 ];
 const TAG_LABEL = Object.fromEntries(TAGS.map((t) => [t.key, t.label]));
+
+function compareCalendarEvents(a, b) {
+  const aOrd = typeof a.sort_order === 'number' ? a.sort_order : Number.MAX_SAFE_INTEGER;
+  const bOrd = typeof b.sort_order === 'number' ? b.sort_order : Number.MAX_SAFE_INTEGER;
+  if (aOrd !== bOrd) return aOrd - bOrd;
+  const t = (a.event_time || '').localeCompare(b.event_time || '');
+  if (t !== 0) return t;
+  const c = (a.created_at || '').localeCompare(b.created_at || '');
+  if (c !== 0) return c;
+  return String(a.id || '').localeCompare(String(b.id || ''));
+}
 
 export async function renderCalendarView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">캘린더를 불러오는 중...</p></div>`;
@@ -60,20 +72,17 @@ export async function renderCalendarView(container) {
   const fmtT = (id) => (id ? `${getMemberName(id)}T` : '미설정');
 
   const render = () => {
-    const filteredEvents = events.filter(
-      (ev) => tagFilter === 'ALL' || ev.tag === tagFilter,
-    );
-    const eventsByDate = new Map();
-    const pushEventOnDate = (ymd, entry) => {
-      if (!eventsByDate.has(ymd)) eventsByDate.set(ymd, []);
-      eventsByDate.get(ymd).push(entry);
+    const allEventsByDate = new Map();
+    const pushEventOnDate = (map, ymd, entry) => {
+      if (!map.has(ymd)) map.set(ymd, []);
+      map.get(ymd).push(entry);
     };
-    for (const ev of filteredEvents) {
+    for (const ev of events) {
       const start = ev.event_date;
       if (!start) continue;
       const end = ev.end_date && ev.end_date > start ? ev.end_date : start;
       if (end === start) {
-        pushEventOnDate(start, { ...ev, _span: 'single', _days: 1 });
+        pushEventOnDate(allEventsByDate, start, { ...ev, _span: 'single', _days: 1 });
       } else {
         // 비정상 장기 범위 방어 (최대 366일)
         let cur = start;
@@ -87,9 +96,19 @@ export async function renderCalendarView(container) {
         const totalDays = dates.length;
         dates.forEach((d, idx) => {
           const span = idx === 0 ? 'start' : idx === totalDays - 1 ? 'end' : 'mid';
-          pushEventOnDate(d, { ...ev, _span: span, _days: totalDays });
+          pushEventOnDate(allEventsByDate, d, { ...ev, _span: span, _days: totalDays });
         });
       }
+    }
+    for (const list of allEventsByDate.values()) {
+      list.sort(compareCalendarEvents);
+    }
+
+    const eventsByDate = new Map();
+    for (const [ymd, list] of allEventsByDate.entries()) {
+      const filtered =
+        tagFilter === 'ALL' ? list : list.filter((ev) => ev.tag === tagFilter);
+      if (filtered.length > 0) eventsByDate.set(ymd, filtered);
     }
 
     // 월간 달력 셀 계산 (일~토)
@@ -107,9 +126,8 @@ export async function renderCalendarView(container) {
       cells.push({ ymd, day: d.getUTCDate(), inMonth });
     }
 
-    const dayEvents = (eventsByDate.get(selectedDate) || []).sort((a, b) =>
-      (a.event_time || '').localeCompare(b.event_time || ''),
-    );
+    const dayEvents = eventsByDate.get(selectedDate) || [];
+    const canReorderDay = dayEvents.length > 1;
 
     container.innerHTML = `
       <section class="card card-strong">
@@ -204,7 +222,7 @@ export async function renderCalendarView(container) {
             dayEvents.length === 0
               ? `<p class="card-desc">선택한 날짜에 등록된 일정이 없습니다.</p>`
               : dayEvents
-                  .map((ev) => {
+                  .map((ev, idx) => {
                     const editable = isAdmin() || canEditPost(ev.author_member_id) || !ev.author_member_id;
                     return `
                       <div class="list-row">
@@ -215,14 +233,20 @@ export async function renderCalendarView(container) {
                             ${ev._days > 1 ? `<span class="badge">${escapeHtml(ev.event_date)} ~ ${escapeHtml(ev.end_date)} (${ev._days}일간)</span>` : ''}
                             ${ev.event_time ? `<span class="badge">${escapeHtml(ev.event_time)}</span>` : ''}
                           </div>
-                          ${
-                            editable
-                              ? `<div class="row-gap">
-                                   <button type="button" class="btn btn-secondary btn-sm" data-evedit="${ev.id}">수정</button>
-                                   <button type="button" class="btn btn-danger btn-sm" data-evdel="${ev.id}">삭제</button>
-                                 </div>`
-                              : ''
-                          }
+                          <div class="row-gap">
+                            ${
+                              canReorderDay
+                                ? `<button type="button" class="btn btn-secondary btn-xs" data-evmove="up" data-evidx="${idx}" title="위로 이동" aria-label="위로 이동" ${idx === 0 ? 'disabled' : ''}>▲</button>
+                                   <button type="button" class="btn btn-secondary btn-xs" data-evmove="down" data-evidx="${idx}" title="아래로 이동" aria-label="아래로 이동" ${idx === dayEvents.length - 1 ? 'disabled' : ''}>▼</button>`
+                                : ''
+                            }
+                            ${
+                              editable
+                                ? `<button type="button" class="btn btn-secondary btn-sm" data-evedit="${ev.id}">수정</button>
+                                   <button type="button" class="btn btn-danger btn-sm" data-evdel="${ev.id}">삭제</button>`
+                                : ''
+                            }
+                          </div>
                         </div>
                         ${ev.memo ? `<p class="post-body">${escapeHtml(ev.memo)}</p>` : ''}
                         ${ev.author_member_id ? `<div class="meta-line">작성자: ${escapeHtml(getMemberName(ev.author_member_id))}</div>` : `<div class="meta-line">기본 정기 일정</div>`}
@@ -267,6 +291,47 @@ export async function renderCalendarView(container) {
     container.querySelector('#btn-add-on-day')?.addEventListener('click', openAdd);
     container.querySelector('#btn-bulk-events')?.addEventListener('click', () => {
       openBulkEventsModal(selectedDate, () => renderCalendarView(container));
+    });
+
+    container.querySelectorAll('[data-evmove]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const dir = b.dataset.evmove;
+        const idx = Number(b.dataset.evidx);
+        const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+        if (!Number.isInteger(idx) || targetIdx < 0 || targetIdx >= dayEvents.length) return;
+
+        const evA = dayEvents[idx];
+        const evB = dayEvents[targetIdx];
+        const fullDayList = [...(allEventsByDate.get(selectedDate) || [])];
+        const posA = fullDayList.findIndex((x) => x.id === evA.id);
+        const posB = fullDayList.findIndex((x) => x.id === evB.id);
+        if (posA < 0 || posB < 0) return;
+
+        [fullDayList[posA], fullDayList[posB]] = [fullDayList[posB], fullDayList[posA]];
+        const prevOrders = new Map(events.map((ev) => [ev.id, ev.sort_order ?? null]));
+        const updates = [];
+        fullDayList.forEach((item, i) => {
+          const nextOrder = i + 1;
+          const src = events.find((x) => x.id === item.id);
+          if (!src) return;
+          if (src.sort_order !== nextOrder) {
+            src.sort_order = nextOrder;
+            updates.push({ id: src.id, sort_order: nextOrder });
+          }
+        });
+
+        container.querySelectorAll('[data-evmove]').forEach((btn) => (btn.disabled = true));
+        try {
+          await saveCalendarEventOrders(updates);
+          render();
+        } catch (err) {
+          events.forEach((ev) => {
+            if (prevOrders.has(ev.id)) ev.sort_order = prevOrders.get(ev.id);
+          });
+          showToast(err.message || '순서 변경 실패', 'error');
+          render();
+        }
+      });
     });
 
     container.querySelectorAll('[data-evedit]').forEach((b) => {
