@@ -138,7 +138,7 @@ export async function renderCalendarView(container) {
         </div>
       </section>
 
-      <section class="card">
+      <section class="card cal-card">
         <div class="card-header">
           <div class="row-gap">
             <button type="button" class="btn btn-secondary btn-sm" id="cal-prev">이전달</button>
@@ -175,15 +175,14 @@ export async function renderCalendarView(container) {
                     .slice(0, 3)
                     .map((ev) => {
                       const spanCls = ev._span === 'single' ? '' : ` cal-span-${ev._span}`;
-                      const labelText =
-                        ev._span === 'start'
-                          ? `${ev.event_time ? `${ev.event_time} ` : ''}${ev.title}`
-                          : ev._span === 'end'
-                            ? `${ev.title} (끝)`
-                            : ev._span === 'mid'
-                              ? `· ${ev.title}`
-                              : `${ev.event_time ? `${ev.event_time} ` : ''}${ev.title}`;
-                      return `<span class="cal-tag-pill tag-${ev.tag}${spanCls}">${escapeHtml(labelText)}</span>`;
+                      const timeHtml =
+                        ev.event_time && ev._span !== 'mid' && ev._span !== 'end'
+                          ? `<span class="cal-pill-time">${escapeHtml(ev.event_time)} </span>`
+                          : '';
+                      const prefixHtml = ev._span === 'mid' ? `<span class="cal-pill-affix">· </span>` : '';
+                      const suffixHtml = ev._span === 'end' ? `<span class="cal-pill-affix"> (끝)</span>` : '';
+                      const fullTitle = `${ev.event_time ? `${ev.event_time} ` : ''}${ev.title}${ev._days > 1 ? ` (${ev.event_date} ~ ${ev.end_date})` : ''}`;
+                      return `<span class="cal-tag-pill tag-${ev.tag}${spanCls}" title="${escapeHtml(fullTitle)}">${prefixHtml}${timeHtml}${escapeHtml(ev.title)}${suffixHtml}</span>`;
                     })
                     .join('')}
                   ${evs.length > 3 ? `<span class="meta-line">+${evs.length - 3}</span>` : ''}

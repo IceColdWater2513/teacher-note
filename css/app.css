@@ -1631,6 +1631,76 @@ img[data-media-path]:hover {
     padding: 7px 10px;
     font-size: 0.78rem;
   }
+
+  /* Mobile calendar: hide time prefix, tighten cell padding, wrap event title up to 2 lines */
+  .cal-card .cal-grid {
+    margin-left: -10px;
+    margin-right: -10px;
+  }
+
+  .cal-dow {
+    padding: 5px 1px;
+    font-size: 0.72rem;
+  }
+
+  .cal-cell {
+    min-height: 70px;
+    padding: 3px 1px;
+  }
+
+  .cal-day-num {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 0.7rem;
+    padding: 0 2px;
+    margin-bottom: 2px;
+    white-space: nowrap;
+  }
+
+  .cal-today-tag {
+    margin-left: 0;
+    padding: 0 2px;
+    font-size: 0.54rem;
+    line-height: 1.3;
+  }
+
+  .cal-pill-time,
+  .cal-pill-affix {
+    display: none;
+  }
+
+  .cal-tag-pill {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    word-break: break-all;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding: 1px 2px;
+    margin-bottom: 2px;
+    font-size: 0.58rem;
+    line-height: 1.16;
+    letter-spacing: -0.04em;
+  }
+
+  .cal-tag-pill.cal-span-start {
+    margin-right: -1px;
+    padding-right: 3px;
+  }
+
+  .cal-tag-pill.cal-span-mid {
+    margin-left: -1px;
+    margin-right: -1px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+
+  .cal-tag-pill.cal-span-end {
+    margin-left: -1px;
+    padding-left: 3px;
+  }
 }
 
 /* Directory person list row (keeps avatar + text + action aligned on mobile) */
