@@ -1756,10 +1756,15 @@ img[data-media-path]:hover {
     font-size: 0.78rem;
   }
 
-  /* Mobile calendar: hide time prefix, tighten cell padding, wrap event title up to 2 lines */
+  /* Mobile calendar: edge-to-edge grid inside card + size so '오전 교사모임' fits on 1 line */
   .cal-card .cal-grid {
-    margin-left: -10px;
-    margin-right: -10px;
+    margin-left: -14px;
+    margin-right: -14px;
+    border-left: 0;
+  }
+
+  .cal-card .cal-grid > :nth-child(7n) {
+    border-right: 0;
   }
 
   .cal-dow {
@@ -1768,8 +1773,8 @@ img[data-media-path]:hover {
   }
 
   .cal-cell {
-    min-height: 70px;
-    padding: 3px 1px;
+    min-height: 68px;
+    padding: 3px 0;
   }
 
   .cal-day-num {
@@ -1777,7 +1782,7 @@ img[data-media-path]:hover {
     align-items: center;
     gap: 2px;
     font-size: 0.7rem;
-    padding: 0 2px;
+    padding: 0 3px;
     margin-bottom: 2px;
     white-space: nowrap;
   }
@@ -1802,16 +1807,18 @@ img[data-media-path]:hover {
     word-break: break-all;
     overflow: hidden;
     text-overflow: ellipsis;
-    padding: 1px 2px;
+    padding: 2px 1px;
     margin-bottom: 2px;
-    font-size: 0.58rem;
-    line-height: 1.16;
-    letter-spacing: -0.04em;
+    font-size: clamp(7.2px, 2.02vw, 8.2px);
+    font-weight: 500;
+    line-height: 1.2;
+    letter-spacing: -0.055em;
+    word-spacing: -0.14em;
   }
 
   .cal-tag-pill.cal-span-start {
     margin-right: -1px;
-    padding-right: 3px;
+    padding-right: 2px;
   }
 
   .cal-tag-pill.cal-span-mid {
@@ -1823,7 +1830,7 @@ img[data-media-path]:hover {
 
   .cal-tag-pill.cal-span-end {
     margin-left: -1px;
-    padding-left: 3px;
+    padding-left: 2px;
   }
 }
 
