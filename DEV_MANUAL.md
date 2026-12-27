@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-27 (v2.48)`: 공감(`+ 공감`) 8종 피커에서 하단 텍스트 라벨(`하트`, `엄지` 등)을 제거하고 이모지만 깔끔하게 표시되도록 UI 축소·개선(`js/ui/reactions-widget.js`, `css/app.css`).
 - `2026-12-27 (v2.47)`: 캘린더 **같은 날짜 일정 위/아래(`▲`/`▼`) 순서 변경** 기능 추가 — Supabase `teacher_calendar_events.sort_order` 컬럼 추가, `db-service.js`(`saveCalendarEventOrders`), `calendar-view.js`(`compareCalendarEvents`로 월간 그리드·선택일 목록 동시 정렬 반영, 태그 필터 활성 시에도 전체 목록 기준 안전 스왑·실패 시 롤백).
 - `2026-12-27 (v2.46)`: 캘린더 **주황색 `공과` 태그(`lesson`, `#ea580c`)** 추가 — Supabase `teacher_calendar_events_tag_check` 제약 확장, `css/tokens.css`(`--tag-lesson`), `css/app.css`(`.tag-lesson`), `js/ui/calendar-view.js`, `js/services/excel-service.js`(양식·안내문·파싱) 반영.
 - `2026-12-27 (v2.45)`: 게시글·댓글 공용 **이모티콘 공감(리액션) 8종**(`❤️ 하트 · 👍 엄지 · 🙏 기도 · 😢 슬픔 · 😂 웃김 · 😮 놀람 · 🔥 불꽃 · 😠 화남`) 추가 — Supabase `teacher_reactions` 테이블(총 28개 `teacher_*` 테이블, RLS `is_teacher()` / 교사 심방·해당 댓글 `is_teacher_admin()`, `authenticated` `SELECT`/`INSERT`/`DELETE` 최소 권한, `anon`/`PUBLIC` 차단), `js/ui/reactions-widget.js`(칩 토글·인라인 8종 피커·화면 경계 자동 보정·공감 교사 이름 표시·중복 탭 방어), `comments-widget.js`·`notices-view.js`·`posts-views.js` 전체 7종 게시판 및 댓글 통합 적용, 게시글·댓글 삭제 시 연결 공감 자동 정리.

@@ -1560,11 +1560,11 @@ img[data-media-path]:hover {
   left: 0;
   bottom: calc(100% + 4px);
   z-index: 35;
-  width: min(296px, calc(100vw - 44px));
+  width: min(212px, calc(100vw - 44px));
   background: #ffffff;
   border: 1px solid var(--color-border-strong);
   box-shadow: 0 4px 12px rgba(17, 24, 39, 0.14);
-  padding: 6px;
+  padding: 5px;
 }
 
 .rx-picker-grid {
@@ -1575,11 +1575,10 @@ img[data-media-path]:hover {
 
 .rx-pick-btn {
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 6px 2px;
+  height: 38px;
+  padding: 0;
   border: 1px solid var(--color-border);
   background: #ffffff;
   cursor: pointer;
@@ -1597,14 +1596,8 @@ img[data-media-path]:hover {
 }
 
 .rx-pick-emoji {
-  font-size: 1.05rem;
-  line-height: 1.1;
-}
-
-.rx-pick-label {
-  font-size: 0.66rem;
-  font-weight: 600;
-  white-space: nowrap;
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
 .rx-picker-who {

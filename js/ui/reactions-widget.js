@@ -115,10 +115,7 @@ export function renderReactionsInnerHtml(reactions = [], compact = false) {
         data-rx-pick="${r.key}"
         title="${escapeHtml(info ? `${r.label}: ${info.names}` : r.label)}"
         aria-label="${escapeHtml(r.label)}"
-      >
-        <span class="rx-pick-emoji">${r.emoji}</span>
-        <span class="rx-pick-label">${r.label}${info ? ` ${info.count}` : ''}</span>
-      </button>
+      ><span class="rx-pick-emoji">${r.emoji}</span></button>
     `;
   }).join('');
 
