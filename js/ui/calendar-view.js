@@ -198,10 +198,8 @@ export async function renderCalendarView(container) {
                         ev.event_time && ev._span !== 'mid' && ev._span !== 'end'
                           ? `<span class="cal-pill-time">${escapeHtml(ev.event_time)} </span>`
                           : '';
-                      const prefixHtml = ev._span === 'mid' ? `<span class="cal-pill-affix">· </span>` : '';
-                      const suffixHtml = ev._span === 'end' ? `<span class="cal-pill-affix"> (끝)</span>` : '';
                       const fullTitle = `${ev.event_time ? `${ev.event_time} ` : ''}${ev.title}${ev._days > 1 ? ` (${ev.event_date} ~ ${ev.end_date})` : ''}`;
-                      return `<span class="cal-tag-pill tag-${ev.tag}${spanCls}" title="${escapeHtml(fullTitle)}">${prefixHtml}${timeHtml}${escapeHtml(ev.title)}${suffixHtml}</span>`;
+                      return `<span class="cal-tag-pill tag-${ev.tag}${spanCls}" title="${escapeHtml(fullTitle)}">${timeHtml}${escapeHtml(ev.title)}</span>`;
                     })
                     .join('')}
                   ${evs.length > 3 ? `<span class="meta-line">+${evs.length - 3}</span>` : ''}
