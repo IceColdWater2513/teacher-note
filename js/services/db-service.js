@@ -904,7 +904,7 @@ export async function deleteRow(table, id) {
   const { error } = await sb.from(table).delete().eq('id', id);
   assertNoError(error, '삭제 실패');
 
-  // 게시글 삭제 시 연결된 고아 댓글 및 유령 알림 정리
+  // 게시글 삭제 시 연결된 고아 댓글, 공감, 유령 알림 정리
   const refType = POST_TABLE_TO_REF_TYPE[table];
   if (refType && id) {
     const sid = String(id);
@@ -914,6 +914,16 @@ export async function deleteRow(table, id) {
         .delete()
         .eq('post_type', refType)
         .eq('post_id', sid),
+      sb
+        .from('teacher_reactions')
+        .delete()
+        .eq('target_type', refType)
+        .eq('target_id', sid),
+      sb
+        .from('teacher_reactions')
+        .delete()
+        .eq('parent_post_type', refType)
+        .eq('parent_post_id', sid),
       sb
         .from('teacher_notifications')
         .delete()
@@ -1097,6 +1107,98 @@ export async function deletePostComment(commentId) {
     .delete()
     .eq('id', commentId);
   assertNoError(error, '댓글 삭제 실패');
+  await Promise.allSettled([
+    sb
+      .from('teacher_reactions')
+      .delete()
+      .eq('target_type', 'comment')
+      .eq('target_id', String(commentId)),
+  ]);
+}
+
+// =====================================================================
+// 게시글 · 댓글 공감(이모티콘 리액션) CRUD
+// =====================================================================
+export async function loadReactionsForPostType(postType) {
+  const sb = reqClient();
+  const [postRows, commentRows] = await Promise.all([
+    fetchAllPages(
+      () =>
+        sb
+          .from('teacher_reactions')
+          .select('*')
+          .eq('target_type', postType)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true }),
+      '게시글 공감 조회 실패',
+    ),
+    fetchAllPages(
+      () =>
+        sb
+          .from('teacher_reactions')
+          .select('*')
+          .eq('target_type', 'comment')
+          .eq('parent_post_type', postType)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true }),
+      '댓글 공감 조회 실패',
+    ),
+  ]);
+  return [...postRows, ...commentRows];
+}
+
+export async function addReaction({
+  targetType,
+  targetId,
+  parentPostType = '',
+  parentPostId = '',
+  reactionKey,
+}) {
+  const sb = reqClient();
+  const memberId = state.activeMember?.id;
+  if (!memberId) throw new Error('로그인 정보가 없습니다.');
+  const { data, error } = await sb
+    .from('teacher_reactions')
+    .insert({
+      target_type: targetType,
+      target_id: String(targetId),
+      parent_post_type: parentPostType ? String(parentPostType) : '',
+      parent_post_id: parentPostId ? String(parentPostId) : '',
+      reaction_key: reactionKey,
+      member_id: memberId,
+    })
+    .select()
+    .single();
+  if (error) {
+    // 중복 탭으로 UNIQUE 제약에 걸린 경우 기존 행 재조회로 복구
+    if (error.code === '23505') {
+      const { data: existing } = await sb
+        .from('teacher_reactions')
+        .select('*')
+        .eq('target_type', targetType)
+        .eq('target_id', String(targetId))
+        .eq('reaction_key', reactionKey)
+        .eq('member_id', memberId)
+        .single();
+      if (existing) return existing;
+    }
+    assertNoError(error, '공감 추가 실패');
+  }
+  return data;
+}
+
+export async function removeReaction({ targetType, targetId, reactionKey }) {
+  const sb = reqClient();
+  const memberId = state.activeMember?.id;
+  if (!memberId) throw new Error('로그인 정보가 없습니다.');
+  const { error } = await sb
+    .from('teacher_reactions')
+    .delete()
+    .eq('target_type', targetType)
+    .eq('target_id', String(targetId))
+    .eq('reaction_key', reactionKey)
+    .eq('member_id', memberId);
+  assertNoError(error, '공감 취소 실패');
 }
 
 // =====================================================================

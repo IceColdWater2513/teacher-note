@@ -5,6 +5,7 @@ import {
   deleteRow,
   listTable,
   loadCommentsForPostType,
+  loadReactionsForPostType,
   loadWeeklyLessons,
   savePinnedNoticeOrder,
   saveRow,
@@ -36,6 +37,7 @@ import {
   groupCommentsByPostId,
   renderCommentsSectionHtml,
 } from './comments-widget.js';
+import { groupReactionsByTarget } from './reactions-widget.js';
 import { invalidateUnreadBadgeCache, renderNotificationsPanel } from './notifications-panel.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 import { createRichEditor, renderPostContentHtml, stripRichText } from './rich-editor.js';
@@ -43,12 +45,14 @@ import { createRichEditor, renderPostContentHtml, stripRichText } from './rich-e
 export async function renderNoticesView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">공지사항을 불러오는 중...</p></div>`;
 
-  const [notices, lessonsMap, comments] = await Promise.all([
+  const [notices, lessonsMap, comments, reactions] = await Promise.all([
     listTable('teacher_notices', 'created_at', false),
     loadWeeklyLessons(),
     loadCommentsForPostType('notice').catch(() => []),
+    loadReactionsForPostType('notice').catch(() => []),
   ]);
   const commentsMap = groupCommentsByPostId(comments);
+  const reactionsMap = groupReactionsByTarget(reactions);
 
   // 상단 고정 우선 정렬 (고정 공지는 pin_order 오름차순 → 최신순)
   notices.sort((a, b) => {
@@ -236,7 +240,7 @@ export async function renderNoticesView(container) {
                          </div>`
                       : ''
                   }
-                  ${renderCommentsSectionHtml('notice', n.id, commentsMap.get(String(n.id)) || [])}
+                  ${renderCommentsSectionHtml('notice', n.id, commentsMap.get(String(n.id)) || [], reactionsMap)}
                 </article>
               `;
             })
@@ -247,6 +251,7 @@ export async function renderNoticesView(container) {
     bindCommentsInContainer(listEl, {
       postType: 'notice',
       commentsMap,
+      reactionsMap,
       getPostMeta: (pid) => {
         const post = notices.find((x) => String(x.id) === String(pid));
         return {

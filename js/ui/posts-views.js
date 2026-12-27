@@ -12,6 +12,7 @@ import {
   listTable,
   loadCommentsForPostType,
   loadMeditationSchedule,
+  loadReactionsForPostType,
   saveRow,
   upsertPrayerBanner,
 } from '../services/db-service.js';
@@ -38,6 +39,7 @@ import {
   groupCommentsByPostId,
   renderCommentsSectionHtml,
 } from './comments-widget.js';
+import { groupReactionsByTarget } from './reactions-widget.js';
 import { createRichEditor, renderPostContentHtml, stripRichText } from './rich-editor.js';
 
 function renderPhotoWithDownloadHtml(rowOrPaths, altText, filenameHint) {
@@ -84,14 +86,18 @@ export async function renderVisitationView(container, params) {
 
   container.innerHTML = `<div class="card"><p class="card-desc">심방기록을 불러오는 중...</p></div>`;
 
-  const [stuPosts, staffPosts, stuComments, staffComments] = await Promise.all([
+  const [stuPosts, staffPosts, stuComments, staffComments, stuRx, staffRx] = await Promise.all([
     listTable('teacher_student_visitations', 'visit_date', false),
     isAdmin() ? listTable('teacher_staff_visitations', 'visit_date', false) : Promise.resolve([]),
     loadCommentsForPostType('student_visitation').catch(() => []),
     isAdmin() ? loadCommentsForPostType('staff_visitation').catch(() => []) : Promise.resolve([]),
+    loadReactionsForPostType('student_visitation').catch(() => []),
+    isAdmin() ? loadReactionsForPostType('staff_visitation').catch(() => []) : Promise.resolve([]),
   ]);
   const stuCommentsMap = groupCommentsByPostId(stuComments);
   const staffCommentsMap = groupCommentsByPostId(staffComments);
+  const stuRxMap = groupReactionsByTarget(stuRx);
+  const staffRxMap = groupReactionsByTarget(staffRx);
 
   const render = () => {
     const classes = [...new Set(state.students.map((s) => s.class_name).filter(Boolean))].sort((a, b) => {
@@ -226,6 +232,7 @@ export async function renderVisitationView(container, params) {
                     mode === 'staff' ? 'staff_visitation' : 'student_visitation',
                     p.id,
                     (mode === 'staff' ? staffCommentsMap : stuCommentsMap).get(String(p.id)) || [],
+                    mode === 'staff' ? staffRxMap : stuRxMap,
                   )}
                 </article>
               `;
@@ -237,6 +244,7 @@ export async function renderVisitationView(container, params) {
     bindCommentsInContainer(listEl, {
       postType: mode === 'staff' ? 'staff_visitation' : 'student_visitation',
       commentsMap: mode === 'staff' ? staffCommentsMap : stuCommentsMap,
+      reactionsMap: mode === 'staff' ? staffRxMap : stuRxMap,
       getPostMeta: (pid) => {
         const src = mode === 'staff' ? staffPosts : stuPosts;
         const post = src.find((x) => String(x.id) === String(pid));
@@ -415,11 +423,13 @@ export async function renderEvangelismView(container, params) {
     '';
 
   container.innerHTML = `<div class="card"><p class="card-desc">전도기록을 불러오는 중...</p></div>`;
-  const [posts, evComments] = await Promise.all([
+  const [posts, evComments, evRx] = await Promise.all([
     listTable('teacher_evangelism', 'event_date', false),
     loadCommentsForPostType('evangelism').catch(() => []),
+    loadReactionsForPostType('evangelism').catch(() => []),
   ]);
   const evCommentsMap = groupCommentsByPostId(evComments);
+  const evRxMap = groupReactionsByTarget(evRx);
 
   let classFilter =
     params.get('class') ||
@@ -564,7 +574,7 @@ export async function renderEvangelismView(container, params) {
                   </div>
                   ${p.content ? renderPostContentHtml(p.content) : ''}
                   ${renderPhotoWithDownloadHtml(p, `${p.target_name || '전도'} 사진`, `evang_${p.event_date || 'photo'}`)}
-                  ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [])}
+                  ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [], evRxMap)}
                 </article>
               `;
             })
@@ -575,6 +585,7 @@ export async function renderEvangelismView(container, params) {
     bindCommentsInContainer(listEl, {
       postType: 'evangelism',
       commentsMap: evCommentsMap,
+      reactionsMap: evRxMap,
       getPostMeta: (pid) => {
         const post = posts.find((x) => String(x.id) === String(pid));
         return {
@@ -751,14 +762,18 @@ function openEvangModal(existing, onSaved) {
 export async function renderPrayerView(container, params) {
   container.innerHTML = `<div class="card"><p class="card-desc">기도제목을 불러오는 중...</p></div>`;
 
-  const [banners, prayers, bannerComments, prayerComments] = await Promise.all([
+  const [banners, prayers, bannerComments, prayerComments, bannerRx, prayerRx] = await Promise.all([
     listTable('teacher_prayer_banners', 'key', true),
     listTable('teacher_student_prayers', 'created_at', false),
     loadCommentsForPostType('prayer_banner').catch(() => []),
     loadCommentsForPostType('student_prayer').catch(() => []),
+    loadReactionsForPostType('prayer_banner').catch(() => []),
+    loadReactionsForPostType('student_prayer').catch(() => []),
   ]);
   const bannerCommentsMap = groupCommentsByPostId(bannerComments);
   const prayerCommentsMap = groupCommentsByPostId(prayerComments);
+  const bannerRxMap = groupReactionsByTarget(bannerRx);
+  const prayerRxMap = groupReactionsByTarget(prayerRx);
 
   const bannerMap = new Map(banners.map((b) => [b.key, b]));
   let filterStudent = params.get('student') || savedPostFilters.prayer.filterStudent || 'ALL';
@@ -776,7 +791,7 @@ export async function renderPrayerView(container, params) {
         ${b.content ? renderPostContentHtml(b.content) : (bPhotos.length === 0 ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
         ${renderPhotoWithDownloadHtml(bPhotos, `${b.title || defaultTitle} 사진`, `${key}_photo`)}
         ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${formatKstDateTime(b.updated_at, 'date')})</div>` : ''}
-        ${renderCommentsSectionHtml('prayer_banner', key, bannerCommentsMap.get(key) || [])}
+        ${renderCommentsSectionHtml('prayer_banner', key, bannerCommentsMap.get(key) || [], bannerRxMap)}
       </section>
     `;
   };
@@ -811,6 +826,7 @@ export async function renderPrayerView(container, params) {
     bindCommentsInContainer(bannersWrap, {
       postType: 'prayer_banner',
       commentsMap: bannerCommentsMap,
+      reactionsMap: bannerRxMap,
       getPostMeta: (pid) => {
         const b = bannerMap.get(pid);
         return {
@@ -945,7 +961,7 @@ export async function renderPrayerView(container, params) {
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
                   ${renderPostContentHtml(p.content)}
-                  ${renderCommentsSectionHtml('student_prayer', p.id, prayerCommentsMap.get(String(p.id)) || [])}
+                  ${renderCommentsSectionHtml('student_prayer', p.id, prayerCommentsMap.get(String(p.id)) || [], prayerRxMap)}
                 </article>
               `;
             })
@@ -954,6 +970,7 @@ export async function renderPrayerView(container, params) {
     bindCommentsInContainer(listEl, {
       postType: 'student_prayer',
       commentsMap: prayerCommentsMap,
+      reactionsMap: prayerRxMap,
       getPostMeta: (pid) => {
         const post = prayers.find((x) => String(x.id) === String(pid));
         return {
@@ -1065,12 +1082,14 @@ function openPrayerModal(existing, onSaved) {
 export async function renderMeditationView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">묵상릴레이를 불러오는 중...</p></div>`;
 
-  const [posts, sched, medComments] = await Promise.all([
+  const [posts, sched, medComments, medRx] = await Promise.all([
     listTable('teacher_meditation_relay', 'post_date', false),
     loadMeditationSchedule(),
     loadCommentsForPostType('meditation_relay').catch(() => []),
+    loadReactionsForPostType('meditation_relay').catch(() => []),
   ]);
   const medCommentsMap = groupCommentsByPostId(medComments);
+  const medRxMap = groupReactionsByTarget(medRx);
 
   const nextSun = addDays(getCurrentWeekSunday(), 7);
   const nextTurn = getMeditationTurnForWeek(nextSun, sched.config, sched.overridesMap);
@@ -1150,7 +1169,7 @@ export async function renderMeditationView(container) {
                   </div>
                   ${p.content ? renderPostContentHtml(p.content) : ''}
                   ${renderPhotoWithDownloadHtml(p, `${getMemberName(p.author_member_id)}T 묵상 사진`, `meditation_${p.post_date || 'photo'}`)}
-                  ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [])}
+                  ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [], medRxMap)}
                 </article>
               `;
             })
@@ -1161,6 +1180,7 @@ export async function renderMeditationView(container) {
     bindCommentsInContainer(listEl, {
       postType: 'meditation_relay',
       commentsMap: medCommentsMap,
+      reactionsMap: medRxMap,
       getPostMeta: (pid) => {
         const post = posts.find((x) => String(x.id) === String(pid));
         return {
