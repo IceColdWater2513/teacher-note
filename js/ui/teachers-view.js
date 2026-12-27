@@ -1,5 +1,5 @@
 import { state, getMemberName } from '../core/state.js';
-import { navigateTo } from '../core/router.js';
+import { navigateBackToList, navigateTo } from '../core/router.js';
 import { formatAgePair } from '../core/date-utils.js';
 import {
   STAFF_SESSIONS,
@@ -27,6 +27,7 @@ import {
   showToast,
 } from './components.js';
 import { bindGalleryDownloads, renderPhotoGalleryHtml } from './multi-photo.js';
+import { renderPostContentHtml } from './rich-editor.js';
 
 const savedFilter = { search: '', teamFilter: 'ALL' };
 
@@ -152,7 +153,7 @@ export async function renderTeachersView(container, params) {
 
     listEl.querySelectorAll('[data-open-member]').forEach((row) => {
       row.addEventListener('click', () => {
-        navigateTo('teachers', { id: row.dataset.openMember });
+        navigateTo('teachers', { id: row.dataset.openMember }, { kind: 'detail' });
       });
     });
   };
@@ -285,7 +286,7 @@ export async function renderTeachersView(container, params) {
                     const vPhotos = getPhotoPaths(v);
                     return `<div class="list-row">
                       <div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}${vPhotos.length > 0 ? ` · <span class="badge">사진 ${vPhotos.length}장</span>` : ''}</div>
-                      ${v.content ? `<p class="post-body">${escapeHtml(v.content)}</p>` : ''}
+                      ${v.content ? renderPostContentHtml(v.content) : ''}
                       ${renderPhotoGalleryHtml(vPhotos, `${m.display_name}T 심방 사진`, `staff_visit_${v.visit_date || 'photo'}`)}
                     </div>`;
                   })
@@ -301,7 +302,7 @@ export async function renderTeachersView(container, params) {
     bindGalleryDownloads(container);
 
     container.querySelector('#btn-tm-back')?.addEventListener('click', () => {
-      navigateTo('teachers');
+      navigateBackToList('teachers');
     });
     container.querySelector('#btn-tm-edit')?.addEventListener('click', () => {
       openMemberModal(m, () => renderTeachersView(container, new URLSearchParams({ id: m.id })));
@@ -341,7 +342,7 @@ export async function renderTeachersView(container, params) {
       try {
         await deleteMember(m.id);
         showToast('교사 정보가 삭제되었습니다.', 'info');
-        navigateTo('teachers');
+        navigateTo('teachers', null, { kind: 'tab' });
       } catch (err) {
         showToast(err.message, 'error');
       }

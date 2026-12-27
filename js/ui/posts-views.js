@@ -38,6 +38,7 @@ import {
   groupCommentsByPostId,
   renderCommentsSectionHtml,
 } from './comments-widget.js';
+import { createRichEditor, renderPostContentHtml, stripRichText } from './rich-editor.js';
 
 function renderPhotoWithDownloadHtml(rowOrPaths, altText, filenameHint) {
   const paths = Array.isArray(rowOrPaths)
@@ -183,7 +184,7 @@ export async function renderVisitationView(container, params) {
           ? getStudentLabel(p.student_id, '')
           : getMemberName(p.target_member_id, '');
         const author = getMemberName(p.author_member_id, '');
-        if (!`${target} ${author} ${p.content} ${p.visit_date}`.toLowerCase().includes(q)) return false;
+        if (!`${target} ${author} ${stripRichText(p.content)} ${p.visit_date}`.toLowerCase().includes(q)) return false;
       }
       return true;
     });
@@ -219,7 +220,7 @@ export async function renderVisitationView(container, params) {
                     }
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
-                  ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
+                  ${p.content ? renderPostContentHtml(p.content) : ''}
                   ${renderPhotoWithDownloadHtml(p, `${target} 심방 사진`, `visit_${p.visit_date || 'photo'}`)}
                   ${renderCommentsSectionHtml(
                     mode === 'staff' ? 'staff_visitation' : 'student_visitation',
@@ -301,7 +302,7 @@ function openVisitModal(mode, existing, onSaved) {
         </div>
         <div class="field">
           <label>내용</label>
-          <textarea name="content" rows="5">${escapeHtml(existing?.content || '')}</textarea>
+          <div id="vf-content-editor"></div>
         </div>
         <div class="field">
           <label>사진 (선택, 최대 3장)</label>
@@ -311,14 +312,24 @@ function openVisitModal(mode, existing, onSaved) {
       </form>
     `,
   );
+  modal.querySelector('.modal-panel')?.classList.add('modal-wide');
 
+  const richEditor = createRichEditor({
+    mountEl: modal.querySelector('#vf-content-editor'),
+    initialValue: existing?.content || '',
+    placeholder: '심방 내용을 입력하세요',
+    minHeight: 140,
+  });
   const photoPicker = createMultiPhotoPicker({
     mountEl: modal.querySelector('#vf-photo-picker'),
     folder: isStaff ? 'staff-visitations' : 'visitations',
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
-  modal._onClose = () => photoPicker.destroy();
+  modal._onClose = () => {
+    richEditor.destroy();
+    photoPicker.destroy();
+  };
 
   modal.querySelector('#visit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -336,7 +347,7 @@ function openVisitModal(mode, existing, onSaved) {
       const { photo_paths, photo_path } = await photoPicker.upload();
       const payload = {
         visit_date: visitDate,
-        content: String(fd.get('content') || '').trim(),
+        content: richEditor.getValue(),
         photo_path,
         photo_paths,
       };
@@ -357,7 +368,7 @@ function openVisitModal(mode, existing, onSaved) {
         await createNotification({
           eventType: isStaff ? 'new_staff_visitation' : 'new_student_visitation',
           title: `[${isStaff ? '교사 심방' : '학생 심방'}] ${targetLabel}`,
-          body: (payload.content || `${visitDate} 심방기록이 등록되었습니다.`).slice(0, 120),
+          body: (stripRichText(payload.content) || `${visitDate} 심방기록이 등록되었습니다.`).slice(0, 120),
           targetUrl: isStaff ? '#visitation?mode=staff' : '#visitation',
           targetRole: isStaff ? 'admin' : 'all',
           refType: isStaff ? 'staff_visitation' : 'student_visitation',
@@ -510,7 +521,7 @@ export async function renderEvangelismView(container, params) {
       if (q) {
         const inducer = getInducerLabel(p);
         const author = getMemberName(p.author_member_id, '');
-        const hay = `${inducer} ${p.target_name} ${p.target_grade} ${p.target_relation} ${p.content} ${author} ${p.event_date}`.toLowerCase();
+        const hay = `${inducer} ${p.target_name} ${p.target_grade} ${p.target_relation} ${stripRichText(p.content)} ${author} ${p.event_date}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -551,7 +562,7 @@ export async function renderEvangelismView(container, params) {
                     ${p.target_relation ? ` · 관계: ${escapeHtml(p.target_relation)}` : ''}
                     · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}
                   </div>
-                  ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
+                  ${p.content ? renderPostContentHtml(p.content) : ''}
                   ${renderPhotoWithDownloadHtml(p, `${p.target_name || '전도'} 사진`, `evang_${p.event_date || 'photo'}`)}
                   ${renderCommentsSectionHtml('evangelism', p.id, evCommentsMap.get(String(p.id)) || [])}
                 </article>
@@ -647,20 +658,30 @@ function openEvangModal(existing, onSaved) {
           <div class="field"><label>관계</label><input name="target_relation" placeholder="예: 학교 친구, 사촌" value="${escapeHtml(existing?.target_relation || '')}"></div>
         </div>
         <div class="field"><label>날짜 (필수)</label><input name="event_date" type="date" required value="${escapeHtml(existing?.event_date || getTodayStr())}"></div>
-        <div class="field"><label>내용</label><textarea name="content" rows="4">${escapeHtml(existing?.content || '')}</textarea></div>
+        <div class="field"><label>내용</label><div id="ev-content-editor"></div></div>
         <div class="field"><label>사진 (선택, 최대 3장)</label><div id="ev-photo-picker"></div></div>
         <button type="submit" class="btn btn-block" id="ev-submit">저장</button>
       </form>
     `,
   );
+  modal.querySelector('.modal-panel')?.classList.add('modal-wide');
 
+  const richEditor = createRichEditor({
+    mountEl: modal.querySelector('#ev-content-editor'),
+    initialValue: existing?.content || '',
+    placeholder: '전도 내용을 입력하세요',
+    minHeight: 130,
+  });
   const photoPicker = createMultiPhotoPicker({
     mountEl: modal.querySelector('#ev-photo-picker'),
     folder: 'evangelism',
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
-  modal._onClose = () => photoPicker.destroy();
+  modal._onClose = () => {
+    richEditor.destroy();
+    photoPicker.destroy();
+  };
 
   const sel = modal.querySelector('#ev-inducer');
   const wrap = modal.querySelector('#ev-custom-wrap');
@@ -695,7 +716,7 @@ function openEvangModal(existing, onSaved) {
         target_grade: String(fd.get('target_grade') || ''),
         target_relation: String(fd.get('target_relation') || '').trim(),
         event_date: eventDate,
-        content: String(fd.get('content') || '').trim(),
+        content: richEditor.getValue(),
         photo_path,
         photo_paths,
       };
@@ -707,7 +728,7 @@ function openEvangModal(existing, onSaved) {
         await createNotification({
           eventType: 'new_evangelism',
           title: `[새 전도] ${payload.target_name || getInducerLabel(payload)}`,
-          body: (payload.content || `${eventDate} 전도기록이 등록되었습니다.`).slice(0, 120),
+          body: (stripRichText(payload.content) || `${eventDate} 전도기록이 등록되었습니다.`).slice(0, 120),
           targetUrl: '#evangelism',
           targetRole: 'all',
           refType: 'evangelism',
@@ -752,7 +773,7 @@ export async function renderPrayerView(container, params) {
           <h2 class="card-title">${escapeHtml(b.title || defaultTitle)}</h2>
           <button type="button" class="btn btn-secondary btn-sm" data-edit-banner="${key}">수정</button>
         </div>
-        ${b.content ? `<p class="post-body">${escapeHtml(b.content)}</p>` : (bPhotos.length === 0 ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
+        ${b.content ? renderPostContentHtml(b.content) : (bPhotos.length === 0 ? `<p class="post-body">등록된 내용이 없습니다.</p>` : '')}
         ${renderPhotoWithDownloadHtml(bPhotos, `${b.title || defaultTitle} 사진`, `${key}_photo`)}
         ${b.updated_by_member_id ? `<div class="meta-line">최근 수정: ${escapeHtml(getMemberName(b.updated_by_member_id))} (${formatKstDateTime(b.updated_at, 'date')})</div>` : ''}
         ${renderCommentsSectionHtml('prayer_banner', key, bannerCommentsMap.get(key) || [])}
@@ -809,7 +830,7 @@ export async function renderPrayerView(container, params) {
           `${cur.title || defTitle} 수정`,
           `
             <form id="banner-form">
-              <div class="field"><label>내용</label><textarea name="content" rows="8">${escapeHtml(cur.content || '')}</textarea></div>
+              <div class="field"><label>내용</label><div id="banner-content-editor"></div></div>
               <div class="field">
                 <label>사진 첨부 (선택, 최대 3장)</label>
                 <div id="banner-photo-picker"></div>
@@ -818,18 +839,27 @@ export async function renderPrayerView(container, params) {
             </form>
           `,
         );
+        modal.querySelector('.modal-panel')?.classList.add('modal-wide');
+        const richEditor = createRichEditor({
+          mountEl: modal.querySelector('#banner-content-editor'),
+          initialValue: cur.content || '',
+          placeholder: '기도제목을 입력하세요',
+          minHeight: 170,
+        });
         const photoPicker = createMultiPhotoPicker({
           mountEl: modal.querySelector('#banner-photo-picker'),
           folder: 'prayer-banners',
           existingPaths: getPhotoPaths(cur),
           max: 3,
         });
-        modal._onClose = () => photoPicker.destroy();
+        modal._onClose = () => {
+          richEditor.destroy();
+          photoPicker.destroy();
+        };
         modal.querySelector('#banner-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           const submitBtn = modal.querySelector('#banner-submit');
-          const fd = new FormData(e.currentTarget);
-          const content = String(fd.get('content') || '').trim();
+          const content = richEditor.getValue();
           submitBtn.disabled = true;
           submitBtn.textContent = '저장 중...';
           try {
@@ -839,7 +869,7 @@ export async function renderPrayerView(container, params) {
             await createNotification({
               eventType: 'new_prayer_banner',
               title: `[기도제목 갱신] ${cur.title || defTitle}`,
-              body: (content || '사진이 업데이트되었습니다.').slice(0, 120),
+              body: (stripRichText(content) || '사진이 업데이트되었습니다.').slice(0, 120),
               targetUrl: '#prayer',
               targetRole: 'all',
               refType: 'prayer_banner',
@@ -881,7 +911,7 @@ export async function renderPrayerView(container, params) {
       if (q) {
         const st = p.student_id ? getStudentLabel(p.student_id, '') : '일반';
         const author = getMemberName(p.author_member_id, '');
-        if (!`${st} ${author} ${p.content}`.toLowerCase().includes(q)) return false;
+        if (!`${st} ${author} ${stripRichText(p.content)}`.toLowerCase().includes(q)) return false;
       }
       return true;
     });
@@ -914,7 +944,7 @@ export async function renderPrayerView(container, params) {
                     }
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
-                  <p class="post-body">${escapeHtml(p.content)}</p>
+                  ${renderPostContentHtml(p.content)}
                   ${renderCommentsSectionHtml('student_prayer', p.id, prayerCommentsMap.get(String(p.id)) || [])}
                 </article>
               `;
@@ -970,18 +1000,26 @@ function openPrayerModal(existing, onSaved) {
         </div>
         <div class="field">
           <label>기도제목 (필수)</label>
-          <textarea name="content" rows="5" required>${escapeHtml(existing?.content || '')}</textarea>
+          <div id="pr-content-editor"></div>
         </div>
         <button type="submit" class="btn btn-block" id="pr-submit">저장</button>
       </form>
     `,
   );
+  modal.querySelector('.modal-panel')?.classList.add('modal-wide');
+  const richEditor = createRichEditor({
+    mountEl: modal.querySelector('#pr-content-editor'),
+    initialValue: existing?.content || '',
+    placeholder: '기도제목을 입력하세요',
+    minHeight: 140,
+  });
+  modal._onClose = () => richEditor.destroy();
 
   modal.querySelector('#prayer-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const content = String(fd.get('content') || '').trim();
-    if (!content) {
+    const content = richEditor.getValue();
+    if (!content || richEditor.isEmpty()) {
       showToast('기도제목을 입력해 주세요.', 'error');
       return;
     }
@@ -1001,7 +1039,7 @@ function openPrayerModal(existing, onSaved) {
         await createNotification({
           eventType: 'new_student_prayer',
           title: `[새 기도제목] ${payload.student_id ? getStudentLabel(payload.student_id) : '학생 기도제목'}`,
-          body: content.slice(0, 120),
+          body: stripRichText(content).slice(0, 120),
           targetUrl: '#prayer',
           targetRole: 'all',
           refType: 'student_prayer',
@@ -1080,7 +1118,7 @@ export async function renderMeditationView(container) {
     const list = posts.filter((p) => {
       if (!q) return true;
       const author = getMemberName(p.author_member_id, '');
-      return `${author} ${p.post_date} ${p.content}`.toLowerCase().includes(q);
+      return `${author} ${p.post_date} ${stripRichText(p.content)}`.toLowerCase().includes(q);
     });
 
     const countEl = container.querySelector('#med-count');
@@ -1110,7 +1148,7 @@ export async function renderMeditationView(container) {
                         : ''
                     }
                   </div>
-                  ${p.content ? `<p class="post-body">${escapeHtml(p.content)}</p>` : ''}
+                  ${p.content ? renderPostContentHtml(p.content) : ''}
                   ${renderPhotoWithDownloadHtml(p, `${getMemberName(p.author_member_id)}T 묵상 사진`, `meditation_${p.post_date || 'photo'}`)}
                   ${renderCommentsSectionHtml('meditation_relay', p.id, medCommentsMap.get(String(p.id)) || [])}
                 </article>
@@ -1173,7 +1211,7 @@ function openMeditationModal(existing, onSaved) {
         </div>
         <div class="field">
           <label>내용 (선택)</label>
-          <textarea name="content" rows="6">${escapeHtml(existing?.content || '')}</textarea>
+          <div id="mf-content-editor"></div>
         </div>
         <div class="field">
           <label>사진 (선택, 최대 3장)</label>
@@ -1183,14 +1221,24 @@ function openMeditationModal(existing, onSaved) {
       </form>
     `,
   );
+  modal.querySelector('.modal-panel')?.classList.add('modal-wide');
 
+  const richEditor = createRichEditor({
+    mountEl: modal.querySelector('#mf-content-editor'),
+    initialValue: existing?.content || '',
+    placeholder: '묵상 내용을 입력하세요',
+    minHeight: 160,
+  });
   const photoPicker = createMultiPhotoPicker({
     mountEl: modal.querySelector('#mf-photo-picker'),
     folder: 'meditation',
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
-  modal._onClose = () => photoPicker.destroy();
+  modal._onClose = () => {
+    richEditor.destroy();
+    photoPicker.destroy();
+  };
 
   modal.querySelector('#med-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1206,12 +1254,13 @@ function openMeditationModal(existing, onSaved) {
     btn.textContent = '저장 중...';
     try {
       const { photo_paths, photo_path } = await photoPicker.upload();
+      const medContent = richEditor.getValue();
       const saved = await saveRow(
         'teacher_meditation_relay',
         {
           author_member_id: authorId,
           post_date: postDate,
-          content: String(fd.get('content') || '').trim(),
+          content: medContent,
           photo_path,
           photo_paths,
         },
@@ -1222,7 +1271,7 @@ function openMeditationModal(existing, onSaved) {
         await createNotification({
           eventType: 'new_meditation',
           title: `[묵상릴레이] ${getMemberName(authorId)}T (${postDate})`,
-          body: (String(fd.get('content') || '').trim() || '사진 묵상이 등록되었습니다.').slice(0, 120),
+          body: (stripRichText(medContent) || '사진 묵상이 등록되었습니다.').slice(0, 120),
           targetUrl: '#meditation',
           targetRole: 'all',
           refType: 'meditation_relay',

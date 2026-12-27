@@ -215,18 +215,19 @@ export async function downloadBlankTemplate(kind, year = state.activeYear || 202
     XLSX.utils.book_append_sheet(wb, guide, '작성안내');
   } else if (kind === 'calendar') {
     filename = `캘린더일정_빈양식_${year}.xlsx`;
-    const headers = ['일정제목*', '날짜*', '시간', '태그*', '메모'];
+    const headers = ['일정제목*', '날짜*', '종료일', '시간', '태그*', '메모'];
     const example = [
-      '[예시] 여름수련회', `${year}-07-24`, '09:00', '중고등부 행사일정', '예시 줄은 자동 건너뜁니다',
+      '[예시] 여름수련회', `${year}-07-24`, `${year}-07-26`, '09:00', '중고등부 행사일정', '예시 줄은 자동 건너뜁니다 (연속 일정은 종료일 입력)',
     ];
     const ws = XLSX.utils.aoa_to_sheet([headers, example]);
-    setSheetCols(ws, [26, 14, 10, 18, 36]);
+    setSheetCols(ws, [26, 14, 14, 10, 18, 42]);
     XLSX.utils.book_append_sheet(wb, ws, '일정목록');
 
     const guide = XLSX.utils.aoa_to_sheet([
       ['항목', '필수', '작성 규칙'],
       ['일정제목*', '필수', '일정 제목'],
-      ['날짜*', '필수', 'YYYY-MM-DD 형식'],
+      ['날짜*', '필수', '시작 날짜 (YYYY-MM-DD 형식)'],
+      ['종료일', '선택', '며칠 연속 일정일 때 종료 날짜 입력 (YYYY-MM-DD, 하루 일정은 비워둠)'],
       ['시간', '선택', 'HH:MM 24시간 형식 (예: 09:30, 21:00)'],
       ['태그*', '필수', '교회일정 / 중고등부 행사일정 / 교사모임 / 토요교제 / 분반별 일정 중 선택'],
     ]);
@@ -725,7 +726,8 @@ export async function parseAndValidateExcel(kind, file) {
     }
   } else if (kind === 'calendar') {
     const iTitle = colIdx(['일정제목', '제목']);
-    const iDate = colIdx(['날짜']);
+    const iDate = colIdx(['날짜', '시작일', '시작날짜']);
+    const iEndDate = colIdx(['종료일', '종료날짜', '끝날짜']);
     const iTime = colIdx(['시간']);
     const iTag = colIdx(['태그', '구분']);
     const iMemo = colIdx(['메모', '내용']);
@@ -736,7 +738,7 @@ export async function parseAndValidateExcel(kind, file) {
     const existingEvents = await listTable('teacher_calendar_events', 'event_date', true);
     const seenEventKeys = new Set(
       existingEvents.map(
-        (ev) => `${ev.event_date || ''}|${normCell(ev.title)}|${normCell(ev.event_time)}`,
+        (ev) => `${ev.event_date || ''}|${ev.end_date || ''}|${normCell(ev.title)}|${normCell(ev.event_time)}`,
       ),
     );
 
@@ -747,16 +749,20 @@ export async function parseAndValidateExcel(kind, file) {
       if (!title || isExampleRow(title)) continue;
 
       const event_date = parseExcelDate(cell(row, iDate));
+      const parsedEnd = iEndDate >= 0 ? parseExcelDate(cell(row, iEndDate)) : '';
       const event_time = parseExcelTime(cell(row, iTime));
       const rawTag = normCell(cell(row, iTag));
       const tag = TAG_LABEL_TO_KEY[rawTag] || TAG_LABEL_TO_KEY[rawTag.replace(/\s+/g, '')] || '';
 
       const rowErrors = [];
       if (!event_date) rowErrors.push('날짜 형식 오류(YYYY-MM-DD)');
+      if (parsedEnd === null) rowErrors.push('종료일 형식 오류(YYYY-MM-DD)');
+      if (event_date && parsedEnd && parsedEnd < event_date) rowErrors.push('종료일이 시작일보다 빠름');
       if (event_time === null) rowErrors.push('시간 형식 오류(HH:MM)');
       if (!tag) rowErrors.push(`알 수 없는 태그('${rawTag}')`);
 
-      const dupKey = `${event_date || ''}|${title}|${event_time || ''}`;
+      const end_date = event_date && parsedEnd && parsedEnd > event_date ? parsedEnd : null;
+      const dupKey = `${event_date || ''}|${end_date || ''}|${title}|${event_time || ''}`;
       const isDuplicate = rowErrors.length === 0 && seenEventKeys.has(dupKey);
 
       if (rowErrors.length > 0) {
@@ -772,11 +778,12 @@ export async function parseAndValidateExcel(kind, file) {
         rowNum,
         mode: isDuplicate ? '중복 제외' : '신규',
         skip: isDuplicate,
-        label: `${event_date || '?'} · ${title}`,
+        label: `${event_date || '?'}${end_date ? `~${end_date}` : ''} · ${title}`,
         error: rowErrors.join(', '),
         payload: {
           title,
           event_date,
+          end_date,
           event_time: event_time || '',
           tag,
           memo: normCell(cell(row, iMemo)),

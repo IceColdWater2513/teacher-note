@@ -1,5 +1,5 @@
 import { state } from './core/state.js';
-import { onRouteChange, parseRoute } from './core/router.js';
+import { initRouterHistory, navigateTo, onRouteChange, parseRoute } from './core/router.js';
 import { restoreAutoLogin } from './services/auth-service.js';
 import { loadDirectories } from './services/db-service.js';
 import { syncPushSubscriptionIfActive } from './services/push-service.js';
@@ -36,8 +36,10 @@ async function registerServiceWorker() {
     if (data?.type === 'NAVIGATE_HASH' && typeof data.url === 'string') {
       try {
         const parsed = new URL(data.url, window.location.href);
-        if (parsed.hash && parsed.hash !== window.location.hash) {
-          window.location.hash = parsed.hash;
+        if (parsed.hash) {
+          const clean = parsed.hash.replace(/^#\/?/, '').trim();
+          const [t, qs] = clean.split('?');
+          navigateTo(t || 'notices', new URLSearchParams(qs || ''));
         }
       } catch {
         // ignore
@@ -147,6 +149,7 @@ function installMobileKeyboardWatcher() {
 
 async function bootstrap() {
   // 페이지 로드 시 알림 권한 요청은 절대 호출하지 않음 (버튼 클릭 전용)
+  initRouterHistory();
   registerServiceWorker();
   installPhotoLightboxDelegation();
   installMobileKeyboardWatcher();
@@ -161,8 +164,8 @@ async function bootstrap() {
         // ignore
       }
     }
-    closeModal();
-    closePhotoLightbox();
+    closeModal({ fromPopState: true });
+    closePhotoLightbox({ fromPopState: true });
     state.currentTab = tab;
     state.routeParams = params;
     if (state.session && state.activeMember && state.role) {

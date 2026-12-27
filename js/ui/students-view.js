@@ -1,5 +1,5 @@
 import { state, getMemberName } from '../core/state.js';
-import { navigateTo } from '../core/router.js';
+import { navigateBackToList, navigateTo } from '../core/router.js';
 import { formatKstDateTime, getTodayStr } from '../core/date-utils.js';
 import {
   STUDENT_SESSIONS,
@@ -29,6 +29,7 @@ import {
   showToast,
 } from './components.js';
 import { bindGalleryDownloads, renderPhotoGalleryHtml } from './multi-photo.js';
+import { renderPostContentHtml } from './rich-editor.js';
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
 const savedFilter = { search: '', classFilter: null, gradeFilter: 'ALL' };
@@ -253,7 +254,7 @@ export async function renderStudentsView(container, params) {
 
     listEl.querySelectorAll('[data-open-student]').forEach((row) => {
       row.addEventListener('click', () => {
-        navigateTo('students', { id: row.dataset.openStudent });
+        navigateTo('students', { id: row.dataset.openStudent }, { kind: 'detail' });
       });
     });
   };
@@ -378,7 +379,7 @@ export async function renderStudentsView(container, params) {
                   const vPhotos = getPhotoPaths(v);
                   return `<div class="list-row">
                     <div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}${vPhotos.length > 0 ? ` · <span class="badge">사진 ${vPhotos.length}장</span>` : ''}</div>
-                    ${v.content ? `<p class="post-body">${escapeHtml(v.content)}</p>` : ''}
+                    ${v.content ? renderPostContentHtml(v.content) : ''}
                     ${renderPhotoGalleryHtml(vPhotos, `${st.name} 심방 사진`, `visit_${v.visit_date || 'photo'}`)}
                   </div>`;
                 })
@@ -400,7 +401,7 @@ export async function renderStudentsView(container, params) {
                   const ePhotos = getPhotoPaths(e);
                   return `<div class="list-row">
                     <div class="meta-line">${e.event_date} · 대상자: ${escapeHtml(e.target_name || '-')} (${escapeHtml(e.target_grade || '-')}) · 작성자: ${escapeHtml(getMemberName(e.author_member_id))}${ePhotos.length > 0 ? ` · <span class="badge">사진 ${ePhotos.length}장</span>` : ''}</div>
-                    ${e.content ? `<p class="post-body">${escapeHtml(e.content)}</p>` : ''}
+                    ${e.content ? renderPostContentHtml(e.content) : ''}
                     ${renderPhotoGalleryHtml(ePhotos, `${e.target_name || '전도'} 사진`, `evang_${e.event_date || 'photo'}`)}
                   </div>`;
                 })
@@ -419,7 +420,7 @@ export async function renderStudentsView(container, params) {
             : `<div class="item-list">${stPrayers
                 .slice(0, 5)
                 .map(
-                  (p) => `<div class="list-row"><div class="meta-line">${formatKstDateTime(p.created_at, 'date')} · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div><p class="post-body">${escapeHtml(p.content)}</p></div>`,
+                  (p) => `<div class="list-row"><div class="meta-line">${formatKstDateTime(p.created_at, 'date')} · 작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>${renderPostContentHtml(p.content)}</div>`,
                 )
                 .join('')}</div>${stPrayers.length > 5 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 5건만 표시됩니다. (전체 ${stPrayers.length}건은 기도 탭 바로가기에서 확인)</p>` : ''}`
         }
@@ -430,7 +431,7 @@ export async function renderStudentsView(container, params) {
     bindGalleryDownloads(container);
 
     container.querySelector('#btn-st-back')?.addEventListener('click', () => {
-      navigateTo('students');
+      navigateBackToList('students');
     });
     container.querySelector('#btn-st-edit')?.addEventListener('click', () => {
       openStudentModal(st, async () => {
@@ -451,7 +452,7 @@ export async function renderStudentsView(container, params) {
       try {
         await restoreGraduatedStudent(st.id);
         showToast(`${st.name} 학생이 재학 명단으로 복구되었습니다.`, 'success');
-        navigateTo('students', { id: st.id });
+        navigateTo('students', { id: st.id }, { kind: 'detail' });
       } catch (err) {
         showToast(err.message, 'error');
         btn.disabled = false;
@@ -462,7 +463,7 @@ export async function renderStudentsView(container, params) {
       try {
         await deleteStudent(st.id);
         showToast('학생이 삭제되었습니다.', 'info');
-        navigateTo('students');
+        navigateBackToList('students');
       } catch (err) {
         showToast(err.message, 'error');
       }

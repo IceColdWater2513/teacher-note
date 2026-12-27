@@ -63,9 +63,32 @@ export async function renderCalendarView(container) {
       (ev) => tagFilter === 'ALL' || ev.tag === tagFilter,
     );
     const eventsByDate = new Map();
+    const pushEventOnDate = (ymd, entry) => {
+      if (!eventsByDate.has(ymd)) eventsByDate.set(ymd, []);
+      eventsByDate.get(ymd).push(entry);
+    };
     for (const ev of filteredEvents) {
-      if (!eventsByDate.has(ev.event_date)) eventsByDate.set(ev.event_date, []);
-      eventsByDate.get(ev.event_date).push(ev);
+      const start = ev.event_date;
+      if (!start) continue;
+      const end = ev.end_date && ev.end_date > start ? ev.end_date : start;
+      if (end === start) {
+        pushEventOnDate(start, { ...ev, _span: 'single', _days: 1 });
+      } else {
+        // 비정상 장기 범위 방어 (최대 366일)
+        let cur = start;
+        let count = 0;
+        const dates = [];
+        while (cur <= end && count < 366) {
+          dates.push(cur);
+          cur = addDays(cur, 1);
+          count++;
+        }
+        const totalDays = dates.length;
+        dates.forEach((d, idx) => {
+          const span = idx === 0 ? 'start' : idx === totalDays - 1 ? 'end' : 'mid';
+          pushEventOnDate(d, { ...ev, _span: span, _days: totalDays });
+        });
+      }
     }
 
     // 월간 달력 셀 계산 (일~토)
@@ -150,10 +173,18 @@ export async function renderCalendarView(container) {
                   <div class="cal-day-num">${c.day}${isToday ? ' <span class="cal-today-tag">오늘</span>' : ''}</div>
                   ${evs
                     .slice(0, 3)
-                    .map(
-                      (ev) =>
-                        `<span class="cal-tag-pill tag-${ev.tag}">${ev.event_time ? `${escapeHtml(ev.event_time)} ` : ''}${escapeHtml(ev.title)}</span>`,
-                    )
+                    .map((ev) => {
+                      const spanCls = ev._span === 'single' ? '' : ` cal-span-${ev._span}`;
+                      const labelText =
+                        ev._span === 'start'
+                          ? `${ev.event_time ? `${ev.event_time} ` : ''}${ev.title}`
+                          : ev._span === 'end'
+                            ? `${ev.title} (끝)`
+                            : ev._span === 'mid'
+                              ? `· ${ev.title}`
+                              : `${ev.event_time ? `${ev.event_time} ` : ''}${ev.title}`;
+                      return `<span class="cal-tag-pill tag-${ev.tag}${spanCls}">${escapeHtml(labelText)}</span>`;
+                    })
                     .join('')}
                   ${evs.length > 3 ? `<span class="meta-line">+${evs.length - 3}</span>` : ''}
                 </div>
@@ -181,6 +212,7 @@ export async function renderCalendarView(container) {
                           <div class="row-gap">
                             <span class="cal-tag-pill tag-${ev.tag}" style="display:inline-block;margin:0;">${TAG_LABEL[ev.tag] || ev.tag}</span>
                             <strong>${escapeHtml(ev.title)}</strong>
+                            ${ev._days > 1 ? `<span class="badge">${escapeHtml(ev.event_date)} ~ ${escapeHtml(ev.end_date)} (${ev._days}일간)</span>` : ''}
                             ${ev.event_time ? `<span class="badge">${escapeHtml(ev.event_time)}</span>` : ''}
                           </div>
                           ${
@@ -274,9 +306,10 @@ function openEventModal(existing, defaultDate, onSaved) {
       <form id="cal-event-form">
         <div class="field"><label>일정제목 (필수)</label><input name="title" required value="${escapeHtml(existing?.title || '')}"></div>
         <div class="form-grid-2">
-          <div class="field"><label>날짜 (필수)</label><input name="event_date" type="date" required value="${escapeHtml(existing?.event_date || defaultDate)}"></div>
-          <div class="field"><label>시간 (선택)</label><input name="event_time" type="time" value="${escapeHtml(existing?.event_time || '')}"></div>
+          <div class="field"><label>시작 날짜 (필수)</label><input name="event_date" id="cal-start-date" type="date" required value="${escapeHtml(existing?.event_date || defaultDate)}"></div>
+          <div class="field"><label>종료 날짜 (연속 일정, 선택)</label><input name="end_date" id="cal-end-date" type="date" min="${escapeHtml(existing?.event_date || defaultDate)}" value="${escapeHtml(existing?.end_date || '')}"></div>
         </div>
+        <div class="field"><label>시간 (선택)</label><input name="event_time" type="time" value="${escapeHtml(existing?.event_time || '')}"></div>
         <div class="field">
           <label>태그 (필수)</label>
           <select name="tag" required>
@@ -296,6 +329,16 @@ function openEventModal(existing, defaultDate, onSaved) {
     `,
   );
 
+  const startInput = modal.querySelector('#cal-start-date');
+  const endInput = modal.querySelector('#cal-end-date');
+  startInput?.addEventListener('change', () => {
+    if (!endInput) return;
+    endInput.min = startInput.value || '';
+    if (endInput.value && startInput.value && endInput.value < startInput.value) {
+      endInput.value = startInput.value;
+    }
+  });
+
   modal.querySelector('#btn-switch-bulk')?.addEventListener('click', () => {
     openBulkEventsModal(defaultDate, onSaved);
   });
@@ -305,10 +348,16 @@ function openEventModal(existing, defaultDate, onSaved) {
     const fd = new FormData(e.currentTarget);
     const title = String(fd.get('title') || '').trim();
     const event_date = String(fd.get('event_date') || '');
+    const rawEnd = String(fd.get('end_date') || '').trim();
     if (!title || !event_date) {
-      showToast('일정제목과 날짜를 입력해 주세요.', 'error');
+      showToast('일정제목과 시작 날짜를 입력해 주세요.', 'error');
       return;
     }
+    if (rawEnd && rawEnd < event_date) {
+      showToast('종료 날짜는 시작 날짜와 같거나 이후여야 합니다.', 'error');
+      return;
+    }
+    const end_date = rawEnd && rawEnd > event_date ? rawEnd : null;
     const submitBtn = modal.querySelector('#cal-ev-submit');
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -318,6 +367,7 @@ function openEventModal(existing, defaultDate, onSaved) {
       const payload = {
         title,
         event_date,
+        end_date,
         event_time: String(fd.get('event_time') || ''),
         tag: String(fd.get('tag') || 'church'),
         memo: String(fd.get('memo') || '').trim(),
@@ -351,11 +401,12 @@ function openBulkEventsModal(defaultDate, onSaved) {
   const createRowHtml = (dateVal = '', tagVal = 'youth') => `
     <tr>
       <td style="text-align:center;font-size:0.76rem;color:var(--color-text-muted);" data-row-num></td>
-      <td style="min-width:160px;"><input type="text" data-col="title" placeholder="일정제목 (필수)"></td>
-      <td style="min-width:128px;"><input type="date" data-col="event_date" value="${escapeHtml(dateVal)}"></td>
-      <td style="min-width:102px;"><input type="time" data-col="event_time"></td>
-      <td style="min-width:128px;"><select data-col="tag">${tagOptions(tagVal)}</select></td>
-      <td style="min-width:150px;"><input type="text" data-col="memo" placeholder="메모 (선택)"></td>
+      <td style="min-width:150px;"><input type="text" data-col="title" placeholder="일정제목 (필수)"></td>
+      <td style="min-width:126px;"><input type="date" data-col="event_date" value="${escapeHtml(dateVal)}"></td>
+      <td style="min-width:126px;"><input type="date" data-col="end_date" title="연속 일정 시 종료 날짜 선택"></td>
+      <td style="min-width:98px;"><input type="time" data-col="event_time"></td>
+      <td style="min-width:126px;"><select data-col="tag">${tagOptions(tagVal)}</select></td>
+      <td style="min-width:140px;"><input type="text" data-col="memo" placeholder="메모 (선택)"></td>
       <td style="text-align:center;min-width:52px;"><button type="button" class="btn btn-danger btn-sm" data-row-del>삭제</button></td>
     </tr>
   `;
@@ -378,7 +429,8 @@ function openBulkEventsModal(defaultDate, onSaved) {
           <tr>
             <th style="text-align:center;width:36px;">#</th>
             <th>일정제목 (필수)</th>
-            <th>날짜 (필수)</th>
+            <th>시작일 (필수)</th>
+            <th>종료일 (연속)</th>
             <th>시간 (선택)</th>
             <th>태그 (필수)</th>
             <th>메모 (선택)</th>
@@ -464,6 +516,7 @@ function openBulkEventsModal(defaultDate, onSaved) {
       tr.classList.remove('row-invalid');
       const title = tr.querySelector('[data-col="title"]').value.trim();
       const event_date = tr.querySelector('[data-col="event_date"]').value;
+      const rawEnd = tr.querySelector('[data-col="end_date"]').value;
       const event_time = tr.querySelector('[data-col="event_time"]').value;
       const tag = tr.querySelector('[data-col="tag"]').value || 'church';
       const memo = tr.querySelector('[data-col="memo"]').value.trim();
@@ -482,7 +535,15 @@ function openBulkEventsModal(defaultDate, onSaved) {
         tr.classList.add('row-invalid');
         if (!firstInvalidRow) {
           firstInvalidRow = idx + 1;
-          invalidReason = `${idx + 1}번 행의 날짜를 선택해 주세요.`;
+          invalidReason = `${idx + 1}번 행의 시작 날짜를 선택해 주세요.`;
+        }
+        return;
+      }
+      if (rawEnd && rawEnd < event_date) {
+        tr.classList.add('row-invalid');
+        if (!firstInvalidRow) {
+          firstInvalidRow = idx + 1;
+          invalidReason = `${idx + 1}번 행의 종료일이 시작일보다 빠릅니다.`;
         }
         return;
       }
@@ -490,6 +551,7 @@ function openBulkEventsModal(defaultDate, onSaved) {
       payloads.push({
         title,
         event_date,
+        end_date: rawEnd && rawEnd > event_date ? rawEnd : null,
         event_time,
         tag,
         memo,

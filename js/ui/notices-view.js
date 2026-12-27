@@ -38,6 +38,7 @@ import {
 } from './comments-widget.js';
 import { invalidateUnreadBadgeCache, renderNotificationsPanel } from './notifications-panel.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
+import { createRichEditor, renderPostContentHtml, stripRichText } from './rich-editor.js';
 
 export async function renderNoticesView(container) {
   container.innerHTML = `<div class="card"><p class="card-desc">공지사항을 불러오는 중...</p></div>`;
@@ -177,7 +178,7 @@ export async function renderNoticesView(container) {
       const author = getMemberName(n.author_member_id, '').toLowerCase();
       return (
         (n.title || '').toLowerCase().includes(q) ||
-        (n.content || '').toLowerCase().includes(q) ||
+        stripRichText(n.content || '').toLowerCase().includes(q) ||
         author.includes(q)
       );
     });
@@ -226,7 +227,7 @@ export async function renderNoticesView(container) {
                     </div>
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</div>
-                  ${n.content ? `<p class="post-body">${escapeHtml(n.content)}</p>` : ''}
+                  ${n.content ? renderPostContentHtml(n.content) : ''}
                   ${renderPhotoGalleryHtml(getPhotoPaths(n), `${n.title || '공지'} 사진`, `${n.title || 'notice'}_photo`)}
                   ${
                     n.attachment_path
@@ -329,7 +330,7 @@ export async function renderNoticesView(container) {
 
 async function openNoticePushModal(item, onSent = null) {
   const defaultTitle = `[공지] ${item.title}`;
-  const defaultBody = (item.content || '교사수첩에서 공지사항을 확인해 주세요.').slice(0, 140);
+  const defaultBody = (stripRichText(item.content || '') || '교사수첩에서 공지사항을 확인해 주세요.').slice(0, 140);
   const subInfo = await loadSubscribedMemberIds();
 
   const modal = openModal(
@@ -401,8 +402,8 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
           <input id="n-title" type="text" required value="${escapeHtml(existing?.title || '')}">
         </div>
         <div class="field">
-          <label for="n-content">내용</label>
-          <textarea id="n-content" rows="6">${escapeHtml(existing?.content || '')}</textarea>
+          <label>내용</label>
+          <div id="n-content-editor"></div>
         </div>
         <div class="field">
           <label>사진 첨부 (선택, 최대 3장)</label>
@@ -438,18 +439,28 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
     `,
   );
 
+  const richEditor = createRichEditor({
+    mountEl: modal.querySelector('#n-content-editor'),
+    initialValue: existing?.content || '',
+    placeholder: '공지 내용을 입력하세요 (서식·표 사용 가능)',
+    minHeight: 160,
+  });
   const photoPicker = createMultiPhotoPicker({
     mountEl: modal.querySelector('#n-photo-picker'),
     folder: 'notices',
     existingPaths: getPhotoPaths(existing),
     max: 3,
   });
-  modal._onClose = () => photoPicker.destroy();
+  modal._onClose = () => {
+    richEditor.destroy();
+    photoPicker.destroy();
+  };
+  modal.querySelector('.modal-panel')?.classList.add('modal-wide');
 
   modal.querySelector('#notice-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = modal.querySelector('#n-title').value.trim();
-    const content = modal.querySelector('#n-content').value.trim();
+    const content = richEditor.getValue();
     const attachFile = modal.querySelector('#n-file').files[0];
     const pinnedEl = modal.querySelector('#n-pinned');
     const submitBtn = modal.querySelector('#n-submit');
@@ -499,7 +510,7 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
         await createNotification({
           eventType: 'new_notice',
           title: `[새 공지] ${title}`,
-          body: (content || '공지사항 탭에서 내용을 확인해 주세요.').slice(0, 120),
+          body: (stripRichText(content) || '공지사항 탭에서 내용을 확인해 주세요.').slice(0, 120),
           targetUrl: '#notices',
           targetRole: 'all',
           refType: 'notice',

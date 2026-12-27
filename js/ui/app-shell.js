@@ -63,11 +63,11 @@ export async function renderAppShell(root, { onLogout }) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      navigateTo(targetTab);
+      navigateTo(targetTab, null, { kind: 'tab' });
     });
   });
 
-  root.querySelector('#hdr-settings')?.addEventListener('click', () => navigateTo('settings'));
+  root.querySelector('#hdr-settings')?.addEventListener('click', () => navigateTo('settings', null, { kind: 'tab' }));
   root.querySelector('#hdr-switch')?.addEventListener('click', async () => {
     await signOutLocal();
     showToast('사용자를 변경하려면 다시 로그인해 주세요.', 'info');
