@@ -44,6 +44,8 @@ const TAG_LABEL_TO_KEY = {
   '분반별 일정': 'class_event',
   분반별일정: 'class_event',
   class_event: 'class_event',
+  공과: 'lesson',
+  lesson: 'lesson',
 };
 
 function normCell(v) {
@@ -229,7 +231,7 @@ export async function downloadBlankTemplate(kind, year = state.activeYear || 202
       ['날짜*', '필수', '시작 날짜 (YYYY-MM-DD 형식)'],
       ['종료일', '선택', '며칠 연속 일정일 때 종료 날짜 입력 (YYYY-MM-DD, 하루 일정은 비워둠)'],
       ['시간', '선택', 'HH:MM 24시간 형식 (예: 09:30, 21:00)'],
-      ['태그*', '필수', '교회일정 / 중고등부 행사일정 / 교사모임 / 토요교제 / 분반별 일정 중 선택'],
+      ['태그*', '필수', '교회일정 / 중고등부 행사일정 / 교사모임 / 토요교제 / 분반별 일정 / 공과 중 선택'],
     ]);
     setSheetCols(guide, [16, 10, 62]);
     XLSX.utils.book_append_sheet(wb, guide, '작성안내');

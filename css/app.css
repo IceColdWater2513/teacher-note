@@ -841,6 +841,7 @@ img[data-media-path]:hover {
 .tag-teacher_meeting { background: var(--tag-teacher); }
 .tag-sat_fellowship { background: var(--tag-sat); }
 .tag-class_event { background: var(--tag-class); color: #111827; }
+.tag-lesson { background: var(--tag-lesson); color: #ffffff; }
 
 .tag-dot {
   display: inline-block;

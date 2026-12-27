@@ -26,6 +26,7 @@
   --tag-teacher: #16a34a;
   --tag-sat: #2563eb;
   --tag-class: #ca8a04;
+  --tag-lesson: #ea580c;
 
   --radius: 0px;
   --safe-top: env(safe-area-inset-top, 0px);

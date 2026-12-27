@@ -32,6 +32,7 @@ const TAGS = [
   { key: 'teacher_meeting', label: '교사모임', color: 'var(--tag-teacher)' },
   { key: 'sat_fellowship', label: '토요교제', color: 'var(--tag-sat)' },
   { key: 'class_event', label: '분반별 일정', color: 'var(--tag-class)' },
+  { key: 'lesson', label: '공과', color: 'var(--tag-lesson)' },
 ];
 const TAG_LABEL = Object.fromEntries(TAGS.map((t) => [t.key, t.label]));
 
