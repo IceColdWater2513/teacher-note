@@ -67,7 +67,7 @@ async function loadDynamicAlerts() {
     '';
   const myId = state.activeMember?.id || null;
   const activeYrPrefix = `${state.activeYear || 2027}-`;
-  const elapsed = getElapsedSundays2027(true);
+  const elapsed = getElapsedSundays2027(false);
 
   try {
     const [stuAtt, staffAtt, medSched, fines] = await Promise.all([

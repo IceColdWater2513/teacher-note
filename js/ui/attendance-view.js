@@ -193,7 +193,7 @@ export async function renderAttendanceView(container, params) {
       if (b === myClass) return 1;
       return a.localeCompare(b, 'ko');
     });
-    const elapsedSundays = getElapsedSundays2027(true);
+    const elapsedSundays = getElapsedSundays2027(false);
 
     const activeYrPrefix = `${state.activeYear || 2027}-`;
 

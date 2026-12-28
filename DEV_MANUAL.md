@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-28 (v2.53)`: 출석부 미완료 경고 오탐 버그 수정 — `getElapsedSundays2027()`(`js/core/date-utils.js`)이 월~토에 다가오는 주일(`getCurrentWeekSunday()`)을 이미 경과한 주일로 판단하던 문제를 `today` 직접 비교(`s < today` 기본 / `s <= today`)로 수정. `notifications-panel.js` 및 `attendance-view.js` 미입력 경고는 `getElapsedSundays2027(false)`로 호출해 **해당 주일이 실제로 지난 다음날(월요일)부터만** 미완료 경고가 표시되도록 개선(`teacher-cron-remind`와 기준 통일).
 - `2026-12-28 (v2.52)`: `묵상릴레이` 탭 상단 안내 카드를 `다음주` → **`이번주`** 묵상순번 안내로 변경(`js/ui/posts-views.js`).
 - `2026-12-28 (v2.51)`: **푸시 알림 항목별 ON/OFF 수신 설정** 및 **새 게시글(게시판별)·댓글 자동 웹 푸시** 구현 — Supabase `teacher_members.push_prefs jsonb` 추가(교사 계정별 저장·기본값 전체 ON), `teacher-send-push` Edge Function 확장(일반 교사는 게시판/댓글 자동 이벤트 7종만 허용, 수동 발송·교사 심방은 기존처럼 임원 전용, 작성자 본인 제외·`push_prefs[event_type]` 필터·중복 알림 행 방지), `teacher-cron-remind`에 `cron_student_att`·`cron_staff_att` 필터 연동 후 2개 Edge Function 재배포, `설정·알림`에 그룹별 ON/OFF 토글·전체 ON/OFF 버튼 추가(`db-service.js`, `push-service.js`, `settings-view.js`, `css/app.css`).
 - `2026-12-27 (v2.50)`: 캘린더 연속 일정 막대 정리 — 데스크톱·모바일 공통으로 중간 `· ` 및 마지막 `(끝)` 보조 문구를 제거하고 `opacity` 차이를 없애 단일 색상 연속 바로 연결, `.cal-span-*` 데스크톱 규칙을 `@media (min-width: 768px)`로 감싸 모바일 규칙을 덮어쓰던 CSS 우선순위 오류까지 수정(`js/ui/calendar-view.js`, `css/app.css`).

@@ -60,14 +60,16 @@ export function getSundays2027() {
   return getSundaysForYear(state.activeYear || 2027);
 }
 
-// 기준 연도 시작부터 '이번 주 주일'까지 (출석 미입력 경고 검사 대상 주일)
-export function getElapsedSundays2027(includeCurrent = true) {
-  const currentSun = getCurrentWeekSunday();
+// 기준 연도 시작부터 '이미 지난 주일'까지 (출석 미입력 경고 검사 대상 주일)
+// includeCurrent=false(기본): 오늘 날짜보다 이전인 주일만(s < today) -> 다가오는 주일 사전 경고 방지
+// includeCurrent=true: 오늘이 주일이면 오늘까지 포함(s <= today) -> 출석표 매트릭스 조회용
+export function getElapsedSundays2027(includeCurrent = false) {
+  const today = getTodayStr();
   const all = getSundaysForYear(state.activeYear || 2027);
   if (includeCurrent) {
-    return all.filter((s) => s <= currentSun);
+    return all.filter((s) => s <= today);
   }
-  return all.filter((s) => s < currentSun);
+  return all.filter((s) => s < today);
 }
 
 // 생년월일 기준 "연나이(세는나이)(만나이)" 자동 계산 (예: 생일 전 "31세(만 29세)", 생일 후 "31세(만 30세)")
