@@ -12,6 +12,7 @@ export const state = {
   activeYear: 2027,
   siteTitle: '2027 중고등부 교사수첩',
   isDefaultPin: false,
+  previewAsTeacher: false,
 };
 
 export function setAppSettings(settings) {
@@ -38,6 +39,7 @@ export function resetAuthState() {
   state.studentsById = new Map();
   state.beforeRouteLeave = null;
   state.isDefaultPin = false;
+  state.previewAsTeacher = false;
 }
 
 export function setDirectoryCache(members, students) {

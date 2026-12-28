@@ -20,8 +20,12 @@ export function showToast(message, type = 'info', duration = 2800) {
   window.setTimeout(() => el.remove(), duration);
 }
 
-export function isAdmin() {
+export function isRealAdmin() {
   return state.role === 'admin';
+}
+
+export function isAdmin() {
+  return state.role === 'admin' && !state.previewAsTeacher;
 }
 
 export function canEditPost(authorMemberId) {

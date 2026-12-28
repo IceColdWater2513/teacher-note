@@ -1,4 +1,5 @@
 import { state } from '../core/state.js';
+import { navigateTo } from '../core/router.js';
 import {
   changeMyPin,
   listMemberPinStatuses,
@@ -21,7 +22,8 @@ import {
   loadSubscribedMemberIds,
   sendPushNotification,
 } from '../services/push-service.js';
-import { adminBadgeHtml, escapeHtml, isAdmin, showToast } from './components.js';
+import { adminBadgeHtml, escapeHtml, isAdmin, isRealAdmin, showToast } from './components.js';
+import { invalidateUnreadBadgeCache } from './notifications-panel.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 import { renderSettingsExcelAndRollover } from './settings-excel.js';
 
@@ -42,13 +44,29 @@ export async function renderSettingsView(container, { onLogout }) {
       </div>
       <dl class="kv-grid">
         <dt>로그인 사용자</dt><dd><strong>${memberName}T</strong></dd>
-        <dt>권한 구분</dt><dd>${isAdmin() ? `임원 교사 (admin) ${adminBadgeHtml()}` : '일반 교사 (teacher)'}</dd>
+        <dt>권한 구분</dt><dd>${
+          isRealAdmin()
+            ? state.previewAsTeacher
+              ? `임원 교사 (admin) <span class="badge badge-warning">일반교사 미리보기 중</span>`
+              : `임원 교사 (admin) ${adminBadgeHtml()}`
+            : '일반 교사 (teacher)'
+        }</dd>
         <dt>담당 분반</dt><dd>${escapeHtml(state.activeMember?.class_name || '미지정')}</dd>
       </dl>
       <div class="row-gap" style="margin-top:12px;">
+        ${
+          isRealAdmin()
+            ? `<button id="btn-toggle-teacher-preview" type="button" class="btn ${state.previewAsTeacher ? '' : 'btn-secondary'}">${state.previewAsTeacher ? '임원 모드로 복귀' : '일반교사 모드로 보기'}</button>`
+            : ''
+        }
         <button id="btn-switch-user" type="button" class="btn btn-secondary">사용자 변경</button>
         <button id="btn-logout" type="button" class="btn btn-danger">이 기기에서 로그아웃</button>
       </div>
+      ${
+        isRealAdmin()
+          ? `<p class="meta-line">※ <strong>일반교사 모드로 보기</strong>는 실제 임원 권한을 유지한 채 화면 표시만 일반 교사 기준으로 전환합니다. (새로고침 시 임원 모드로 복귀)</p>`
+          : ''
+      }
       <p class="meta-line">※ 로그아웃 및 사용자 변경은 현재 기기에서만 해제되며 다른 교사 기기 로그인은 유지됩니다.</p>
     </section>
 
@@ -210,6 +228,17 @@ export async function renderSettingsView(container, { onLogout }) {
     onLogout();
   };
 
+  container.querySelector('#btn-toggle-teacher-preview')?.addEventListener('click', () => {
+    state.previewAsTeacher = !state.previewAsTeacher;
+    invalidateUnreadBadgeCache();
+    showToast(
+      state.previewAsTeacher
+        ? '일반교사 모드로 전환했습니다.'
+        : '임원 모드로 복귀했습니다.',
+      'info',
+    );
+    navigateTo('settings', null, { kind: 'tab' });
+  });
   container.querySelector('#btn-switch-user')?.addEventListener('click', doSwitchUser);
   container.querySelector('#btn-logout')?.addEventListener('click', doFullLogout);
 
@@ -260,8 +289,8 @@ export async function renderSettingsView(container, { onLogout }) {
 
   renderSettingsExcelAndRollover(container.querySelector('#settings-excel-mount'), {
     onReloadSettings: () => {
-      // 기준 연도 변경 시 헤더까지 함께 갱신되도록 hashchange 재실행
-      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      // 기준 연도 변경 시 헤더까지 함께 갱신되도록 설정 탭 재렌더
+      navigateTo('settings', null, { kind: 'tab' });
     },
   });
 

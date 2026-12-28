@@ -1,7 +1,7 @@
 import { state } from '../core/state.js';
 import { MAIN_TABS, navigateTo } from '../core/router.js';
 import { signOutLocal } from '../services/auth-service.js';
-import { escapeHtml, isAdmin, showToast } from './components.js';
+import { escapeHtml, isAdmin, isRealAdmin, showToast } from './components.js';
 import { renderNoticesView } from './notices-view.js';
 import { renderAttendanceView } from './attendance-view.js';
 import { renderBibleView } from './bible-view.js';
@@ -15,12 +15,13 @@ import {
 } from './posts-views.js';
 import { renderCalendarView } from './calendar-view.js';
 import { renderSettingsView } from './settings-view.js';
-import { refreshNoticeUnreadBadgeQuietly } from './notifications-panel.js';
+import { invalidateUnreadBadgeCache, refreshNoticeUnreadBadgeQuietly } from './notifications-panel.js';
 
 export async function renderAppShell(root, { onLogout }) {
   const tab = state.currentTab;
   const memberName = escapeHtml(state.activeMember?.display_name || '교사');
-  const roleText = isAdmin() ? '임원' : '교사';
+  const previewing = isRealAdmin() && state.previewAsTeacher;
+  const roleText = previewing ? '일반보기' : isAdmin() ? '임원' : '교사';
   const brandTitle = escapeHtml(state.siteTitle || `${state.activeYear || 2027} 중고등부 교사수첩`);
 
   root.innerHTML = `
@@ -48,8 +49,24 @@ export async function renderAppShell(root, { onLogout }) {
       </nav>
     </div>
 
+    ${
+      previewing
+        ? `<div class="alert alert-warning" style="margin:8px 12px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;" role="status">
+             <span><strong>일반교사 모드로 보기 중</strong> — 임원 전용 메뉴가 숨겨져 있습니다.</span>
+             <button type="button" class="btn btn-sm" id="btn-exit-preview">임원 모드로 복귀</button>
+           </div>`
+        : ''
+    }
+
     <main id="tab-content" class="app-main"></main>
   `;
+
+  root.querySelector('#btn-exit-preview')?.addEventListener('click', () => {
+    state.previewAsTeacher = false;
+    invalidateUnreadBadgeCache();
+    showToast('임원 모드로 복귀했습니다.', 'info');
+    renderAppShell(root, { onLogout });
+  });
 
   root.querySelectorAll('[data-nav-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
