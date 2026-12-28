@@ -170,11 +170,14 @@ export const PUSH_PREF_GROUPS = [
     ],
   },
   {
-    title: '기존 푸시 알림',
+    title: '정기 · 자동 푸시 알림 (월요일 08:00)',
     items: [
       { key: 'manual_push', label: '임원 직접 발송 · 공지 푸시', desc: '임원이 설정·공지에서 직접 보내는 푸시 알림' },
-      { key: 'cron_student_att', label: '월요일 08:00 학생 출석부 미입력', desc: '지난 주일 내 분반 미완료 학생이 있을 때' },
-      { key: 'cron_staff_att', label: '월요일 08:00 교사 출석부 미입력', desc: '지난 주일 미완료 교사 출석이 있을 때', adminOnly: true },
+      { key: 'cron_student_att', label: '학생 출석부 미입력', desc: '지난 주일 내 분반 미완료 학생이 있을 때 (월 08:00)' },
+      { key: 'cron_staff_att', label: '교사 출석부 미입력', desc: '지난 주일 미완료 교사 출석이 있을 때 (월 08:00)', adminOnly: true },
+      { key: 'student_absent_warning', label: '학생 2~4주 연속 결석 경고', desc: '5주 이상 장기결석 제외 · 확인 시 알림 제거 (월 08:00)' },
+      { key: 'staff_absent_warning', label: '교사 2~4주 연속 결석 경고', desc: '5주 이상 장기결석 제외 · 확인 시 알림 제거 (월 08:00)', adminOnly: true },
+      { key: 'meditation_turn', label: '이번 주 본인 묵상순번 안내', desc: '해당 주일 묵상순번일 때 (월 08:00)' },
     ],
   },
 ];

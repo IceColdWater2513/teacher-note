@@ -1,25 +1,17 @@
 import { state, getMemberName } from '../core/state.js';
 import {
-  addDays,
   formatKstDateTime,
-  getCurrentWeekSunday,
   getElapsedSundays2027,
-  getMeditationTurnForWeek,
 } from '../core/date-utils.js';
 import { navigateTo } from '../core/router.js';
 import {
-  STAFF_SESSIONS,
-  STUDENT_SESSIONS,
-  computeEntityAttendanceStats,
   isStaffWeekComplete,
   isStudentWeekComplete,
 } from '../core/stats-utils.js';
 import {
   loadAllStaffAttendance,
   loadAllStudentAttendance,
-  loadMeditationSchedule,
   loadMyNotifications,
-  loadStaffFines,
   markAllNotificationsRead,
   markNotificationRead,
 } from '../services/db-service.js';
@@ -42,6 +34,9 @@ const EVENT_LABELS = {
   new_prayer_banner: { label: '기도공지', cls: '' },
   new_meditation: { label: '묵상', cls: '' },
   new_comment: { label: '댓글', cls: 'badge-success' },
+  student_absent_warning: { label: '결석 경고', cls: 'badge-danger' },
+  staff_absent_warning: { label: '교사 경고·임원', cls: 'badge-danger' },
+  meditation_turn: { label: '묵상순번', cls: 'badge-pinned' },
 };
 
 function navigateToHash(rawUrl) {
@@ -57,7 +52,9 @@ function navigateToHash(rawUrl) {
 }
 
 /**
- * 실시간 스마트 알림 계산 (DB 알림 외 우리 분반 경고/미완료/묵상순번/임원 벌금)
+ * 실시간 스마트 알림 계산 (출석부 미입력 해소 시까지 계속 표시되는 항목만 유지)
+ * - 2~4주 연속 결석 경고(학생/교사) 및 이번 주 묵상순번 알림은 DB 알림(확인 시 사라짐)으로 이관됨
+ * - 미납 지각비·벌금 알림은 제거됨
  */
 async function loadDynamicAlerts() {
   const alerts = [];
@@ -65,46 +62,20 @@ async function loadDynamicAlerts() {
     state.activeMember?.class_name ||
     state.membersById.get(state.activeMember?.id)?.class_name ||
     '';
-  const myId = state.activeMember?.id || null;
-  const activeYrPrefix = `${state.activeYear || 2027}-`;
   const elapsed = getElapsedSundays2027(false);
 
   try {
-    const [stuAtt, staffAtt, medSched, fines] = await Promise.all([
+    const [stuAtt, staffAtt] = await Promise.all([
       loadAllStudentAttendance(),
       isAdmin() ? loadAllStaffAttendance() : Promise.resolve([]),
-      loadMeditationSchedule(),
-      isAdmin() ? loadStaffFines() : Promise.resolve([]),
     ]);
 
-    // 1) 우리 분반 학생 2주 연속 결석 경고 & 미완료 경고
+    // 1) 우리 분반 학생 출석부 미완료 (해소 시까지 표시 · 매주 월요일 08:00 푸시)
     if (myClass) {
       const myStudents = state.students.filter((s) => s.class_name === myClass);
-      const byStu = new Map();
       const stuWeekMap = new Map();
       for (const r of stuAtt) {
-        if (String(r.week_sunday || '').startsWith(activeYrPrefix)) {
-          if (!byStu.has(r.student_id)) byStu.set(r.student_id, []);
-          byStu.get(r.student_id).push(r);
-        }
         stuWeekMap.set(`${r.student_id}_${r.week_sunday}`, r);
-      }
-
-      for (const st of myStudents) {
-        const stat = computeEntityAttendanceStats(
-          byStu.get(st.id) || [],
-          STUDENT_SESSIONS,
-          'student',
-        );
-        if (stat.hasAbsentWarning) {
-          alerts.push({
-            kind: 'danger',
-            badge: '결석 경고',
-            title: `[${myClass}] ${st.name} 학생 ${stat.fullAbsentStreak}주 연속 결석`,
-            body: '학생 상세 및 심방·출석 기록을 확인해 주세요.',
-            url: `#students?id=${encodeURIComponent(st.id)}`,
-          });
-        }
       }
 
       const missingWeeks = [];
@@ -126,33 +97,11 @@ async function loadDynamicAlerts() {
       }
     }
 
-    // 2) 임원 전용: 교사 출석 미완료 / 2주 연속 결석 / 미납 지각비·벌금
+    // 2) 임원 전용: 교사 출석부 미완료 (해소 시까지 표시 · 매주 월요일 08:00 푸시)
     if (isAdmin()) {
-      const byMem = new Map();
       const staffWeekMap = new Map();
       for (const r of staffAtt) {
-        if (String(r.week_sunday || '').startsWith(activeYrPrefix)) {
-          if (!byMem.has(r.member_id)) byMem.set(r.member_id, []);
-          byMem.get(r.member_id).push(r);
-        }
         staffWeekMap.set(`${r.member_id}_${r.week_sunday}`, r);
-      }
-
-      for (const m of state.members) {
-        const stat = computeEntityAttendanceStats(
-          byMem.get(m.id) || [],
-          STAFF_SESSIONS,
-          'staff',
-        );
-        if (stat.hasAbsentWarning) {
-          alerts.push({
-            kind: 'danger',
-            badge: '교사 경고·임원',
-            title: `${m.display_name}T ${stat.fullAbsentStreak}주 연속 결석`,
-            body: '교사 상세에서 출석 및 심방 기록을 확인해 주세요.',
-            url: `#teachers?id=${encodeURIComponent(m.id)}`,
-          });
-        }
       }
 
       const staffMissing = [];
@@ -170,44 +119,6 @@ async function loadDynamicAlerts() {
           title: `교사 출석부 미완료 ${staffMissing.length}주`,
           body: `가장 최근: ${latest.sun} 주일 (${latest.incCnt}명 미완료)`,
           url: `#attendance?mode=staff&week=${encodeURIComponent(latest.sun)}`,
-        });
-      }
-
-      const unpaidFines = fines.filter((f) => !f.is_paid);
-      if (unpaidFines.length > 0) {
-        const sum = unpaidFines.reduce((a, b) => a + Number(b.amount || 0), 0);
-        alerts.push({
-          kind: 'info',
-          badge: '정산·임원',
-          title: `미납 지각비·벌금 ${unpaidFines.length}건 (${sum.toLocaleString()}원)`,
-          body: '클릭해 회비·지각비·벌금 탭에서 정산 상태를 확인하세요.',
-          url: '#attendance?mode=staff&sub=finance',
-        });
-      }
-    }
-
-    // 3) 이번 주 / 다음 주 본인 묵상순번 안내
-    if (myId) {
-      const thisSun = getCurrentWeekSunday();
-      const nextSun = addDays(thisSun, 7);
-      const thisTurn = getMeditationTurnForWeek(thisSun, medSched.config, medSched.overridesMap);
-      const nextTurn = getMeditationTurnForWeek(nextSun, medSched.config, medSched.overridesMap);
-
-      if (thisTurn.brotherId === myId || thisTurn.sisterId === myId) {
-        alerts.push({
-          kind: 'info',
-          badge: '묵상순번',
-          title: `이번 주(${thisSun}) 묵상순번입니다`,
-          body: '묵상교제 진행 및 분반현황 발표를 준비해 주세요.',
-          url: '#calendar',
-        });
-      } else if (nextTurn.brotherId === myId || nextTurn.sisterId === myId) {
-        alerts.push({
-          kind: 'info',
-          badge: '묵상순번',
-          title: `다음 주(${nextSun}) 묵상순번입니다`,
-          body: `~${nextSun} 까지 묵상릴레이를 올려주세요.`,
-          url: '#meditation',
         });
       }
     }

@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-28 (v2.55)`: `공지사항` 탭 `알림 확인필요` 전 항목 푸시 알림 100% 통합 — ① 학생·교사 **2~4주 연속 결석 경고**(5주 이상 장기결석 제외, `확인` 클릭 시 이전 알림 보기로 이동)를 월요일 08:00 `teacher-cron-remind` DB 알림 + 푸시(`student_absent_warning`, `staff_absent_warning`)로 이관, ② 미납 지각비·벌금 알림 제거(알림 X), ③ **이번 주 본인 묵상순번** 알림을 월요일 08:00 DB 알림 + 푸시(`meditation_turn`, 예: 1/3 순번 → 12/28 08:00 발송)로 이관, ④ `설정·알림` ON/OFF 토글 14개 항목으로 확장 및 `teacher_notifications_event_type_check` 제약 확장.
 - `2026-12-28 (v2.54)`: 임원 교사 전용 **`일반교사 모드로 보기`** 기능 구현 — `state.previewAsTeacher` 및 `isRealAdmin()` 추가(`state.js`, `components.js`), `설정·알림` 전환 버튼 + 미리보기 중 상단 `임원 모드로 복귀` 배너 + 알림 배지 캐시 즉시 무효화(`app-shell.js`, `settings-view.js`). 실제 권한·DB/RLS는 그대로 유지되고 새로고침 시 임원 모드로 자동 복귀.
 - `2026-12-28 (v2.53)`: 출석부 미완료 경고 오탐 버그 수정 — `getElapsedSundays2027()`(`js/core/date-utils.js`)이 월~토에 다가오는 주일(`getCurrentWeekSunday()`)을 이미 경과한 주일로 판단하던 문제를 `today` 직접 비교(`s < today` 기본 / `s <= today`)로 수정. `notifications-panel.js` 및 `attendance-view.js` 미입력 경고는 `getElapsedSundays2027(false)`로 호출해 **해당 주일이 실제로 지난 다음날(월요일)부터만** 미완료 경고가 표시되도록 개선(`teacher-cron-remind`와 기준 통일).
 - `2026-12-28 (v2.52)`: `묵상릴레이` 탭 상단 안내 카드를 `다음주` → **`이번주`** 묵상순번 안내로 변경(`js/ui/posts-views.js`).
