@@ -169,7 +169,7 @@ Deno.serve(async (req: Request) => {
     ] = await Promise.all([
       adminClient
         .from("teacher_members")
-        .select("id, display_name, class_name, role_hint")
+        .select("id, display_name, class_name, role_hint, push_prefs")
         .eq("is_active", true),
       adminClient
         .from("teacher_students")
@@ -283,7 +283,10 @@ Deno.serve(async (req: Request) => {
     for (const sub of allSubs) {
       // 분반 담임/보조 교사에게 학생 출석 미입력 알림
       const member = sub.member_id ? memberById.get(sub.member_id) : null;
-      if (member?.class_name) {
+      const prefs = (member?.push_prefs && typeof member.push_prefs === "object"
+        ? member.push_prefs
+        : {}) as Record<string, unknown>;
+      if (member?.class_name && prefs.cron_student_att !== false) {
         const miss = missingByClass.get(member.class_name);
         if (miss && miss.count > 0) {
           const latestWeek = [...miss.weeks].sort().pop();
@@ -299,7 +302,7 @@ Deno.serve(async (req: Request) => {
       }
 
       // 임원 기기에게 교사 출석 미입력 알림
-      if (sub.role === "admin" && missingStaffCount > 0) {
+      if (sub.role === "admin" && missingStaffCount > 0 && prefs.cron_staff_att !== false) {
         const latestWeek = [...missingStaffWeeks].sort().pop();
         tasks.push(
           dispatchPush(

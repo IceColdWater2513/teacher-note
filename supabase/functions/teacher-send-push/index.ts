@@ -5,6 +5,22 @@ import { corsPreflightResponse, jsonResponse } from "../_shared/cors.ts";
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const TEACHER_ALLOWED_EVENTS = new Set([
+  "new_notice",
+  "new_student_visitation",
+  "new_evangelism",
+  "new_prayer_banner",
+  "new_student_prayer",
+  "new_meditation",
+  "new_comment",
+]);
+
+const ALL_PREF_EVENTS = new Set([
+  ...TEACHER_ALLOWED_EVENTS,
+  "new_staff_visitation",
+  "manual_push",
+]);
+
 interface PushSubRow {
   endpoint: string;
   p256dh: string;
@@ -19,6 +35,9 @@ interface PushRequestBody {
   url?: string;
   target_role?: "all" | "teacher" | "admin" | "selected";
   target_member_ids?: string[];
+  event_type?: string;
+  exclude_member_id?: string | null;
+  skip_notification_insert?: boolean;
 }
 
 Deno.serve(async (req: Request) => {
@@ -85,17 +104,17 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 3. teacher_roles에서 admin 권한 확인
+    // 3. teacher_roles에서 역할 확인
     const { data: roleRow, error: roleError } = await adminClient
       .from("teacher_roles")
       .select("role")
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (roleError || roleRow?.role !== "admin") {
+    if (roleError || (roleRow?.role !== "admin" && roleRow?.role !== "teacher")) {
       return jsonResponse(
         req,
-        { error: "임원 교사만 푸시 알림을 발송할 수 있습니다." },
+        { error: "교사 계정만 푸시 알림을 요청할 수 있습니다." },
         403,
       );
     }
@@ -104,6 +123,23 @@ Deno.serve(async (req: Request) => {
     const payload = (await req.json().catch(() => null)) as
       | PushRequestBody
       | null;
+    const rawEventType =
+      typeof payload?.event_type === "string" ? payload.event_type.trim() : "";
+    const eventType = ALL_PREF_EVENTS.has(rawEventType)
+      ? rawEventType
+      : "manual_push";
+
+    // 권한 검사: 일반 교사는 게시판/댓글 자동 이벤트만 발송 가능
+    // (수동 전체/개별 발송 및 임원 전용 교사 심방은 admin만 허용)
+    const isAdminUser = roleRow.role === "admin";
+    if (!isAdminUser && !TEACHER_ALLOWED_EVENTS.has(eventType)) {
+      return jsonResponse(
+        req,
+        { error: "임원 교사만 푸시 알림을 발송할 수 있습니다." },
+        403,
+      );
+    }
+
     const title = typeof payload?.title === "string" ? payload.title.trim() : "";
     const body = typeof payload?.body === "string" ? payload.body.trim() : "";
     const rawUrl = typeof payload?.url === "string" ? payload.url.trim() : "";
@@ -124,6 +160,12 @@ Deno.serve(async (req: Request) => {
           ),
         ]
       : [];
+    const excludeMemberId =
+      typeof payload?.exclude_member_id === "string" &&
+      UUID_REGEX.test(payload.exclude_member_id)
+        ? payload.exclude_member_id
+        : null;
+    const skipNotifInsert = payload?.skip_notification_insert === true;
 
     if (!title || !body) {
       return jsonResponse(
@@ -145,25 +187,30 @@ Deno.serve(async (req: Request) => {
     const safeHashOrPath =
       rawUrl.startsWith("#") || rawUrl.startsWith("./") ? rawUrl : "./";
 
-    // 5. 공지/푸시 알림 피드 기록 (미확인 알림 목록 노출용)
-    try {
-      const notifTargetRole =
-        targetMemberIds.length > 0 ? "selected" : targetRole;
-      await adminClient.from("teacher_notifications").insert({
-        event_type: "manual_push",
-        title: title.slice(0, 120),
-        body: body.slice(0, 260),
-        target_url: safeHashOrPath.startsWith("#") ? safeHashOrPath : "#notices",
-        target_role: notifTargetRole,
-        target_member_ids: targetMemberIds,
-        ref_type: "push",
-        ref_id: "",
-      });
-    } catch {
-      // 알림 기록 실패는 푸시 발송 성공을 막지 않음
+    // 5. 공지/수동 푸시 알림 피드 기록 (자동 이벤트는 프론트에서 이미 기록한 경우 건너뜀)
+    if (!skipNotifInsert) {
+      try {
+        const notifTargetRole =
+          targetMemberIds.length > 0 ? "selected" : targetRole;
+        await adminClient.from("teacher_notifications").insert({
+          event_type: eventType,
+          title: title.slice(0, 120),
+          body: body.slice(0, 260),
+          target_url: safeHashOrPath.startsWith("#")
+            ? safeHashOrPath
+            : "#notices",
+          target_role: notifTargetRole,
+          target_member_ids: targetMemberIds,
+          source_member_id: excludeMemberId,
+          ref_type: eventType === "manual_push" ? "push" : eventType,
+          ref_id: "",
+        });
+      } catch {
+        // 알림 기록 실패는 푸시 발송 성공을 막지 않음
+      }
     }
 
-    // 6. service_role로 구독 목록 조회
+    // 6. service_role로 구독 목록 + 교사별 푸시 수신 설정(push_prefs) 조회
     let query = adminClient
       .from("teacher_push_subs")
       .select("endpoint, p256dh, auth, role, member_id");
@@ -174,13 +221,35 @@ Deno.serve(async (req: Request) => {
       query = query.eq("role", targetRole);
     }
 
-    const { data: subs, error: subsError } = await query;
+    const [{ data: rawSubs, error: subsError }, { data: membersData }] =
+      await Promise.all([
+        query,
+        adminClient.from("teacher_members").select("id, push_prefs"),
+      ]);
+
     if (subsError) {
       console.error("Failed to fetch subscriptions:", subsError.message);
       return jsonResponse(req, { error: "구독 목록 조회 실패" }, 500);
     }
 
-    if (!subs || subs.length === 0) {
+    const prefsByMember = new Map<string, Record<string, unknown>>();
+    for (const m of membersData ?? []) {
+      if (m.id && m.push_prefs && typeof m.push_prefs === "object") {
+        prefsByMember.set(m.id, m.push_prefs as Record<string, unknown>);
+      }
+    }
+
+    // 작성자 본인 제외 + 항목별 수신 OFF(false)인 교사 기기 제외
+    const subs = ((rawSubs ?? []) as PushSubRow[]).filter((sub) => {
+      if (excludeMemberId && sub.member_id === excludeMemberId) return false;
+      if (sub.member_id) {
+        const prefs = prefsByMember.get(sub.member_id);
+        if (prefs && prefs[eventType] === false) return false;
+      }
+      return true;
+    });
+
+    if (subs.length === 0) {
       return jsonResponse(req, { total: 0, sent: 0, failed: 0, cleaned: 0 });
     }
 
@@ -188,9 +257,9 @@ Deno.serve(async (req: Request) => {
     let sent = 0;
     let failed = 0;
 
-    // 6. 전체 기기 병렬 발송 + 410/404 만료 endpoint 수집
+    // 7. 대상 기기 병렬 발송 + 410/404 만료 endpoint 수집
     const results = await Promise.allSettled(
-      (subs as PushSubRow[]).map(async (sub) => {
+      subs.map(async (sub) => {
         const { endpoint, headers, body: encryptedBody } =
           await buildPushHTTPRequest({
             privateJWK,
@@ -244,7 +313,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 7. 만료된 기기(410/404) 자동 삭제 정리
+    // 8. 만료된 기기(410/404) 자동 삭제 정리
     const expiredEndpoints = [...expiredSet];
     let cleaned = 0;
     if (expiredEndpoints.length > 0) {

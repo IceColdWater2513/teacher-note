@@ -150,12 +150,44 @@ export async function loadSubscribedMemberIds() {
   }
 }
 
+export const PUSH_PREF_GROUPS = [
+  {
+    title: '새 게시글 알림 (게시판별)',
+    items: [
+      { key: 'new_notice', label: '공지사항', desc: '새 공지사항이 올라올 때' },
+      { key: 'new_student_visitation', label: '학생 심방', desc: '새 학생 심방기록이 올라올 때' },
+      { key: 'new_staff_visitation', label: '교사 심방', desc: '새 교사 심방기록이 올라올 때', adminOnly: true },
+      { key: 'new_evangelism', label: '전도', desc: '새 전도기록이 올라올 때' },
+      { key: 'new_prayer_banner', label: '기도 공지 (합심·토요)', desc: '가족전도·토요 기도제목이 수정될 때' },
+      { key: 'new_student_prayer', label: '학생 기도제목', desc: '새 학생 기도제목이 올라올 때' },
+      { key: 'new_meditation', label: '묵상릴레이', desc: '새 묵상릴레이 글이 올라올 때' },
+    ],
+  },
+  {
+    title: '댓글 알림',
+    items: [
+      { key: 'new_comment', label: '내 게시글에 댓글', desc: '내가 쓴 게시글에 다른 교사가 댓글을 달 때' },
+    ],
+  },
+  {
+    title: '기존 푸시 알림',
+    items: [
+      { key: 'manual_push', label: '임원 직접 발송 · 공지 푸시', desc: '임원이 설정·공지에서 직접 보내는 푸시 알림' },
+      { key: 'cron_student_att', label: '월요일 08:00 학생 출석부 미입력', desc: '지난 주일 내 분반 미완료 학생이 있을 때' },
+      { key: 'cron_staff_att', label: '월요일 08:00 교사 출석부 미입력', desc: '지난 주일 미완료 교사 출석이 있을 때', adminOnly: true },
+    ],
+  },
+];
+
 export async function sendPushNotification({
   title,
   body,
   url = './',
   targetRole = 'all',
   targetMemberIds = [],
+  eventType = 'manual_push',
+  excludeMemberId = null,
+  skipNotificationInsert = false,
 }) {
   const supabase = getSupabase();
   if (!supabase) {
@@ -169,6 +201,9 @@ export async function sendPushNotification({
       url,
       target_role: targetRole,
       target_member_ids: targetMemberIds,
+      event_type: eventType,
+      exclude_member_id: excludeMemberId,
+      skip_notification_insert: skipNotificationInsert,
     },
   });
 
@@ -186,4 +221,12 @@ export async function sendPushNotification({
   }
 
   return data;
+}
+
+// 새 게시글 / 댓글 등록 시 백그라운드 자동 푸시 발송 (실패해도 저장 흐름 차단 금지)
+export function sendEventPushQuietly(params) {
+  sendPushNotification({
+    ...params,
+    skipNotificationInsert: true,
+  }).catch(() => undefined);
 }

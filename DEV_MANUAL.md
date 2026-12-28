@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-28 (v2.51)`: **푸시 알림 항목별 ON/OFF 수신 설정** 및 **새 게시글(게시판별)·댓글 자동 웹 푸시** 구현 — Supabase `teacher_members.push_prefs jsonb` 추가(교사 계정별 저장·기본값 전체 ON), `teacher-send-push` Edge Function 확장(일반 교사는 게시판/댓글 자동 이벤트 7종만 허용, 수동 발송·교사 심방은 기존처럼 임원 전용, 작성자 본인 제외·`push_prefs[event_type]` 필터·중복 알림 행 방지), `teacher-cron-remind`에 `cron_student_att`·`cron_staff_att` 필터 연동 후 2개 Edge Function 재배포, `설정·알림`에 그룹별 ON/OFF 토글·전체 ON/OFF 버튼 추가(`db-service.js`, `push-service.js`, `settings-view.js`, `css/app.css`).
 - `2026-12-27 (v2.50)`: 캘린더 연속 일정 막대 정리 — 데스크톱·모바일 공통으로 중간 `· ` 및 마지막 `(끝)` 보조 문구를 제거하고 `opacity` 차이를 없애 단일 색상 연속 바로 연결, `.cal-span-*` 데스크톱 규칙을 `@media (min-width: 768px)`로 감싸 모바일 규칙을 덮어쓰던 CSS 우선순위 오류까지 수정(`js/ui/calendar-view.js`, `css/app.css`).
 - `2026-12-27 (v2.49)`: 모바일 캘린더(`max-width:767px`) 일정 글자 크기·폭 미세 조정 — `.cal-card .cal-grid` 카드 좌우 밀착(`margin: 0 -14px`, 이중 테두리 제거), 셀 좌우 여백 `0`, `font-size: clamp(7.2px, 2.02vw, 8.2px)` / `letter-spacing: -0.055em` / `word-spacing: -0.14em` 적용으로 `오전 교사모임`·`오후 교사모임`·`수요 교사모임`·`토요 기도모임`까지 1줄에 들어가도록 조정.
 - `2026-12-27 (v2.48)`: 공감(`+ 공감`) 8종 피커에서 하단 텍스트 라벨(`하트`, `엄지` 등)을 제거하고 이모지만 깔끔하게 표시되도록 UI 축소·개선(`js/ui/reactions-widget.js`, `css/app.css`).

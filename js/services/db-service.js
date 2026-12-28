@@ -1,6 +1,7 @@
 import { getSupabase } from '../core/supabase-client.js';
 import { setAppSettings, setDirectoryCache, state } from '../core/state.js';
 import { storage, STORAGE_KEYS } from '../core/storage.js';
+import { sendEventPushQuietly } from './push-service.js';
 
 function reqClient() {
   const sb = getSupabase();
@@ -1230,22 +1231,82 @@ export async function createNotification({
   refType = '',
   refId = '',
 }) {
+  const cleanTitle = String(title || '').slice(0, 120);
+  const cleanBody = String(body || '').slice(0, 260);
+  const cleanUrl = targetUrl || '#notices';
+  const cleanTargets = Array.isArray(targetMemberIds)
+    ? targetMemberIds.filter(Boolean)
+    : [];
+  const sourceMemberId = state.activeMember?.id || null;
+
   try {
     const sb = reqClient();
     await sb.from('teacher_notifications').insert({
       event_type: eventType,
-      title: String(title || '').slice(0, 120),
-      body: String(body || '').slice(0, 260),
-      target_url: targetUrl || '#notices',
+      title: cleanTitle,
+      body: cleanBody,
+      target_url: cleanUrl,
       target_role: targetRole,
-      target_member_ids: Array.isArray(targetMemberIds) ? targetMemberIds.filter(Boolean) : [],
-      source_member_id: state.activeMember?.id || null,
+      target_member_ids: cleanTargets,
+      source_member_id: sourceMemberId,
       ref_type: refType || '',
       ref_id: refId ? String(refId) : '',
     });
   } catch {
     // 알림 기록 실패는 본 저장 흐름을 막지 않음
   }
+
+  // 항목별 수신 설정(push_prefs)에 따라 백그라운드 웹 푸시 발송
+  if (cleanTitle && cleanBody && eventType) {
+    sendEventPushQuietly({
+      eventType,
+      title: cleanTitle,
+      body: cleanBody,
+      url: cleanUrl,
+      targetRole,
+      targetMemberIds: cleanTargets,
+      excludeMemberId: sourceMemberId,
+    });
+  }
+}
+
+export async function loadMyPushPrefs(memberId) {
+  if (!memberId) return {};
+  try {
+    const sb = reqClient();
+    const { data, error } = await sb
+      .from('teacher_members')
+      .select('push_prefs')
+      .eq('id', memberId)
+      .maybeSingle();
+    if (error || !data?.push_prefs || typeof data.push_prefs !== 'object') {
+      return state.activeMember?.push_prefs && typeof state.activeMember.push_prefs === 'object'
+        ? { ...state.activeMember.push_prefs }
+        : {};
+    }
+    const prefs = { ...data.push_prefs };
+    if (state.activeMember?.id === memberId) state.activeMember.push_prefs = prefs;
+    const cached = state.membersById.get(memberId);
+    if (cached) cached.push_prefs = prefs;
+    return prefs;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveMyPushPrefs(memberId, nextPrefs) {
+  if (!memberId) throw new Error('로그인 정보가 없습니다.');
+  const sb = reqClient();
+  const clean = nextPrefs && typeof nextPrefs === 'object' ? { ...nextPrefs } : {};
+  const { error } = await sb
+    .from('teacher_members')
+    .update({ push_prefs: clean })
+    .eq('id', memberId);
+  assertNoError(error, '알림 설정 저장 실패');
+  if (state.activeMember?.id === memberId) state.activeMember.push_prefs = clean;
+  const cached = state.membersById.get(memberId);
+  if (cached) cached.push_prefs = clean;
+  return clean;
 }
 
 export async function loadMyNotifications(limit = 60) {
