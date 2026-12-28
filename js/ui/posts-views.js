@@ -1091,10 +1091,10 @@ export async function renderMeditationView(container) {
   const medCommentsMap = groupCommentsByPostId(medComments);
   const medRxMap = groupReactionsByTarget(medRx);
 
-  const nextSun = addDays(getCurrentWeekSunday(), 7);
-  const nextTurn = getMeditationTurnForWeek(nextSun, sched.config, sched.overridesMap);
-  const broName = nextTurn.brotherId ? `${getMemberName(nextTurn.brotherId)}T` : '미설정';
-  const sisName = nextTurn.sisterId ? `${getMemberName(nextTurn.sisterId)}T` : '미설정';
+  const thisSun = getCurrentWeekSunday();
+  const thisTurn = getMeditationTurnForWeek(thisSun, sched.config, sched.overridesMap);
+  const broName = thisTurn.brotherId ? `${getMemberName(thisTurn.brotherId)}T` : '미설정';
+  const sisName = thisTurn.sisterId ? `${getMemberName(thisTurn.sisterId)}T` : '미설정';
 
   let search = savedPostFilters.meditation.search || '';
 
@@ -1102,10 +1102,10 @@ export async function renderMeditationView(container) {
     container.innerHTML = `
       <section class="card card-strong">
         <div class="card-header">
-          <h2 class="card-title">다음주 (${nextSun}) 묵상순번 안내</h2>
+          <h2 class="card-title">이번주 (${thisSun}) 묵상순번 안내</h2>
         </div>
         <p style="margin:0 0 4px;font-weight:700;">형제 : ${escapeHtml(broName)} / 자매 : ${escapeHtml(sisName)}</p>
-        <p class="card-desc">~${nextSun} 까지 묵상릴레이를 올려주세요.</p>
+        <p class="card-desc">~${thisSun} 까지 묵상릴레이를 올려주세요.</p>
       </section>
 
       <section class="card">
