@@ -1,7 +1,9 @@
 import { state, getMemberName } from '../core/state.js';
 import {
   formatKstDateTime,
+  getCurrentWeekSunday,
   getElapsedSundays2027,
+  getMeditationTurnForWeek,
 } from '../core/date-utils.js';
 import { navigateTo } from '../core/router.js';
 import {
@@ -11,6 +13,7 @@ import {
 import {
   loadAllStaffAttendance,
   loadAllStudentAttendance,
+  loadMeditationSchedule,
   loadMyNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -52,9 +55,10 @@ function navigateToHash(rawUrl) {
 }
 
 /**
- * 실시간 스마트 알림 계산 (출석부 미입력 해소 시까지 계속 표시되는 항목만 유지)
- * - 2~4주 연속 결석 경고(학생/교사) 및 이번 주 묵상순번 알림은 DB 알림(확인 시 사라짐)으로 이관됨
- * - 미납 지각비·벌금 알림은 제거됨
+ * 실시간 스마트 알림 계산 (조건 해소 시까지 계속 표시되는 항목 3종만 유지)
+ * - 이번 주 본인 묵상순번 (월~주일 상시 표시 · 월요일 08:00 푸시)
+ * - 우리 분반 학생 출석부 미완료 (입력 완료 시까지 표시 · 월요일 08:00 푸시)
+ * - 교사 출석부 미완료 · 임원 (입력 완료 시까지 표시 · 월요일 08:00 푸시)
  */
 async function loadDynamicAlerts() {
   const alerts = [];
@@ -62,13 +66,30 @@ async function loadDynamicAlerts() {
     state.activeMember?.class_name ||
     state.membersById.get(state.activeMember?.id)?.class_name ||
     '';
+  const myId = state.activeMember?.id || null;
   const elapsed = getElapsedSundays2027(false);
 
   try {
-    const [stuAtt, staffAtt] = await Promise.all([
+    const [stuAtt, staffAtt, medSched] = await Promise.all([
       loadAllStudentAttendance(),
       isAdmin() ? loadAllStaffAttendance() : Promise.resolve([]),
+      loadMeditationSchedule(),
     ]);
+
+    // 0) 이번 주 본인 묵상순번 (월~주일 끝날 때까지 계속 표시 · 월요일 08:00 푸시 발송)
+    if (myId) {
+      const thisSun = getCurrentWeekSunday();
+      const thisTurn = getMeditationTurnForWeek(thisSun, medSched.config, medSched.overridesMap);
+      if (thisTurn.brotherId === myId || thisTurn.sisterId === myId) {
+        alerts.push({
+          kind: 'info',
+          badge: '묵상순번',
+          title: `이번 주(${thisSun}) 묵상순번입니다`,
+          body: `~${thisSun} 까지 묵상릴레이를 올려주시고, 묵상교제 진행 및 분반현황 발표를 준비해 주세요.`,
+          url: '#meditation',
+        });
+      }
+    }
 
     // 1) 우리 분반 학생 출석부 미완료 (해소 시까지 표시 · 매주 월요일 08:00 푸시)
     if (myClass) {

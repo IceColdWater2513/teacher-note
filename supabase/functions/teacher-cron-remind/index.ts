@@ -512,9 +512,10 @@ Deno.serve(async (req: Request) => {
     }
 
     // ------------------------------------------------------------------
-    // 4) 이번 주 본인 묵상순번 알림 & 푸시 (매주 월요일 08:00, 확인형 DB 알림)
+    // 4) 이번 주 본인 묵상순번 푸시 (매주 월요일 08:00)
+    //    ※ 화면 상단 알림은 주일 끝날 때까지 유지되는 실시간 알림으로 표시되므로 중복 DB 행은 생성하지 않음
     // ------------------------------------------------------------------
-    let meditationNotifs = 0;
+    let meditationPushes = 0;
     const turn = getMeditationTurn(upcomingSunday, medCfg ?? null, medOv ?? null);
     const turnMemberIds = [
       ...new Set([turn.brotherId, turn.sisterId].filter((id): id is string => Boolean(id))),
@@ -522,25 +523,14 @@ Deno.serve(async (req: Request) => {
     for (const memberId of turnMemberIds) {
       const m = memberById.get(memberId);
       if (!m) continue;
+      if (memberPrefs(memberId).meditation_turn === false) continue;
       const title = `이번 주(${upcomingSunday}) 묵상순번입니다`;
       const body = `~${upcomingSunday} 까지 묵상릴레이를 올려주시고, 묵상교제 진행 및 분반현황 발표를 준비해 주세요.`;
       const url = "#meditation";
-      const created = await ensureNotification({
-        event_type: "meditation_turn",
-        title,
-        body,
-        target_url: url,
-        target_role: "selected",
-        target_member_ids: [memberId],
-        ref_type: "meditation_turn",
-        ref_id: `${memberId}:${upcomingSunday}`,
-      });
-      if (!created) continue;
-      meditationNotifs++;
 
       for (const sub of allSubs) {
         if (sub.member_id !== memberId) continue;
-        if (memberPrefs(sub.member_id).meditation_turn === false) continue;
+        meditationPushes++;
         tasks.push(dispatchPush(sub, title, body, url));
       }
     }
@@ -566,7 +556,7 @@ Deno.serve(async (req: Request) => {
       missing_staff_count: missingStaffCount,
       student_absent_notifs: studentAbsentNotifs,
       staff_absent_notifs: staffAbsentNotifs,
-      meditation_notifs: meditationNotifs,
+      meditation_pushes: meditationPushes,
       sent,
       failed,
       cleaned,
