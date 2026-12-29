@@ -28,8 +28,47 @@ function timeToMinutes(hhmm) {
   if (!m) return null;
   const h = Number(m[1]);
   const min = Number(m[2]);
-  if (h < 0 || h > 24 || min < 0 || min > 59 || (h === 24 && min > 0)) return null;
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
   return h * 60 + min;
+}
+
+function formatHourLabel(hour) {
+  return `${String(hour).padStart(2, '0')}:00`;
+}
+
+function formatTimeTyping(raw) {
+  const digits = String(raw || '').replace(/\D/g, '').slice(0, 4);
+  if (digits.length >= 3) return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+  return digits;
+}
+
+function normalizeTimeString(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  let h;
+  let min;
+  const colon = s.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (colon) {
+    h = Number(colon[1]);
+    min = Number(colon[2]);
+  } else {
+    const digits = s.replace(/\D/g, '');
+    if (digits.length === 1 || digits.length === 2) {
+      h = Number(digits);
+      min = 0;
+    } else if (digits.length === 3) {
+      h = Number(digits.slice(0, 1));
+      min = Number(digits.slice(1, 3));
+    } else if (digits.length === 4) {
+      h = Number(digits.slice(0, 2));
+      min = Number(digits.slice(2, 4));
+    } else {
+      return null;
+    }
+  }
+  if (!Number.isInteger(h) || !Number.isInteger(min)) return null;
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 }
 
 function normalizeEntries(raw) {
@@ -78,7 +117,7 @@ export function renderTimetableSectionHtml(rawEntries, ownerLabel = '') {
 
   const hoursHtml = [];
   for (let h = startHour; h < endHour; h++) {
-    hoursHtml.push(`<div class="tt-hour-label" style="height:${HOUR_PX}px;">${h}</div>`);
+    hoursHtml.push(`<div class="tt-hour-label" style="height:${HOUR_PX}px;">${formatHourLabel(h)}</div>`);
   }
 
   const dayColsHtml = cols
@@ -128,11 +167,11 @@ export function renderTimetableSectionHtml(rawEntries, ownerLabel = '') {
         </div>
       </div>
       <div class="tt-wrap">
-        <div class="tt-header-row" style="grid-template-columns: 34px repeat(${cols.length}, minmax(0, 1fr));">
+        <div class="tt-header-row" style="grid-template-columns: 42px repeat(${cols.length}, minmax(0, 1fr));">
           <div class="tt-corner"></div>
           ${cols.map((d) => `<div class="tt-day-head">${d.label}</div>`).join('')}
         </div>
-        <div class="tt-body-grid" style="grid-template-columns: 34px repeat(${cols.length}, minmax(0, 1fr)); height:${gridHeight}px;">
+        <div class="tt-body-grid" style="grid-template-columns: 42px repeat(${cols.length}, minmax(0, 1fr)); height:${gridHeight}px;">
           <div class="tt-time-col">${hoursHtml.join('')}</div>
           ${dayColsHtml}
         </div>
@@ -179,12 +218,12 @@ export function openTimetableEntryModal({
         </div>
         <div class="form-grid-2">
           <div class="field">
-            <label>시작 시간 (필수)</label>
-            <input name="start" type="time" required value="${escapeHtml(existing?.start || '16:00')}">
+            <label>시작 시간 (00:00 ~ 23:59)</label>
+            <input name="start" type="text" inputmode="numeric" maxlength="5" autocomplete="off" required placeholder="00:00" value="${escapeHtml(normalizeTimeString(existing?.start) || '16:00')}">
           </div>
           <div class="field">
-            <label>종료 시간 (필수)</label>
-            <input name="end" type="time" required value="${escapeHtml(existing?.end || '18:00')}">
+            <label>종료 시간 (00:00 ~ 23:59)</label>
+            <input name="end" type="text" inputmode="numeric" maxlength="5" autocomplete="off" required placeholder="23:59" value="${escapeHtml(normalizeTimeString(existing?.end) || '18:00')}">
           </div>
         </div>
         <div class="field">
@@ -210,6 +249,17 @@ export function openTimetableEntryModal({
       </form>
     `,
   );
+
+  modal.querySelectorAll('input[name="start"], input[name="end"]').forEach((input) => {
+    input.addEventListener('input', () => {
+      const formatted = formatTimeTyping(input.value);
+      if (input.value !== formatted) input.value = formatted;
+    });
+    input.addEventListener('blur', () => {
+      const norm = normalizeTimeString(input.value);
+      if (norm) input.value = norm;
+    });
+  });
 
   modal.querySelectorAll('[data-tt-color]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -241,13 +291,17 @@ export function openTimetableEntryModal({
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const title = String(fd.get('title') || '').trim();
-    const start = String(fd.get('start') || '').trim();
-    const end = String(fd.get('end') || '').trim();
+    const start = normalizeTimeString(fd.get('start'));
+    const end = normalizeTimeString(fd.get('end'));
     const place = String(fd.get('place') || '').trim();
     const days = [...modal.querySelectorAll('input[name="days"]:checked')].map((el) => el.value);
 
     if (!title || days.length === 0) {
       showToast('일정명과 요일을 입력해 주세요.', 'error');
+      return;
+    }
+    if (!start || !end) {
+      showToast('시간은 00:00 ~ 23:59 형식으로 입력해 주세요.', 'error');
       return;
     }
     const sm = timeToMinutes(start);

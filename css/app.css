@@ -2244,10 +2244,12 @@ img[data-media-path]:hover {
 }
 
 .tt-hour-label {
-  font-size: 0.68rem;
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--color-text-muted);
   text-align: right;
-  padding: 2px 4px 0 0;
+  padding: 2px 3px 0 0;
   border-bottom: 1px solid var(--color-border);
 }
 
