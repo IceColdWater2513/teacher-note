@@ -1,5 +1,6 @@
 import { state, getMemberName } from '../core/state.js';
 import { addReaction, removeReaction } from '../services/db-service.js';
+import { sendEventPushQuietly } from '../services/push-service.js';
 import { escapeHtml, showToast } from './components.js';
 
 export const REACTIONS = [
@@ -169,11 +170,14 @@ export function refreshReactionBarEl(barEl, reactionsMap) {
 /**
  * 컨테이너 내 모든 .reactions-bar 클릭 이벤트를 한 번만 위임 연결한다.
  */
-export function bindReactionsInContainer(container, reactionsMap) {
+export function bindReactionsInContainer(container, reactionsMap, getTargetMeta = null) {
   if (!container) return;
   ensureGlobalPickerClose();
 
   container._reactionsMap = reactionsMap;
+  if (typeof getTargetMeta === 'function') {
+    container._reactionsGetMeta = getTargetMeta;
+  }
   if (container._reactionsBound) return;
   container._reactionsBound = true;
 
@@ -258,6 +262,27 @@ export function bindReactionsInContainer(container, reactionsMap) {
         });
         list.push(inserted);
         map.set(tKey, list);
+
+        // 내 게시글·내 댓글에 공감이 달렸을 때 opt-in 푸시 발송 (기본 OFF, 서버에서 new_reaction === true 검사)
+        if (typeof container._reactionsGetMeta === 'function') {
+          const meta = container._reactionsGetMeta(targetType, targetId, parentPostId) || {};
+          const authorId = meta.authorMemberId;
+          if (authorId && authorId !== myId) {
+            const rxMeta = REACTION_BY_KEY.get(reactionKey);
+            const myName = state.activeMember?.display_name || '교사';
+            sendEventPushQuietly({
+              eventType: 'new_reaction',
+              title: `[공감] ${meta.label || '내 글'}에 ${rxMeta?.emoji || ''} 공감`,
+              body: meta.preview
+                ? `${myName}T님이 공감했습니다: ${String(meta.preview).slice(0, 60)}`
+                : `${myName}T님이 ${rxMeta?.label || '공감'}을 남겼습니다.`,
+              url: meta.targetUrl || '#notices',
+              targetRole: 'selected',
+              targetMemberIds: [authorId],
+              excludeMemberId: myId,
+            });
+          }
+        }
       }
       refreshReactionBarEl(barEl, map);
     } catch (err) {

@@ -105,7 +105,27 @@ export function bindCommentsInContainer(
   { postType, commentsMap, reactionsMap = null, getPostMeta },
 ) {
   let activeRxMap = reactionsMap || new Map();
-  bindReactionsInContainer(container, activeRxMap);
+  const getReactionTargetMeta = (targetType, targetId, parentPostId) => {
+    const pid = targetType === 'comment' ? String(parentPostId || '') : String(targetId || '');
+    const postMeta = typeof getPostMeta === 'function' ? getPostMeta(pid) || {} : {};
+    if (targetType === 'comment') {
+      const items = commentsMap.get(pid) || [];
+      const comment = items.find((c) => String(c.id) === String(targetId));
+      return {
+        authorMemberId: comment?.author_member_id || null,
+        label: '내 댓글',
+        preview: comment?.content || '',
+        targetUrl: postMeta.targetUrl || '#notices',
+      };
+    }
+    return {
+      authorMemberId: postMeta.authorMemberId || null,
+      label: postMeta.label || '내 게시글',
+      preview: '',
+      targetUrl: postMeta.targetUrl || '#notices',
+    };
+  };
+  bindReactionsInContainer(container, activeRxMap, getReactionTargetMeta);
 
   if (!reactionsMap) {
     loadReactionsForPostType(postType)

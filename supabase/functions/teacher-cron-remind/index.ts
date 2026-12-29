@@ -445,9 +445,14 @@ Deno.serve(async (req: Request) => {
         const { streak, latestWeek } = calcConsecutiveFullAbsent(rows, STUDENT_SESSION_KEYS);
         if (streak < 2 || streak > 4 || !latestWeek) continue;
 
-        const targetTeacherIds = activeMembers
-          .filter((m) => m.class_name === st.class_name)
-          .map((m) => m.id);
+        // 해당 학생의 담당 분반 교사 + 모든 임원 교사에게 알림 연결 (중복 제거)
+        const targetTeacherIds = [
+          ...new Set(
+            activeMembers
+              .filter((m) => m.class_name === st.class_name || m.role_hint === "admin")
+              .map((m) => m.id),
+          ),
+        ];
         if (targetTeacherIds.length === 0) continue;
 
         const title = `[${st.class_name}] ${st.name} 학생 ${streak}주 연속 결석`;

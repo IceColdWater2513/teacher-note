@@ -13,7 +13,11 @@ const TEACHER_ALLOWED_EVENTS = new Set([
   "new_student_prayer",
   "new_meditation",
   "new_comment",
+  "new_reaction",
 ]);
+
+// 기본값이 OFF인 opt-in 이벤트 (명시적으로 true일 때만 발송)
+const DEFAULT_OFF_EVENTS = new Set(["new_reaction"]);
 
 const ALL_PREF_EVENTS = new Set([
   ...TEACHER_ALLOWED_EVENTS,
@@ -239,12 +243,20 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // 작성자 본인 제외 + 항목별 수신 OFF(false)인 교사 기기 제외
+    // 작성자 본인 제외 + 항목별 수신 설정 필터
+    // (DEFAULT_OFF_EVENTS는 true일 때만 발송, 그 외는 false가 아니면 발송)
+    const isDefaultOff = DEFAULT_OFF_EVENTS.has(eventType);
     const subs = ((rawSubs ?? []) as PushSubRow[]).filter((sub) => {
       if (excludeMemberId && sub.member_id === excludeMemberId) return false;
       if (sub.member_id) {
         const prefs = prefsByMember.get(sub.member_id);
-        if (prefs && prefs[eventType] === false) return false;
+        if (isDefaultOff) {
+          if (!prefs || prefs[eventType] !== true) return false;
+        } else if (prefs && prefs[eventType] === false) {
+          return false;
+        }
+      } else if (isDefaultOff) {
+        return false;
       }
       return true;
     });

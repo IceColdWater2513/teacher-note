@@ -164,9 +164,10 @@ export const PUSH_PREF_GROUPS = [
     ],
   },
   {
-    title: '댓글 알림',
+    title: '댓글 · 공감 알림',
     items: [
       { key: 'new_comment', label: '내 게시글에 댓글', desc: '내가 쓴 게시글에 다른 교사가 댓글을 달 때' },
+      { key: 'new_reaction', label: '내 게시글·댓글에 공감', desc: '내 글·댓글에 이모티콘 공감이 달릴 때 (기본 OFF)', defaultOff: true },
     ],
   },
   {

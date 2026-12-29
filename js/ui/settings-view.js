@@ -36,6 +36,13 @@ export async function renderSettingsView(container, { onLogout }) {
     loadMyPushPrefs(state.activeMember?.id),
     refreshMyPinStatus(state.activeMember?.id),
   ]);
+  const prefMetaByKey = new Map(
+    PUSH_PREF_GROUPS.flatMap((g) => g.items).map((it) => [it.key, it]),
+  );
+  const isPrefOn = (prefs, key) => {
+    const meta = prefMetaByKey.get(key);
+    return meta?.defaultOff ? prefs[key] === true : prefs[key] !== false;
+  };
 
   container.innerHTML = `
     <section class="card card-strong">
@@ -162,7 +169,7 @@ export async function renderSettingsView(container, { onLogout }) {
                 <div class="push-prefs-group-title">${escapeHtml(group.title)}</div>
                 ${visibleItems
                   .map((it) => {
-                    const isOn = myPushPrefs[it.key] !== false;
+                    const isOn = isPrefOn(myPushPrefs, it.key);
                     return `
                       <div class="push-prefs-row">
                         <div class="push-prefs-info">
@@ -336,7 +343,7 @@ export async function renderSettingsView(container, { onLogout }) {
   container.querySelectorAll('[data-pref-key]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const key = btn.dataset.prefKey;
-      const curOn = myPushPrefs[key] !== false;
+      const curOn = isPrefOn(myPushPrefs, key);
       const nextOn = !curOn;
       const prevPrefs = { ...myPushPrefs };
       myPushPrefs = { ...myPushPrefs, [key]: nextOn };
@@ -370,7 +377,7 @@ export async function renderSettingsView(container, { onLogout }) {
       showToast(val ? '모든 푸시 알림을 켰습니다.' : '모든 푸시 알림을 껐습니다.', 'success');
     } catch (err) {
       myPushPrefs = prevPrefs;
-      buttons.forEach((b) => updatePrefToggleUi(b, prevPrefs[b.dataset.prefKey] !== false));
+      buttons.forEach((b) => updatePrefToggleUi(b, isPrefOn(prevPrefs, b.dataset.prefKey)));
       showToast(err.message || '알림 설정 저장 실패', 'error');
     } finally {
       buttons.forEach((b) => (b.disabled = false));
@@ -396,7 +403,7 @@ export async function renderSettingsView(container, { onLogout }) {
   container.querySelectorAll('[data-pref-key]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const key = btn.dataset.prefKey;
-      const curOn = myPushPrefs[key] !== false;
+      const curOn = isPrefOn(myPushPrefs, key);
       const nextOn = !curOn;
       const prevPrefs = { ...myPushPrefs };
       myPushPrefs = { ...myPushPrefs, [key]: nextOn };
@@ -430,7 +437,7 @@ export async function renderSettingsView(container, { onLogout }) {
       showToast(val ? '모든 푸시 알림을 켰습니다.' : '모든 푸시 알림을 껐습니다.', 'success');
     } catch (err) {
       myPushPrefs = prevPrefs;
-      buttons.forEach((b) => updatePrefToggleUi(b, prevPrefs[b.dataset.prefKey] !== false));
+      buttons.forEach((b) => updatePrefToggleUi(b, isPrefOn(prevPrefs, b.dataset.prefKey)));
       showToast(err.message || '알림 설정 저장 실패', 'error');
     } finally {
       buttons.forEach((b) => (b.disabled = false));
@@ -466,7 +473,7 @@ export async function renderSettingsView(container, { onLogout }) {
   container.querySelectorAll('[data-pref-key]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const key = btn.dataset.prefKey;
-      const curOn = myPushPrefs[key] !== false;
+      const curOn = isPrefOn(myPushPrefs, key);
       const nextOn = !curOn;
       const prevPrefs = { ...myPushPrefs };
       myPushPrefs = { ...myPushPrefs, [key]: nextOn };
@@ -500,7 +507,7 @@ export async function renderSettingsView(container, { onLogout }) {
       showToast(val ? '모든 푸시 알림을 켰습니다.' : '모든 푸시 알림을 껐습니다.', 'success');
     } catch (err) {
       myPushPrefs = prevPrefs;
-      buttons.forEach((b) => updatePrefToggleUi(b, prevPrefs[b.dataset.prefKey] !== false));
+      buttons.forEach((b) => updatePrefToggleUi(b, isPrefOn(prevPrefs, b.dataset.prefKey)));
       showToast(err.message || '알림 설정 저장 실패', 'error');
     } finally {
       buttons.forEach((b) => (b.disabled = false));
