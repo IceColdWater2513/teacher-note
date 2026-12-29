@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-29 (v2.63)`: 학생·교사 상세 화면에 **에브리타임 스타일 주간 시간표** 추가(`js/ui/timetable-widget.js`) — Supabase `teacher_students.timetable` · `teacher_members.timetable` `jsonb` 컬럼 추가, **미입력 시 시간표 카드 미표시(공간 미차지)**·입력 시에만 자동 노출, 월~금 기본(+토/일 데이터 있을 때만 자동 확장)·최소~최대 시간대 자동 맞춤·요일 복수 선택 추가·블록 클릭 수정/삭제·6색 팔레트 지원.
 - `2026-12-29 (v2.62)`: `캘린더` **조회 월·선택 날짜 유지**(`savedCalState`: 일정 추가/수정/삭제/일괄입력 후에도 보고 있던 월·날짜·필터 그대로 유지) 및 **2026.12~2027 대한민국 법정공휴일·대체공휴일 표시**(일정 막대/데이터와 분리된 빨간 날짜·작은 명칭 텍스트, 토요일 파랑/일요일 빨강, 우주항공청 월력요항 기준).
 - `2026-12-29 (v2.61)`: 웹 푸시 `알림 켜기` 버튼 무한 대기(멈춤) 버그 방어 강화 — `js/services/push-service.js`에 전 단계 타임아웃(`withTimeout`: 권한 15초, SW 10초 + 미등록 시 자동 재등록, 구독 12초 + 손상 구독 정리 후 1회 재시도, 서버 저장 10초) 및 인앱 브라우저(`KAKAOTALK`/`NAVER`/`Instagram` 등) 사전 감지 추가; `settings-view.js`에 단계별 진행 문구 및 영구 오류 안내 박스(`#push-error-detail`) 표시.
 - `2026-12-29 (v2.60)`: ① **내 게시글·댓글 공감 푸시 알림(기본 OFF)** 추가 — `teacher-send-push`(`new_reaction`을 opt-in `DEFAULT_OFF_EVENTS`로 처리해 명시적 `true`일 때만 발송), `reactions-widget.js`·`comments-widget.js` 작성자 메타 연동, `push-service.js`·`settings-view.js` `defaultOff` 토글 반영, ② **임원 교사 전 학생 2~4주 연속 결석 경고 연결** — `teacher-cron-remind`에서 담당 분반 교사 + 모든 `role_hint='admin'` 임원에게 중복 없이 알림·푸시 발송(`5주 이상` 장기결석 제외 유지).

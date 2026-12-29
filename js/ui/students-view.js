@@ -30,6 +30,7 @@ import {
 } from './components.js';
 import { bindGalleryDownloads, renderPhotoGalleryHtml } from './multi-photo.js';
 import { renderPostContentHtml } from './rich-editor.js';
+import { bindTimetableSection, renderTimetableSectionHtml } from './timetable-widget.js';
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
 const savedFilter = { search: '', classFilter: null, gradeFilter: 'ALL' };
@@ -278,6 +279,7 @@ export async function renderStudentsView(container, params) {
       <div class="toolbar">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-st-back">목록으로</button>
         <button type="button" class="btn btn-sm" id="btn-st-edit">정보 수정</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-tt-add">시간표 추가</button>
         ${!st.is_active && isAdmin() ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-st-restore">재학 복구 ${adminBadgeHtml('임원')}</button>` : ''}
         ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" id="btn-st-del">삭제 ${adminBadgeHtml('임원')}</button>` : ''}
       </div>
@@ -313,6 +315,8 @@ export async function renderStudentsView(container, params) {
           <dt>특이사항</dt><dd style="white-space:pre-wrap;">${escapeHtml(st.special_note || '-')}</dd>
         </dl>
       </section>
+
+      ${renderTimetableSectionHtml(st.timetable, st.name)}
 
       <section class="card">
         <div class="card-header">
@@ -433,6 +437,16 @@ export async function renderStudentsView(container, params) {
 
     hydratePrivateImages(container);
     bindGalleryDownloads(container);
+    bindTimetableSection(container, {
+      table: 'teacher_students',
+      entityId: st.id,
+      ownerLabel: st.name,
+      entries: st.timetable || [],
+      onSaved: (next) => {
+        st.timetable = next;
+        renderDetail(st);
+      },
+    });
 
     container.querySelector('#btn-st-back')?.addEventListener('click', () => {
       navigateBackToList('students');

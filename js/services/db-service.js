@@ -934,6 +934,29 @@ export async function deleteRow(table, id) {
   }
 }
 
+export async function saveTimetable(table, id, timetable) {
+  if (table !== 'teacher_students' && table !== 'teacher_members') {
+    throw new Error('지원하지 않는 시간표 대상입니다.');
+  }
+  const sb = reqClient();
+  const clean = Array.isArray(timetable) ? timetable : [];
+  const { error } = await sb
+    .from(table)
+    .update({ timetable: clean })
+    .eq('id', id);
+  assertNoError(error, '시간표 저장 실패');
+
+  if (table === 'teacher_students') {
+    const cached = state.studentsById.get(id);
+    if (cached) cached.timetable = clean;
+  } else {
+    const cached = state.membersById.get(id);
+    if (cached) cached.timetable = clean;
+    if (state.activeMember?.id === id) state.activeMember.timetable = clean;
+  }
+  return clean;
+}
+
 export async function saveMemberOrders(updates) {
   if (!Array.isArray(updates) || updates.length === 0) return;
   const sb = reqClient();

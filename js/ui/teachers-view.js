@@ -29,6 +29,7 @@ import {
 } from './components.js';
 import { bindGalleryDownloads, renderPhotoGalleryHtml } from './multi-photo.js';
 import { renderPostContentHtml } from './rich-editor.js';
+import { bindTimetableSection, renderTimetableSectionHtml } from './timetable-widget.js';
 
 const savedFilter = { search: '', teamFilter: 'ALL' };
 
@@ -179,6 +180,7 @@ export async function renderTeachersView(container, params) {
       <div class="toolbar">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-tm-back">목록으로</button>
         <button type="button" class="btn btn-sm" id="btn-tm-edit">정보 수정</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-tt-add">시간표 추가</button>
         ${isAdmin() ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-tm-reset-pin">PIN 초기화(0000) ${adminBadgeHtml('임원')}</button>` : ''}
         ${isAdmin() ? `<button type="button" class="btn btn-danger btn-sm" id="btn-tm-del">삭제 ${adminBadgeHtml('임원')}</button>` : ''}
       </div>
@@ -213,6 +215,8 @@ export async function renderTeachersView(container, params) {
           <dt>자기소개</dt><dd style="white-space:pre-wrap;">${escapeHtml(m.bio || '-')}</dd>
         </dl>
       </section>
+
+      ${renderTimetableSectionHtml(m.timetable, `${m.display_name}T`)}
 
       ${
         isAdmin()
@@ -310,6 +314,16 @@ export async function renderTeachersView(container, params) {
 
     hydratePrivateImages(container);
     bindGalleryDownloads(container);
+    bindTimetableSection(container, {
+      table: 'teacher_members',
+      entityId: m.id,
+      ownerLabel: `${m.display_name}T`,
+      entries: m.timetable || [],
+      onSaved: (next) => {
+        m.timetable = next;
+        renderDetail(m);
+      },
+    });
 
     container.querySelector('#btn-tm-back')?.addEventListener('click', () => {
       navigateBackToList('teachers');
