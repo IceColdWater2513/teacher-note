@@ -167,7 +167,13 @@ export async function renderTeachersView(container, params) {
     const attStat = isAdmin()
       ? computeEntityAttendanceStats(attByMember.get(m.id) || [], STAFF_SESSIONS, 'staff')
       : null;
-    const myVisits = isAdmin() ? staffVisits.filter((v) => v.target_member_id === m.id) : [];
+    const myVisits = isAdmin()
+      ? staffVisits.filter((v) =>
+          Array.isArray(v.target_member_ids) && v.target_member_ids.length > 0
+            ? v.target_member_ids.includes(m.id)
+            : v.target_member_id === m.id,
+        )
+      : [];
 
     container.innerHTML = `
       <div class="toolbar">
@@ -289,7 +295,7 @@ export async function renderTeachersView(container, params) {
                   .map((v) => {
                     const vPhotos = getPhotoPaths(v);
                     return `<div class="list-row">
-                      <div class="meta-line">${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}${vPhotos.length > 0 ? ` · <span class="badge">사진 ${vPhotos.length}장</span>` : ''}</div>
+                      <div class="meta-line"><span class="badge ${v.visit_type === 'retreat' ? 'badge-pinned' : ''}" style="margin-right:4px;">${v.visit_type === 'retreat' ? '수련회' : '심방'}</span>${v.visit_date} · 작성자: ${escapeHtml(getMemberName(v.author_member_id))}${vPhotos.length > 0 ? ` · <span class="badge">사진 ${vPhotos.length}장</span>` : ''}</div>
                       ${v.content ? renderPostContentHtml(v.content) : ''}
                       ${renderPhotoGalleryHtml(vPhotos, `${m.display_name}T 심방 사진`, `staff_visit_${v.visit_date || 'photo'}`)}
                     </div>`;

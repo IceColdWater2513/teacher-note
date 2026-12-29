@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-29 (v2.59)`: `심방` 탭 **구분(`심방`/`수련회`) 선택** 및 **대상 학생·교사 복수 선택** 지원 — Supabase `teacher_student_visitations`(`visit_type`, `student_ids uuid[]`) 및 `teacher_staff_visitations`(`visit_type`, `target_member_ids uuid[]`) 컬럼 추가·기존 데이터 백필(기존 `student_id`/`target_member_id`에 첫 대상 병행 저장으로 하위 호환 유지), `posts-views.js`(구분 토글·필터·검색·복수 체크박스·알림 제목), `students-view.js`·`teachers-view.js` 상세 요약 연동.
 - `2026-12-29 (v2.58)`: 출석부 결석 사유(`ABSENT_REASONS`)에 **`직장`** 추가(`js/ui/attendance-view.js`, 학생·교사 공통).
 - `2026-12-29 (v2.57)`: ① **교사 명단 순서 변경(임원 전용)**: 기존 `teacher_members.sort_order` 컬럼 활용, `saveMemberOrders()`(`db-service.js`) + 공용 `openMemberOrderModal()`(`teachers-view.js`) 추가 — `교사` 탭 및 `교사 출석부` 양쪽에서 `▲`/`▼`로 순서 변경 시 교사 탭·출석부·통계·회비·벌금 표 전체 공통 반영, ② **참빛모임 요일 변경(`월/화/목/금`)**: `teacher_app_settings.chambit_meeting_days jsonb` 추가, `교사 출석부`에서 해당 주일별 `월/화/목/금` 즉시 전환(`월요/화요/목요/금요 참빛모임` + 해당 날짜 자동 계산·저장, 기존 `thu_status` 컬럼 유지로 통계·엑셀·크론 100% 호환).
 - `2026-12-28 (v2.56)`: `이번 주 본인 묵상순번` 알림을 월~주일 내내 `공지사항` 상단에 유지되도록 조정(`loadDynamicAlerts()` 복귀, `#meditation` 연결) + `teacher-cron-remind`에서 중복 DB 행 없이 월요일 08:00 웹 푸시만 발송하도록 정리(`sw.js` `teacher-note-v56`).

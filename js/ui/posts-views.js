@@ -70,6 +70,37 @@ const savedPostFilters = {
 // =====================================================================
 // TAB 6: 심방 (학생 심방 + [임원 전용] 교사 심방)
 // =====================================================================
+const VISIT_TYPE_LABELS = {
+  visitation: '심방',
+  retreat: '수련회',
+};
+
+function getVisitTargetIds(mode, post) {
+  if (mode === 'staff') {
+    if (Array.isArray(post?.target_member_ids) && post.target_member_ids.length > 0) {
+      return [...new Set(post.target_member_ids.filter(Boolean))];
+    }
+    return post?.target_member_id ? [post.target_member_id] : [];
+  }
+  if (Array.isArray(post?.student_ids) && post.student_ids.length > 0) {
+    return [...new Set(post.student_ids.filter(Boolean))];
+  }
+  return post?.student_id ? [post.student_id] : [];
+}
+
+function getVisitTargetsLabel(mode, post, fallback = '미지정') {
+  const ids = getVisitTargetIds(mode, post);
+  if (ids.length === 0) return fallback;
+  return ids
+    .map((id) => (mode === 'staff' ? `${getMemberName(id)}T` : getStudentLabel(id, '학생')))
+    .join(', ');
+}
+
+function getVisitTypeBadgeHtml(visitType) {
+  const isRetreat = visitType === 'retreat';
+  return `<span class="badge ${isRetreat ? 'badge-pinned' : ''}">${isRetreat ? '수련회' : '심방'}</span>`;
+}
+
 export async function renderVisitationView(container, params) {
   const myClass =
     state.activeMember?.class_name ||
@@ -77,6 +108,7 @@ export async function renderVisitationView(container, params) {
     '';
 
   let mode = params.get('mode') === 'staff' && isAdmin() ? 'staff' : 'student';
+  let visitTypeFilter = 'ALL';
   let filterStudent = params.get('student') || 'ALL';
   let classFilter =
     params.get('class') ||
@@ -130,6 +162,11 @@ export async function renderVisitationView(container, params) {
 
         <div class="toolbar">
           <input id="v-search" type="search" placeholder="대상, 내용, 작성자, 날짜 검색" value="${escapeHtml(search)}" style="flex:1;min-width:160px;">
+          <select id="v-filter-type">
+            <option value="ALL" ${visitTypeFilter === 'ALL' ? 'selected' : ''}>전체 구분</option>
+            <option value="visitation" ${visitTypeFilter === 'visitation' ? 'selected' : ''}>심방</option>
+            <option value="retreat" ${visitTypeFilter === 'retreat' ? 'selected' : ''}>수련회</option>
+          </select>
           ${
             mode === 'student'
               ? `<select id="v-filter-class">
@@ -159,6 +196,10 @@ export async function renderVisitationView(container, params) {
       savedPostFilters.visitation.search = search;
       renderList();
     });
+    container.querySelector('#v-filter-type')?.addEventListener('change', (e) => {
+      visitTypeFilter = e.target.value;
+      renderList();
+    });
     container.querySelector('#v-filter-class')?.addEventListener('change', (e) => {
       classFilter = e.target.value;
       savedPostFilters.visitation.classFilter = classFilter;
@@ -177,20 +218,24 @@ export async function renderVisitationView(container, params) {
   const renderList = () => {
     const q = search.trim().toLowerCase();
     const list = (mode === 'student' ? stuPosts : staffPosts).filter((p) => {
+      const vt = p.visit_type === 'retreat' ? 'retreat' : 'visitation';
+      if (visitTypeFilter !== 'ALL' && vt !== visitTypeFilter) return false;
+      const targetIds = getVisitTargetIds(mode, p);
       if (mode === 'student') {
         if (classFilter !== 'ALL') {
-          const stClass = state.studentsById.get(p.student_id)?.class_name || '';
-          if (stClass !== classFilter) return false;
+          const matchClass = targetIds.some(
+            (id) => (state.studentsById.get(id)?.class_name || '') === classFilter,
+          );
+          if (!matchClass) return false;
         }
-        if (filterStudent !== 'ALL' && p.student_id !== filterStudent) return false;
+        if (filterStudent !== 'ALL' && !targetIds.includes(filterStudent)) return false;
       }
-      if (mode === 'staff' && filterMember !== 'ALL' && p.target_member_id !== filterMember) return false;
+      if (mode === 'staff' && filterMember !== 'ALL' && !targetIds.includes(filterMember)) return false;
       if (q) {
-        const target = mode === 'student'
-          ? getStudentLabel(p.student_id, '')
-          : getMemberName(p.target_member_id, '');
+        const target = getVisitTargetsLabel(mode, p, '');
         const author = getMemberName(p.author_member_id, '');
-        if (!`${target} ${author} ${stripRichText(p.content)} ${p.visit_date}`.toLowerCase().includes(q)) return false;
+        const typeLabel = VISIT_TYPE_LABELS[vt] || '';
+        if (!`${typeLabel} ${target} ${author} ${stripRichText(p.content)} ${p.visit_date}`.toLowerCase().includes(q)) return false;
       }
       return true;
     });
@@ -202,18 +247,19 @@ export async function renderVisitationView(container, params) {
 
     listEl.innerHTML =
       list.length === 0
-        ? `<p class="card-desc">등록된 심방기록이 없습니다.</p>`
+        ? `<p class="card-desc">등록된 심방·수련회 기록이 없습니다.</p>`
         : list
             .map((p) => {
-              const target = mode === 'student'
-                ? getStudentLabel(p.student_id)
-                : `${getMemberName(p.target_member_id)}T`;
+              const target = getVisitTargetsLabel(mode, p);
+              const targetIds = getVisitTargetIds(mode, p);
               const editable = canEditPost(p.author_member_id);
               return `
                 <article class="list-row">
                   <div class="row-between">
                     <div class="row-gap">
+                      ${getVisitTypeBadgeHtml(p.visit_type)}
                       <strong>${escapeHtml(target)}</strong>
+                      ${targetIds.length > 1 ? `<span class="meta-line">(${targetIds.length}명)</span>` : ''}
                       <span class="badge">${p.visit_date}</span>
                     </div>
                     ${
@@ -227,7 +273,7 @@ export async function renderVisitationView(container, params) {
                   </div>
                   <div class="meta-line">작성자: ${escapeHtml(getMemberName(p.author_member_id))}</div>
                   ${p.content ? renderPostContentHtml(p.content) : ''}
-                  ${renderPhotoWithDownloadHtml(p, `${target} 심방 사진`, `visit_${p.visit_date || 'photo'}`)}
+                  ${renderPhotoWithDownloadHtml(p, `${target} ${VISIT_TYPE_LABELS[p.visit_type] || '심방'} 사진`, `visit_${p.visit_date || 'photo'}`)}
                   ${renderCommentsSectionHtml(
                     mode === 'staff' ? 'staff_visitation' : 'student_visitation',
                     p.id,
@@ -248,13 +294,12 @@ export async function renderVisitationView(container, params) {
       getPostMeta: (pid) => {
         const src = mode === 'staff' ? staffPosts : stuPosts;
         const post = src.find((x) => String(x.id) === String(pid));
-        const target = mode === 'staff'
-          ? `${getMemberName(post?.target_member_id)}T`
-          : getStudentLabel(post?.student_id, '학생');
+        const target = getVisitTargetsLabel(mode, post, '대상');
+        const vtLabel = VISIT_TYPE_LABELS[post?.visit_type] || '심방';
         return {
           authorMemberId: post?.author_member_id || null,
           targetUrl: mode === 'staff' ? '#visitation?mode=staff' : '#visitation',
-          label: `${mode === 'staff' ? '교사 심방' : '학생 심방'} (${target})`,
+          label: `${mode === 'staff' ? '교사' : '학생'} ${vtLabel} (${target})`,
         };
       },
     });
@@ -289,20 +334,40 @@ export async function renderVisitationView(container, params) {
 
 function openVisitModal(mode, existing, onSaved) {
   const isStaff = mode === 'staff';
+  let visitType = existing?.visit_type === 'retreat' ? 'retreat' : 'visitation';
+  const selectedIds = new Set(getVisitTargetIds(mode, existing));
+  const candidates = isStaff
+    ? state.members.map((m) => ({
+        id: m.id,
+        label: `${m.display_name}T`,
+        sub: [m.position, m.class_name].filter(Boolean).join(' · '),
+        searchText: `${m.display_name} ${m.position || ''} ${m.class_name || ''}`.toLowerCase(),
+      }))
+    : state.students.map((s) => ({
+        id: s.id,
+        label: getStudentLabel(s.id),
+        sub: s.grade || '',
+        searchText: `${s.name} ${s.class_name || ''} ${s.grade || ''}`.toLowerCase(),
+      }));
+
   const modal = openModal(
-    `${isStaff ? '교사 심방 (임원 전용)' : '학생 심방'} ${existing ? '수정' : '작성'}`,
+    `${isStaff ? '교사 심방·수련회 (임원 전용)' : '학생 심방·수련회'} ${existing ? '수정' : '작성'}`,
     `
       <form id="visit-form">
         <div class="field">
-          <label>${isStaff ? '교사 (필수)' : '학생 (필수)'}</label>
-          <select name="target_id" required>
-            <option value="">선택하세요</option>
-            ${
-              isStaff
-                ? state.members.map((m) => `<option value="${m.id}" ${existing?.target_member_id === m.id ? 'selected' : ''}>${escapeHtml(m.display_name)}T</option>`).join('')
-                : state.students.map((s) => `<option value="${s.id}" ${existing?.student_id === s.id ? 'selected' : ''}>${escapeHtml(getStudentLabel(s.id))}</option>`).join('')
-            }
-          </select>
+          <label>구분 (필수)</label>
+          <div class="seg-group" style="display:inline-flex;">
+            <button type="button" class="seg-btn ${visitType === 'visitation' ? 'active' : ''}" data-vt-pick="visitation">심방</button>
+            <button type="button" class="seg-btn ${visitType === 'retreat' ? 'active' : ''}" data-vt-pick="retreat">수련회</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="row-between" style="margin-bottom:4px;">
+            <label style="margin:0;">${isStaff ? '대상 교사 (복수 선택 가능, 필수)' : '대상 학생 (복수 선택 가능, 필수)'} — <strong id="vf-target-count">${selectedIds.size}명</strong> 선택</label>
+            <button type="button" class="btn btn-secondary btn-xs" id="vf-target-clear">선택 해제</button>
+          </div>
+          <input id="vf-target-search" type="search" placeholder="${isStaff ? '교사 이름·분반 검색' : '학생 이름·분반·학년 검색'}" style="margin-bottom:6px;">
+          <div class="push-member-grid" id="vf-target-grid" style="max-height:190px;overflow-y:auto;"></div>
         </div>
         <div class="field">
           <label>날짜 (필수)</label>
@@ -322,10 +387,58 @@ function openVisitModal(mode, existing, onSaved) {
   );
   modal.querySelector('.modal-panel')?.classList.add('modal-wide');
 
+  const countEl = modal.querySelector('#vf-target-count');
+  const gridEl = modal.querySelector('#vf-target-grid');
+  const searchEl = modal.querySelector('#vf-target-search');
+
+  const drawCandidates = () => {
+    if (!gridEl) return;
+    const q = (searchEl?.value || '').trim().toLowerCase();
+    const visible = q ? candidates.filter((c) => c.searchText.includes(q)) : candidates;
+    if (visible.length === 0) {
+      gridEl.innerHTML = `<p class="meta-line" style="padding:6px;">검색 결과가 없습니다.</p>`;
+      return;
+    }
+    gridEl.innerHTML = visible
+      .map(
+        (c) => `
+          <label class="push-member-item" style="cursor:pointer;">
+            <input type="checkbox" data-vf-target="${escapeHtml(c.id)}" ${selectedIds.has(c.id) ? 'checked' : ''} style="width:auto;min-height:auto;">
+            <span><strong>${escapeHtml(c.label)}</strong>${c.sub ? ` <span class="meta-line">${escapeHtml(c.sub)}</span>` : ''}</span>
+          </label>
+        `,
+      )
+      .join('');
+    gridEl.querySelectorAll('[data-vf-target]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const id = chk.dataset.vfTarget;
+        if (chk.checked) selectedIds.add(id);
+        else selectedIds.delete(id);
+        if (countEl) countEl.textContent = `${selectedIds.size}명`;
+      });
+    });
+  };
+  drawCandidates();
+
+  searchEl?.addEventListener('input', drawCandidates);
+  modal.querySelector('#vf-target-clear')?.addEventListener('click', () => {
+    selectedIds.clear();
+    if (countEl) countEl.textContent = '0명';
+    drawCandidates();
+  });
+  modal.querySelectorAll('[data-vt-pick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      visitType = btn.dataset.vtPick;
+      modal.querySelectorAll('[data-vt-pick]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.vtPick === visitType);
+      });
+    });
+  });
+
   const richEditor = createRichEditor({
     mountEl: modal.querySelector('#vf-content-editor'),
     initialValue: existing?.content || '',
-    placeholder: '심방 내용을 입력하세요',
+    placeholder: '심방 또는 수련회 내용을 입력하세요',
     minHeight: 140,
   });
   const photoPicker = createMultiPhotoPicker({
@@ -342,10 +455,10 @@ function openVisitModal(mode, existing, onSaved) {
   modal.querySelector('#visit-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
-    const targetId = String(fd.get('target_id') || '');
+    const ids = [...selectedIds];
     const visitDate = String(fd.get('visit_date') || '');
-    if (!targetId || !visitDate) {
-      showToast('대상과 날짜를 선택해 주세요.', 'error');
+    if (ids.length === 0 || !visitDate) {
+      showToast('대상을 1명 이상 선택하고 날짜를 입력해 주세요.', 'error');
       return;
     }
     const btn = modal.querySelector('#vf-submit');
@@ -354,13 +467,19 @@ function openVisitModal(mode, existing, onSaved) {
     try {
       const { photo_paths, photo_path } = await photoPicker.upload();
       const payload = {
+        visit_type: visitType,
         visit_date: visitDate,
         content: richEditor.getValue(),
         photo_path,
         photo_paths,
       };
-      if (isStaff) payload.target_member_id = targetId;
-      else payload.student_id = targetId;
+      if (isStaff) {
+        payload.target_member_id = ids[0];
+        payload.target_member_ids = ids;
+      } else {
+        payload.student_id = ids[0];
+        payload.student_ids = ids;
+      }
       if (!existing) payload.author_member_id = state.activeMember?.id || null;
 
       const saved = await saveRow(
@@ -370,13 +489,15 @@ function openVisitModal(mode, existing, onSaved) {
       );
       photoPicker.destroy();
       if (!existing) {
-        const targetLabel = isStaff
-          ? `${getMemberName(targetId)}T`
-          : getStudentLabel(targetId, '학생');
+        const firstLabel = isStaff
+          ? `${getMemberName(ids[0])}T`
+          : getStudentLabel(ids[0], '학생');
+        const targetLabel = ids.length > 1 ? `${firstLabel} 외 ${ids.length - 1}명` : firstLabel;
+        const vtLabel = VISIT_TYPE_LABELS[visitType] || '심방';
         await createNotification({
           eventType: isStaff ? 'new_staff_visitation' : 'new_student_visitation',
-          title: `[${isStaff ? '교사 심방' : '학생 심방'}] ${targetLabel}`,
-          body: (stripRichText(payload.content) || `${visitDate} 심방기록이 등록되었습니다.`).slice(0, 120),
+          title: `[${isStaff ? '교사' : '학생'} ${vtLabel}] ${targetLabel}`,
+          body: (stripRichText(payload.content) || `${visitDate} ${vtLabel} 기록이 등록되었습니다.`).slice(0, 120),
           targetUrl: isStaff ? '#visitation?mode=staff' : '#visitation',
           targetRole: isStaff ? 'admin' : 'all',
           refType: isStaff ? 'staff_visitation' : 'student_visitation',
@@ -384,11 +505,12 @@ function openVisitModal(mode, existing, onSaved) {
         });
       }
       closeModal();
-      showToast('심방기록이 저장되었습니다.', 'success');
+      showToast('저장되었습니다.', 'success');
       onSaved();
     } catch (err) {
       showToast(err.message, 'error');
       btn.disabled = false;
+      btn.textContent = '저장';
     }
   });
 }
