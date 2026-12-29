@@ -1,6 +1,18 @@
 import { APP_CONFIG, isVapidConfigured } from '../config.js';
 import { getSupabase } from '../core/supabase-client.js';
 
+function withTimeout(promise, ms, message) {
+  let timer = null;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = window.setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]).finally(() => {
+    if (timer) window.clearTimeout(timer);
+  });
+}
+
 function urlBase64ToUint8Array(base64String) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding)
@@ -23,6 +35,11 @@ export function isIosDevice() {
   );
 }
 
+export function isInAppBrowser() {
+  const ua = window.navigator.userAgent || '';
+  return /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line|DaumApps/i.test(ua);
+}
+
 export function isStandalonePwa() {
   return (
     window.matchMedia('(display-mode: standalone)').matches ||
@@ -38,10 +55,52 @@ export function isPushSupported() {
   );
 }
 
+async function ensureServiceWorkerReady(timeoutMs = 10000) {
+  if (!('serviceWorker' in navigator)) {
+    throw new Error('이 브라우저는 서비스 워커(알림 기능)를 지원하지 않습니다.');
+  }
+  try {
+    const existingReg = await withTimeout(
+      navigator.serviceWorker.getRegistration('./'),
+      4000,
+      'SW 등록 확인 시간 초과',
+    );
+    if (!existingReg) {
+      await withTimeout(
+        navigator.serviceWorker.register('./sw.js', { scope: './' }),
+        6000,
+        'SW 등록 시간 초과',
+      );
+    } else if (existingReg.waiting) {
+      existingReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+    }
+  } catch {
+    // getRegistration/register 실패 시 아래 ready 타임아웃으로 최종 판단
+  }
+
+  return withTimeout(
+    navigator.serviceWorker.ready,
+    timeoutMs,
+    '서비스 워커 준비가 지연되었습니다. 앱을 완전히 종료 후 다시 열거나 Safari/Chrome에서 새로고침 후 시도해 주세요.',
+  );
+}
+
 export async function getExistingSubscription() {
   if (!isPushSupported()) return null;
-  const reg = await navigator.serviceWorker.ready;
-  return reg.pushManager.getSubscription();
+  try {
+    const reg = await withTimeout(
+      navigator.serviceWorker.ready,
+      5000,
+      'SW ready timeout',
+    );
+    return await withTimeout(
+      reg.pushManager.getSubscription(),
+      4000,
+      'getSubscription timeout',
+    );
+  } catch {
+    return null;
+  }
 }
 
 // 권한 팝업 없이 이미 구독된 기기의 member_id / role만 서버와 조용히 동기화
@@ -70,7 +129,14 @@ export async function syncPushSubscriptionIfActive(memberId) {
 }
 
 // 반드시 사용자의 '알림 켜기' 버튼 클릭 핸들러에서만 호출!
-export async function enablePushNotifications(memberId) {
+export async function enablePushNotifications(memberId, onProgress = null) {
+  const report = (msg) => {
+    if (typeof onProgress === 'function') onProgress(msg);
+  };
+
+  if (isInAppBrowser()) {
+    throw new Error('카카오톡/네이버 등 인앱 브라우저에서는 알림을 켤 수 없습니다. Chrome 또는 Safari로 열어 주세요.');
+  }
   if (!isPushSupported()) {
     throw new Error('이 브라우저는 웹 푸시 알림을 지원하지 않습니다.');
   }
@@ -81,18 +147,60 @@ export async function enablePushNotifications(memberId) {
     throw new Error('iPhone/iPad는 먼저 홈 화면에 추가한 앱에서 알림을 켜 주세요.');
   }
 
-  const permission = await Notification.requestPermission();
+  // 1단계: 권한 확인/요청 (이미 허용된 경우 중복 호출 방지)
+  let permission = Notification.permission;
+  if (permission === 'denied') {
+    throw new Error('브라우저/기기 설정에서 알림이 차단되어 있습니다. 사이트 설정에서 알림을 허용해 주세요.');
+  }
+  if (permission !== 'granted') {
+    report('알림 권한 요청 중...');
+    permission = await withTimeout(
+      Notification.requestPermission(),
+      15000,
+      '알림 권한 응답이 지연되었습니다. 브라우저 팝업을 확인하거나 앱을 다시 열어 시도해 주세요.',
+    );
+  }
   if (permission !== 'granted') {
     throw new Error('알림 권한이 허용되지 않았습니다.');
   }
 
-  const reg = await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
+  // 2단계: Service Worker 준비 (무한 대기 방지 + 미등록 시 재등록)
+  report('알림 엔진 준비 중...');
+  const reg = await ensureServiceWorkerReady(10000);
+
+  // 3단계: 푸시 구독 확인 / 생성 (구버전 구독 충돌 시 1회 자동 재시도)
+  report('기기 알림 등록 중...');
+  let sub = await withTimeout(
+    reg.pushManager.getSubscription(),
+    6000,
+    '기존 알림 상태 확인이 지연되었습니다.',
+  ).catch(() => null);
+
   if (!sub) {
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(APP_CONFIG.VAPID_PUBLIC_KEY),
-    });
+    try {
+      sub = await withTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(APP_CONFIG.VAPID_PUBLIC_KEY),
+        }),
+        12000,
+        '기기 푸시 서버 응답이 지연되었습니다. (VPN/광고차단/데이터 절약 모드를 확인 후 다시 시도해 주세요.)',
+      );
+    } catch (firstErr) {
+      // 손상된 기존 구독 잔재가 있으면 정리 후 1회 재시도
+      const stale = await reg.pushManager.getSubscription().catch(() => null);
+      if (stale) {
+        await stale.unsubscribe().catch(() => undefined);
+      }
+      sub = await withTimeout(
+        reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(APP_CONFIG.VAPID_PUBLIC_KEY),
+        }),
+        12000,
+        firstErr?.message || '기기 푸시 구독 생성에 실패했습니다.',
+      );
+    }
   }
 
   const json = sub.toJSON();
@@ -105,13 +213,19 @@ export async function enablePushNotifications(memberId) {
     throw new Error('Supabase 연결 설정이 완료되지 않았습니다.');
   }
 
-  const { error } = await supabase.rpc('teacher_upsert_push_sub', {
-    p_endpoint: json.endpoint,
-    p_p256dh: json.keys.p256dh,
-    p_auth: json.keys.auth,
-    p_member_id: memberId || null,
-    p_user_agent: navigator.userAgent.slice(0, 300),
-  });
+  // 4단계: 서버 저장
+  report('서버에 알림 연결 저장 중...');
+  const { error } = await withTimeout(
+    supabase.rpc('teacher_upsert_push_sub', {
+      p_endpoint: json.endpoint,
+      p_p256dh: json.keys.p256dh,
+      p_auth: json.keys.auth,
+      p_member_id: memberId || null,
+      p_user_agent: navigator.userAgent.slice(0, 300),
+    }),
+    10000,
+    '서버 저장 응답이 지연되었습니다. 네트워크 상태를 확인 후 다시 시도해 주세요.',
+  );
 
   if (error) {
     throw new Error(`알림 구독 저장 실패: ${error.message}`);
@@ -227,7 +341,7 @@ export async function sendPushNotification({
   return data;
 }
 
-// 새 게시글 / 댓글 등록 시 백그라운드 자동 푸시 발송 (실패해도 저장 흐름 차단 금지)
+// 새 게시글 / 댓글 / 공감 등록 시 백그라운드 자동 푸시 발송 (실패해도 저장 흐름 차단 금지)
 export function sendEventPushQuietly(params) {
   sendPushNotification({
     ...params,

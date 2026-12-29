@@ -16,6 +16,7 @@ import {
   disablePushNotifications,
   enablePushNotifications,
   getExistingSubscription,
+  isInAppBrowser,
   isIosDevice,
   isPushSupported,
   isStandalonePwa,
@@ -146,7 +147,15 @@ export async function renderSettingsView(container, { onLogout }) {
              </div>`
           : ''
       }
+      ${
+        isInAppBrowser()
+          ? `<div class="alert alert-warning">
+               카카오톡·네이버 등 <strong>인앱 브라우저</strong>에서는 푸시 알림을 켤 수 없습니다. 우측 하단/상단 메뉴에서 <strong>Chrome 또는 Safari로 열기</strong> 후 시도해 주세요.
+             </div>`
+          : ''
+      }
       <p id="push-status" class="card-desc">알림 상태를 확인하는 중...</p>
+      <div id="push-error-detail" class="alert alert-error" style="margin-top:8px;" hidden></div>
       <div class="row-gap" style="margin-top:10px;">
         <button id="btn-enable-push" type="button" class="btn" hidden>알림 켜기</button>
         <button id="btn-disable-push" type="button" class="btn btn-secondary" hidden>알림 끄기</button>
@@ -386,73 +395,36 @@ export async function renderSettingsView(container, { onLogout }) {
   container.querySelector('#btn-prefs-all-on')?.addEventListener('click', () => setAllPrefs(true));
   container.querySelector('#btn-prefs-all-off')?.addEventListener('click', () => setAllPrefs(false));
 
+  const pushErrEl = container.querySelector('#push-error-detail');
   enableBtn?.addEventListener('click', async () => {
     enableBtn.disabled = true;
+    const origText = enableBtn.textContent;
+    enableBtn.textContent = '알림 설정 중...';
+    if (pushErrEl) {
+      pushErrEl.hidden = true;
+      pushErrEl.textContent = '';
+    }
     try {
-      await enablePushNotifications(state.activeMember?.id || null);
+      await enablePushNotifications(state.activeMember?.id || null, (stepMsg) => {
+        if (statusEl) statusEl.textContent = stepMsg;
+      });
       showToast('푸시 알림이 켜졌습니다.', 'success');
       await refreshPushUi();
-
-  const updatePrefToggleUi = (btn, isOn) => {
-    btn.classList.toggle('is-on', isOn);
-    btn.classList.toggle('is-off', !isOn);
-    btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-    btn.textContent = isOn ? 'ON' : 'OFF';
-  };
-
-  container.querySelectorAll('[data-pref-key]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const key = btn.dataset.prefKey;
-      const curOn = isPrefOn(myPushPrefs, key);
-      const nextOn = !curOn;
-      const prevPrefs = { ...myPushPrefs };
-      myPushPrefs = { ...myPushPrefs, [key]: nextOn };
-      updatePrefToggleUi(btn, nextOn);
-      btn.disabled = true;
-      try {
-        await saveMyPushPrefs(state.activeMember?.id, myPushPrefs);
-      } catch (err) {
-        myPushPrefs = prevPrefs;
-        updatePrefToggleUi(btn, curOn);
-        showToast(err.message || '알림 설정 저장 실패', 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  });
-
-  const setAllPrefs = async (val) => {
-    const buttons = [...container.querySelectorAll('[data-pref-key]')];
-    if (buttons.length === 0) return;
-    const prevPrefs = { ...myPushPrefs };
-    const nextPrefs = { ...myPushPrefs };
-    buttons.forEach((b) => {
-      nextPrefs[b.dataset.prefKey] = val;
-      updatePrefToggleUi(b, val);
-      b.disabled = true;
-    });
-    myPushPrefs = nextPrefs;
-    try {
-      await saveMyPushPrefs(state.activeMember?.id, myPushPrefs);
-      showToast(val ? '모든 푸시 알림을 켰습니다.' : '모든 푸시 알림을 껐습니다.', 'success');
-    } catch (err) {
-      myPushPrefs = prevPrefs;
-      buttons.forEach((b) => updatePrefToggleUi(b, isPrefOn(prevPrefs, b.dataset.prefKey)));
-      showToast(err.message || '알림 설정 저장 실패', 'error');
-    } finally {
-      buttons.forEach((b) => (b.disabled = false));
-    }
-  };
-  container.querySelector('#btn-prefs-all-on')?.addEventListener('click', () => setAllPrefs(true));
-  container.querySelector('#btn-prefs-all-off')?.addEventListener('click', () => setAllPrefs(false));
       if (pushPicker) {
         subInfo = await loadSubscribedMemberIds();
         pushPicker.setSubInfo(subInfo);
       }
     } catch (err) {
-      showToast(err.message || '알림을 켜지 못했습니다.', 'error', 3600);
+      const msg = err?.message || '알림을 켜지 못했습니다.';
+      if (pushErrEl) {
+        pushErrEl.textContent = msg;
+        pushErrEl.hidden = false;
+      }
+      if (statusEl) statusEl.textContent = '알림 설정에 실패했습니다. 아래 안내를 확인해 주세요.';
+      showToast(msg, 'error', 4200);
     } finally {
       enableBtn.disabled = false;
+      enableBtn.textContent = origText;
     }
   });
 
@@ -462,59 +434,6 @@ export async function renderSettingsView(container, { onLogout }) {
       await disablePushNotifications();
       showToast('이 기기의 알림이 꺼졌습니다.', 'info');
       await refreshPushUi();
-
-  const updatePrefToggleUi = (btn, isOn) => {
-    btn.classList.toggle('is-on', isOn);
-    btn.classList.toggle('is-off', !isOn);
-    btn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
-    btn.textContent = isOn ? 'ON' : 'OFF';
-  };
-
-  container.querySelectorAll('[data-pref-key]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const key = btn.dataset.prefKey;
-      const curOn = isPrefOn(myPushPrefs, key);
-      const nextOn = !curOn;
-      const prevPrefs = { ...myPushPrefs };
-      myPushPrefs = { ...myPushPrefs, [key]: nextOn };
-      updatePrefToggleUi(btn, nextOn);
-      btn.disabled = true;
-      try {
-        await saveMyPushPrefs(state.activeMember?.id, myPushPrefs);
-      } catch (err) {
-        myPushPrefs = prevPrefs;
-        updatePrefToggleUi(btn, curOn);
-        showToast(err.message || '알림 설정 저장 실패', 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  });
-
-  const setAllPrefs = async (val) => {
-    const buttons = [...container.querySelectorAll('[data-pref-key]')];
-    if (buttons.length === 0) return;
-    const prevPrefs = { ...myPushPrefs };
-    const nextPrefs = { ...myPushPrefs };
-    buttons.forEach((b) => {
-      nextPrefs[b.dataset.prefKey] = val;
-      updatePrefToggleUi(b, val);
-      b.disabled = true;
-    });
-    myPushPrefs = nextPrefs;
-    try {
-      await saveMyPushPrefs(state.activeMember?.id, myPushPrefs);
-      showToast(val ? '모든 푸시 알림을 켰습니다.' : '모든 푸시 알림을 껐습니다.', 'success');
-    } catch (err) {
-      myPushPrefs = prevPrefs;
-      buttons.forEach((b) => updatePrefToggleUi(b, isPrefOn(prevPrefs, b.dataset.prefKey)));
-      showToast(err.message || '알림 설정 저장 실패', 'error');
-    } finally {
-      buttons.forEach((b) => (b.disabled = false));
-    }
-  };
-  container.querySelector('#btn-prefs-all-on')?.addEventListener('click', () => setAllPrefs(true));
-  container.querySelector('#btn-prefs-all-off')?.addEventListener('click', () => setAllPrefs(false));
       if (pushPicker) {
         subInfo = await loadSubscribedMemberIds();
         pushPicker.setSubInfo(subInfo);
