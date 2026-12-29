@@ -825,6 +825,34 @@ img[data-media-path]:hover {
   margin-bottom: 3px;
 }
 
+.cal-dow.is-sun,
+.cal-day-num.is-holiday {
+  color: #dc2626;
+}
+
+.cal-dow.is-sat,
+.cal-day-num.is-sat {
+  color: #2563eb;
+}
+
+.cal-holiday-label {
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #dc2626;
+  line-height: 1.15;
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cal-holiday-title-tag {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #dc2626;
+  margin-left: 2px;
+}
+
 .cal-tag-pill {
   display: block;
   padding: 1px 4px;

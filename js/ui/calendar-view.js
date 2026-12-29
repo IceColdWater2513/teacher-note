@@ -37,6 +37,43 @@ const TAGS = [
 ];
 const TAG_LABEL = Object.fromEntries(TAGS.map((t) => [t.key, t.label]));
 
+// 대한민국 법정공휴일·대체공휴일 (2026.12 ~ 2027 우주항공청 월력요항 기준, 표시 전용)
+const KR_HOLIDAYS = {
+  '2026-12-25': '성탄절',
+  '2027-01-01': '신정',
+  '2027-02-06': '설날연휴',
+  '2027-02-07': '설날',
+  '2027-02-08': '설날연휴',
+  '2027-02-09': '대체공휴일',
+  '2027-03-01': '삼일절',
+  '2027-05-01': '노동절',
+  '2027-05-03': '대체공휴일',
+  '2027-05-05': '어린이날',
+  '2027-05-13': '부처님오신날',
+  '2027-06-06': '현충일',
+  '2027-07-17': '제헌절',
+  '2027-07-19': '대체공휴일',
+  '2027-08-15': '광복절',
+  '2027-08-16': '대체공휴일',
+  '2027-09-14': '추석연휴',
+  '2027-09-15': '추석',
+  '2027-09-16': '추석연휴',
+  '2027-10-03': '개천절',
+  '2027-10-04': '대체공휴일',
+  '2027-10-09': '한글날',
+  '2027-10-11': '대체공휴일',
+  '2027-12-25': '성탄절',
+  '2027-12-27': '대체공휴일',
+};
+
+const savedCalState = {
+  activeYear: null,
+  viewYear: null,
+  viewMonth: null,
+  selectedDate: null,
+  tagFilter: 'ALL',
+};
+
 function compareCalendarEvents(a, b) {
   const aOrd = typeof a.sort_order === 'number' ? a.sort_order : Number.MAX_SAFE_INTEGER;
   const bOrd = typeof b.sort_order === 'number' ? b.sort_order : Number.MAX_SAFE_INTEGER;
@@ -59,10 +96,28 @@ export async function renderCalendarView(container) {
   const today = getTodayStr();
   const activeYr = state.activeYear || 2027;
   const activePrefix = `${activeYr}-`;
-  let viewYear = activeYr;
-  let viewMonth = today.startsWith(activePrefix) ? Number(today.slice(5, 7)) : 1;
-  let selectedDate = today.startsWith(activePrefix) ? today : (getSundays2027()[0] || `${activeYr}-01-01`);
-  let tagFilter = 'ALL';
+  const hasSaved = savedCalState.activeYear === activeYr && savedCalState.viewYear;
+  let viewYear = hasSaved ? savedCalState.viewYear : activeYr;
+  let viewMonth = hasSaved
+    ? savedCalState.viewMonth
+    : today.startsWith(activePrefix)
+      ? Number(today.slice(5, 7))
+      : 1;
+  let selectedDate = hasSaved
+    ? savedCalState.selectedDate
+    : today.startsWith(activePrefix)
+      ? today
+      : getSundays2027()[0] || `${activeYr}-01-01`;
+  let tagFilter = hasSaved ? savedCalState.tagFilter : 'ALL';
+
+  const syncSavedCalState = () => {
+    savedCalState.activeYear = activeYr;
+    savedCalState.viewYear = viewYear;
+    savedCalState.viewMonth = viewMonth;
+    savedCalState.selectedDate = selectedDate;
+    savedCalState.tagFilter = tagFilter;
+  };
+  syncSavedCalState();
 
   const thisSun = getCurrentWeekSunday();
   const nextSun = addDays(thisSun, 7);
@@ -182,14 +237,26 @@ export async function renderCalendarView(container) {
         </div>
 
         <div class="cal-grid">
-          ${['일', '월', '화', '수', '목', '금', '토'].map((d) => `<div class="cal-dow">${d}</div>`).join('')}
+          ${['일', '월', '화', '수', '목', '금', '토']
+            .map(
+              (d, i) =>
+                `<div class="cal-dow ${i === 0 ? 'is-sun' : i === 6 ? 'is-sat' : ''}">${d}</div>`,
+            )
+            .join('')}
           ${cells
-            .map((c) => {
+            .map((c, idx) => {
               const evs = eventsByDate.get(c.ymd) || [];
               const isToday = c.ymd === today;
+              const dow = idx % 7;
+              const holidayName = KR_HOLIDAYS[c.ymd] || '';
+              const numCls = holidayName || dow === 0 ? 'is-holiday' : dow === 6 ? 'is-sat' : '';
               return `
                 <div class="cal-cell ${c.inMonth ? '' : 'other-month'} ${isToday ? 'is-today' : ''} ${c.ymd === selectedDate ? 'selected' : ''}" data-cal-date="${c.ymd}">
-                  <div class="cal-day-num">${c.day}${isToday ? ' <span class="cal-today-tag">오늘</span>' : ''}</div>
+                  <div class="cal-day-num ${numCls}">
+                    <span>${c.day}</span>
+                    ${isToday ? '<span class="cal-today-tag">오늘</span>' : ''}
+                  </div>
+                  ${holidayName ? `<div class="cal-holiday-label" title="${escapeHtml(holidayName)}">${escapeHtml(holidayName)}</div>` : ''}
                   ${evs
                     .slice(0, 3)
                     .map((ev) => {
@@ -212,7 +279,7 @@ export async function renderCalendarView(container) {
 
       <section class="card">
         <div class="card-header">
-          <h3 class="card-title">${selectedDate} 일정 (${dayEvents.length})</h3>
+          <h3 class="card-title">${selectedDate}${KR_HOLIDAYS[selectedDate] ? ` <span class="cal-holiday-title-tag">${escapeHtml(KR_HOLIDAYS[selectedDate])}</span>` : ''} 일정 (${dayEvents.length})</h3>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-add-on-day">이 날짜에 추가</button>
         </div>
         <div class="item-list">
@@ -260,11 +327,13 @@ export async function renderCalendarView(container) {
     container.querySelector('#cal-prev')?.addEventListener('click', () => {
       viewMonth--;
       if (viewMonth < 1) { viewMonth = 12; viewYear--; }
+      syncSavedCalState();
       render();
     });
     container.querySelector('#cal-next')?.addEventListener('click', () => {
       viewMonth++;
       if (viewMonth > 12) { viewMonth = 1; viewYear++; }
+      syncSavedCalState();
       render();
     });
     container.querySelector('#cal-today')?.addEventListener('click', () => {
@@ -272,14 +341,20 @@ export async function renderCalendarView(container) {
       viewYear = Number(nowYmd.slice(0, 4));
       viewMonth = Number(nowYmd.slice(5, 7));
       selectedDate = nowYmd;
+      syncSavedCalState();
       render();
     });
     container.querySelectorAll('[data-tag]').forEach((b) => {
-      b.addEventListener('click', () => { tagFilter = b.dataset.tag; render(); });
+      b.addEventListener('click', () => {
+        tagFilter = b.dataset.tag;
+        syncSavedCalState();
+        render();
+      });
     });
     container.querySelectorAll('[data-cal-date]').forEach((cell) => {
       cell.addEventListener('click', () => {
         selectedDate = cell.dataset.calDate;
+        syncSavedCalState();
         render();
       });
     });
