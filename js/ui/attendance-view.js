@@ -32,6 +32,7 @@ import {
   loadStaffDuesForYear,
   loadStaffFines,
   saveBuddyPair,
+  saveChambitMeetingDay,
   toggleFinePaid,
   toggleStaffDues,
   upsertStaffAttendanceAndSyncFines,
@@ -46,6 +47,7 @@ import {
   openModal,
   showToast,
 } from './components.js';
+import { openMemberOrderModal } from './teachers-view.js';
 
 const ABSENT_REASONS = ['무단', '병결', '가족일정', '전도', '교회일정'];
 const STATUS_OPTIONS = [
@@ -66,10 +68,33 @@ const LESSON_PLAN_OPTIONS = [
   { v: 'no_lesson', l: '공과 미운영(O)', cls: 'active-muted' },
 ];
 
+const CHAMBIT_DAY_OPTIONS = [
+  { key: 'mon', label: '월', full: '월요 참빛모임', offset: -6 },
+  { key: 'tue', label: '화', full: '화요 참빛모임', offset: -5 },
+  { key: 'thu', label: '목', full: '목요 참빛모임', offset: -3 },
+  { key: 'fri', label: '금', full: '금요 참빛모임', offset: -2 },
+];
+const CHAMBIT_DAY_BY_KEY = Object.fromEntries(CHAMBIT_DAY_OPTIONS.map((d) => [d.key, d]));
+
+function getChambitDayInfo(weekSunday) {
+  const key = (state.chambitMeetingDays && state.chambitMeetingDays[weekSunday]) || 'thu';
+  return CHAMBIT_DAY_BY_KEY[key] || CHAMBIT_DAY_BY_KEY.thu;
+}
+
+function getStaffSessionLabel(weekSunday, sessionObj) {
+  if (!sessionObj) return '';
+  if (sessionObj.key === 'thu_status' || sessionObj.key === 'thu') {
+    return getChambitDayInfo(weekSunday).full;
+  }
+  return sessionObj.label;
+}
+
 function getSessionDateStr(weekSunday, sessionKey) {
   if (!weekSunday) return '';
   if (sessionKey === 'wed_status' || sessionKey === 'wed') return addDays(weekSunday, -4);
-  if (sessionKey === 'thu_status' || sessionKey === 'thu') return addDays(weekSunday, -3);
+  if (sessionKey === 'thu_status' || sessionKey === 'thu') {
+    return addDays(weekSunday, getChambitDayInfo(weekSunday).offset);
+  }
   if (
     sessionKey === 'sat_status' ||
     sessionKey === 'sat' ||
@@ -1138,6 +1163,8 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
 
 function renderStaffCheck(bodyEl, ctx) {
   const { sundays, selectedWeek, staffWeekMap, staffByMember, staffAttAll, buddyPairs } = ctx;
+  const chambitDay = getChambitDayInfo(selectedWeek);
+  const chambitDateStr = addDays(selectedWeek, chambitDay.offset).slice(5).replace('-', '/');
 
   bodyEl.innerHTML = `
     <div class="card card-admin">
@@ -1147,13 +1174,24 @@ function renderStaffCheck(bodyEl, ctx) {
         <select id="staff-week-sel">
           ${sundays.map((s) => `<option value="${s}" ${s === selectedWeek ? 'selected' : ''}>${s} 주일</option>`).join('')}
         </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-order">교사 순서 변경</button>
         <button type="button" class="btn btn-danger btn-sm" id="btn-staff-bulk-clear">해당 날짜 전체 체크해제</button>
+      </div>
+      <div class="toolbar" style="margin-top:6px;">
+        <span style="font-size:0.8rem;font-weight:700;">참빛모임 요일:</span>
+        <div class="seg-group" style="display:inline-flex;">
+          ${CHAMBIT_DAY_OPTIONS.map(
+            (d) =>
+              `<button type="button" class="seg-btn ${chambitDay.key === d.key ? 'active' : ''}" data-chambit-day="${d.key}">${d.label}</button>`,
+          ).join('')}
+        </div>
+        <span class="meta-line">${chambitDay.full} (${chambitDateStr})</span>
       </div>
       <div class="toolbar" style="margin-top:6px;">
         <label for="staff-bulk-nm-target" style="font-size:0.8rem;font-weight:700;">일괄 적용:</label>
         <select id="staff-bulk-nm-target">
           <option value="ALL">전체(6개 모임 모두)</option>
-          ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${s.label}${fmtSessionDateTag(selectedWeek, s.key)}만</option>`).join('')}
+          ${STAFF_SESSIONS.map((s) => `<option value="${s.key}">${getStaffSessionLabel(selectedWeek, s)}${fmtSessionDateTag(selectedWeek, s.key)}만</option>`).join('')}
         </select>
         <button type="button" class="btn btn-sm" id="btn-staff-bulk-present">전원 출석(O)</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
@@ -1185,7 +1223,7 @@ function renderStaffCheck(bodyEl, ctx) {
 
             return `
               <div class="att-box">
-                <div class="att-box-label">${s.label}${fmtSessionDateTag(selectedWeek, s.key)}</div>
+                <div class="att-box-label">${getStaffSessionLabel(selectedWeek, s)}${fmtSessionDateTag(selectedWeek, s.key)}</div>
                 <div class="seg-group">
                   ${STATUS_OPTIONS.map(
                     (o) =>
@@ -1296,6 +1334,27 @@ function renderStaffCheck(bodyEl, ctx) {
       showToast(err.message, 'error');
       btn.disabled = false;
     }
+  });
+
+  bodyEl.querySelector('#btn-staff-order')?.addEventListener('click', () => {
+    openMemberOrderModal(() => ctx.onReload());
+  });
+
+  bodyEl.querySelectorAll('[data-chambit-day]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const nextDay = btn.dataset.chambitDay;
+      if (nextDay === chambitDay.key) return;
+      bodyEl.querySelectorAll('[data-chambit-day]').forEach((b) => (b.disabled = true));
+      try {
+        await saveChambitMeetingDay(selectedWeek, nextDay);
+        const info = CHAMBIT_DAY_BY_KEY[nextDay];
+        showToast(`${selectedWeek} 주간 참빛모임이 '${info.full}'로 변경되었습니다.`, 'success');
+        renderStaffCheck(bodyEl, ctx);
+      } catch (err) {
+        showToast(err.message || '요일 변경 실패', 'error');
+        bodyEl.querySelectorAll('[data-chambit-day]').forEach((b) => (b.disabled = false));
+      }
+    });
   });
 
   bodyEl.querySelector('#btn-staff-bulk-nm')?.addEventListener('click', async () => {

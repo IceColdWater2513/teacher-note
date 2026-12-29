@@ -934,6 +934,51 @@ export async function deleteRow(table, id) {
   }
 }
 
+export async function saveMemberOrders(updates) {
+  if (!Array.isArray(updates) || updates.length === 0) return;
+  const sb = reqClient();
+  const results = await Promise.all(
+    updates.map(({ id, sort_order }) =>
+      sb.from('teacher_members').update({ sort_order }).eq('id', id),
+    ),
+  );
+  for (const res of results) {
+    assertNoError(res.error, '교사 순서 저장 실패');
+  }
+  const orderMap = new Map(updates.map((u) => [u.id, u.sort_order]));
+  const nextMembers = state.members
+    .map((m) => (orderMap.has(m.id) ? { ...m, sort_order: orderMap.get(m.id) } : m))
+    .sort((a, b) => {
+      const ao = typeof a.sort_order === 'number' ? a.sort_order : 100;
+      const bo = typeof b.sort_order === 'number' ? b.sort_order : 100;
+      if (ao !== bo) return ao - bo;
+      return String(a.display_name || '').localeCompare(String(b.display_name || ''), 'ko');
+    });
+  setDirectoryCache(nextMembers, null);
+}
+
+export async function saveChambitMeetingDay(weekSunday, dayKey) {
+  const valid = new Set(['mon', 'tue', 'thu', 'fri']);
+  const key = valid.has(dayKey) ? dayKey : 'thu';
+  const nextMap = { ...(state.chambitMeetingDays || {}) };
+  if (key === 'thu') {
+    delete nextMap[weekSunday];
+  } else {
+    nextMap[weekSunday] = key;
+  }
+  const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_app_settings')
+    .update({
+      chambit_meeting_days: nextMap,
+      updated_by_member_id: state.activeMember?.id || null,
+    })
+    .eq('id', 'default');
+  assertNoError(error, '참빛모임 요일 저장 실패');
+  state.chambitMeetingDays = nextMap;
+  return nextMap;
+}
+
 export async function saveCalendarEventOrders(updates) {
   if (!Array.isArray(updates) || updates.length === 0) return;
   const sb = reqClient();

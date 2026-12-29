@@ -13,6 +13,7 @@ export const state = {
   siteTitle: '2027 중고등부 교사수첩',
   isDefaultPin: false,
   previewAsTeacher: false,
+  chambitMeetingDays: {},
 };
 
 export function setAppSettings(settings) {
@@ -26,6 +27,9 @@ export function setAppSettings(settings) {
     `${state.activeYear} 중고등부 교사수첩`;
   if (typeof document !== 'undefined') {
     document.title = state.siteTitle;
+  }
+  if (settings.chambit_meeting_days && typeof settings.chambit_meeting_days === 'object') {
+    state.chambitMeetingDays = { ...settings.chambit_meeting_days };
   }
 }
 

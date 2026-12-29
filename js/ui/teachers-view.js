@@ -11,6 +11,7 @@ import {
   listTable,
   loadAllStaffAttendance,
   loadMemberPrivateNotes,
+  saveMemberOrders,
   saveMemberPrivateNote,
   upsertMember,
 } from '../services/db-service.js';
@@ -70,7 +71,7 @@ export async function renderTeachersView(container, params) {
           <h2 class="card-title">교사 명단 (<span id="tm-count">0</span>명)</h2>
           ${
             isAdmin()
-              ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-sm" id="btn-add-member">교사 추가</button></div>`
+              ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-secondary btn-sm" id="btn-order-members">순서 변경</button><button type="button" class="btn btn-sm" id="btn-add-member">교사 추가</button></div>`
               : ''
           }
         </div>
@@ -96,6 +97,9 @@ export async function renderTeachersView(container, params) {
       teamFilter = e.target.value;
       savedFilter.teamFilter = teamFilter;
       renderList();
+    });
+    container.querySelector('#btn-order-members')?.addEventListener('click', () => {
+      openMemberOrderModal(() => renderTeachersView(container, new URLSearchParams()));
     });
     container.querySelector('#btn-add-member')?.addEventListener('click', () => {
       openMemberModal(null, () => renderTeachersView(container, new URLSearchParams()));
@@ -370,6 +374,72 @@ export async function renderTeachersView(container, params) {
   };
 
   render();
+}
+
+export function openMemberOrderModal(onSaved) {
+  const ordered = [...state.members];
+  const modal = openModal(
+    '교사 명단 순서 변경 (임원 전용)',
+    `
+      <p class="card-desc" style="margin-bottom:8px;">변경한 순서는 <strong>교사 탭</strong>과 <strong>교사 출석부</strong>·통계·회비·벌금 표에 모두 공통 적용됩니다.</p>
+      <div class="item-list" id="member-order-list" style="max-height:55vh;overflow-y:auto;"></div>
+      <div class="row-gap" style="margin-top:12px;justify-content:flex-end;">
+        <button type="button" class="btn btn-secondary btn-sm" data-modal-close>취소</button>
+        <button type="button" class="btn btn-sm" id="btn-save-member-order">순서 저장</button>
+      </div>
+    `,
+  );
+
+  const listEl = modal.querySelector('#member-order-list');
+  const drawList = () => {
+    if (!listEl) return;
+    listEl.innerHTML = ordered
+      .map(
+        (m, idx) => `
+          <div class="list-row row-between" style="padding:7px 9px;">
+            <div class="row-gap">
+              <span class="badge">${idx + 1}</span>
+              <strong>${escapeHtml(m.display_name)}T</strong>
+              ${m.position ? `<span class="meta-line">${escapeHtml(m.position)}</span>` : ''}
+              ${m.class_name ? `<span class="meta-line">${escapeHtml(m.class_name)}</span>` : ''}
+            </div>
+            <div class="row-gap">
+              <button type="button" class="btn btn-secondary btn-xs" data-m-move="up" data-m-idx="${idx}" ${idx === 0 ? 'disabled' : ''}>▲</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-m-move="down" data-m-idx="${idx}" ${idx === ordered.length - 1 ? 'disabled' : ''}>▼</button>
+            </div>
+          </div>
+        `,
+      )
+      .join('');
+
+    listEl.querySelectorAll('[data-m-move]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.mIdx);
+        const targetIdx = btn.dataset.mMove === 'up' ? idx - 1 : idx + 1;
+        if (targetIdx < 0 || targetIdx >= ordered.length) return;
+        [ordered[idx], ordered[targetIdx]] = [ordered[targetIdx], ordered[idx]];
+        drawList();
+      });
+    });
+  };
+  drawList();
+
+  modal.querySelector('#btn-save-member-order')?.addEventListener('click', async (e) => {
+    const saveBtn = e.currentTarget;
+    saveBtn.disabled = true;
+    saveBtn.textContent = '저장 중...';
+    try {
+      const updates = ordered.map((m, i) => ({ id: m.id, sort_order: (i + 1) * 10 }));
+      await saveMemberOrders(updates);
+      closeModal();
+      showToast('교사 명단 순서가 저장되었습니다.', 'success');
+      if (typeof onSaved === 'function') await onSaved();
+    } catch (err) {
+      showToast(err.message || '순서 저장 실패', 'error');
+      saveBtn.disabled = false;
+      saveBtn.textContent = '순서 저장';
+    }
+  });
 }
 
 function openMemberModal(existing, onSaved) {
