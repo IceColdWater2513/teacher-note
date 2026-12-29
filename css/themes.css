@@ -258,11 +258,86 @@ html.theme-ticket .top-tabs {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 8px 10px 6px;
-  background: rgba(255, 255, 255, 0.22);
-  border-top: 1px dashed rgba(255, 255, 255, 0.55);
-  margin-top: 6px;
+  padding: 6px 8px 4px;
+  background: transparent;
+  border-top: 0;
+  margin-top: 2px;
   overflow: hidden;
+}
+
+/* 공지사항 최상단 알림 모두 확인(확인 끝!) 여백 + 테마 캐릭터 히어로 */
+.notif-all-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 26px 12px 18px;
+  gap: 6px;
+}
+
+.notif-hero-mascot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+  color: var(--color-primary);
+}
+
+.notif-hero-svg svg {
+  width: 62px;
+  height: 62px;
+}
+
+.notif-hero-svg img {
+  height: 68px !important;
+  width: auto !important;
+}
+
+.notif-hero-parade {
+  height: 64px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.16));
+}
+
+.notif-hero-check {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.6rem;
+  font-weight: 800;
+  border: 2px solid var(--color-primary);
+  border-radius: 999px;
+  color: var(--color-primary);
+}
+
+.notif-done-title {
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: var(--color-text);
+}
+
+.notif-done-sub {
+  font-size: 0.84rem;
+  color: var(--color-text-muted);
+}
+
+/* 공과·암송 1주 단위 좌우 넘김 */
+.lesson-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lesson-nav-btn {
+  min-width: 34px;
+  padding: 4px 8px;
 }
 .hdr-parade-strip[hidden] {
   display: none !important;

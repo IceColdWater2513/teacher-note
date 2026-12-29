@@ -1,4 +1,5 @@
 import { state, getMemberName } from '../core/state.js';
+import { getActiveTheme, loadAppearance } from '../core/themes.js';
 import {
   formatKstDateTime,
   getCurrentWeekSunday,
@@ -163,7 +164,17 @@ export async function renderNotificationsPanel(mountEl) {
   const draw = () => {
     const unreadNotifs = notifs.filter((n) => !n.is_read);
     const visibleNotifs = showRead ? notifs : unreadNotifs;
-    const totalAttention = unreadNotifs.length + dynamicAlerts.length;
+    // 확인으로 지울 수 없는 상시 안내(묵상순번 등 kind==='info')는 '모두 확인' 판정에서 제외
+    const actionDynamicCount = dynamicAlerts.filter((a) => a.kind !== 'info').length;
+    const confirmableUnread = unreadNotifs.length + actionDynamicCount;
+    const isAllConfirmed = !showRead && confirmableUnread === 0;
+    const appearance = loadAppearance();
+    const activeTheme = getActiveTheme(appearance);
+    const heroGraphic = activeTheme.paradeSrc
+      ? `<img src="${activeTheme.paradeSrc}" alt="테마 캐릭터" class="notif-hero-parade">`
+      : activeTheme.mascot
+        ? `<div class="notif-hero-svg">${activeTheme.mascot}</div>`
+        : `<div class="notif-hero-check">✓</div>`;
 
     const pushNeedsPrompt =
       isPushSupported() &&
@@ -191,8 +202,8 @@ export async function renderNotificationsPanel(mountEl) {
       <section class="card card-strong" id="notif-panel-card">
         <div class="card-header">
           <div class="row-gap">
-            <h2 class="card-title">알림 · 확인 필요 (${totalAttention})</h2>
-            ${unreadNotifs.length > 0 ? `<span class="badge badge-danger">미확인 ${unreadNotifs.length}</span>` : ''}
+            <h2 class="card-title">알림</h2>
+            ${confirmableUnread > 0 ? `<span class="badge badge-danger">${confirmableUnread}</span>` : ''}
           </div>
           <div class="row-gap">
             ${
@@ -200,13 +211,23 @@ export async function renderNotificationsPanel(mountEl) {
                 ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-notif-read-all">모두 확인</button>`
                 : ''
             }
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-notif-toggle-read">${showRead ? '미확인만 보기' : '이전 알림 보기'}</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-notif-toggle-read">${showRead ? '미확인만' : '이전 알림'}</button>
           </div>
         </div>
 
         ${
+          isAllConfirmed
+            ? `<div class="notif-all-done">
+                 <div class="notif-hero-mascot" id="notif-hero-mascot">${heroGraphic}</div>
+                 <div class="notif-done-title">확인 끝!</div>
+                 <div class="notif-done-sub">모든 알림을 확인했어요.</div>
+               </div>`
+            : ''
+        }
+
+        ${
           dynamicAlerts.length > 0
-            ? `<div class="notif-list" style="margin-bottom:${visibleNotifs.length > 0 ? '8px' : '0'};">
+            ? `<div class="notif-list" style="margin-top:${isAllConfirmed ? '10px' : '0'};margin-bottom:${visibleNotifs.length > 0 ? '8px' : '0'};">
                  ${dynamicAlerts
                    .map(
                      (a) => `
@@ -229,9 +250,7 @@ export async function renderNotificationsPanel(mountEl) {
 
         ${
           visibleNotifs.length === 0
-            ? dynamicAlerts.length === 0
-              ? `<p class="card-desc">확인하지 않은 알림이 없습니다.</p>`
-              : `<p class="meta-line">새로 온 미확인 푸시·게시글·댓글 알림이 없습니다.</p>`
+            ? ''
             : `<div class="notif-list">
                  ${visibleNotifs
                    .map((n) => {

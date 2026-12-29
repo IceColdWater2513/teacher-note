@@ -77,26 +77,71 @@ export async function renderNoticesView(container) {
   const nextSun = addDays(thisSun, 7);
 
   let searchQuery = '';
+  let selectedLessonSun = thisSun;
+
+  const getWeekBadge = (sun) => {
+    if (sun === thisSun) return '이번주';
+    if (sun === prevSun) return '지난주';
+    if (sun === nextSun) return '다음주';
+    return '주일';
+  };
 
   const render = () => {
-    const lessonBox = (label, sun, isCurrent = false) => {
-      const row = lessonsMap.get(sun);
-      return `
+    const drawLessonCard = () => {
+      const mount = container.querySelector('#lesson-carousel-mount');
+      if (!mount) return;
+      const row = lessonsMap.get(selectedLessonSun);
+      const label = getWeekBadge(selectedLessonSun);
+      const isCurrent = selectedLessonSun === thisSun;
+      mount.innerHTML = `
+        <div class="lesson-nav-row">
+          <div class="row-gap">
+            <span class="badge ${isCurrent ? 'badge-success' : ''}">${label}</span>
+            <strong>${selectedLessonSun}</strong>
+          </div>
+          <div class="row-gap">
+            ${!isCurrent ? `<button type="button" class="btn btn-secondary btn-xs" id="btn-lesson-today">이번주</button>` : ''}
+            <button type="button" class="btn btn-secondary btn-sm lesson-nav-btn" id="btn-lesson-prev" aria-label="이전 주">◀</button>
+            <button type="button" class="btn btn-secondary btn-sm lesson-nav-btn" id="btn-lesson-next" aria-label="다음 주">▶</button>
+          </div>
+        </div>
         <div
           class="lesson-box lesson-box-clickable ${isCurrent ? 'current' : ''}"
           role="button"
           tabindex="0"
-          data-open-lesson="${sun}"
+          data-open-lesson="${selectedLessonSun}"
           title="클릭하여 확대 보기"
+          style="margin-top:8px;"
         >
           <div class="row-between">
-            <strong>${label} (${sun})</strong>
-            <span class="meta-line lesson-zoom-hint">확대</span>
+            <div style="font-size:0.96rem;"><strong>공과:</strong> ${escapeHtml(row?.lesson_title || '미등록')}</div>
+            <span class="meta-line lesson-zoom-hint" style="margin:0;flex-shrink:0;">확대</span>
           </div>
-          <div class="meta-line"><strong>공과:</strong> ${escapeHtml(row?.lesson_title || '미등록')}</div>
-          <div class="meta-line" style="white-space:pre-wrap;"><strong>암송:</strong> ${escapeHtml(row?.memory_verse || '미등록')}</div>
+          <div class="meta-line" style="white-space:pre-wrap;margin-top:6px;"><strong>암송:</strong> ${escapeHtml(row?.memory_verse || '미등록')}</div>
         </div>
       `;
+
+      mount.querySelector('#btn-lesson-prev')?.addEventListener('click', () => {
+        selectedLessonSun = addDays(selectedLessonSun, -7);
+        drawLessonCard();
+      });
+      mount.querySelector('#btn-lesson-next')?.addEventListener('click', () => {
+        selectedLessonSun = addDays(selectedLessonSun, 7);
+        drawLessonCard();
+      });
+      mount.querySelector('#btn-lesson-today')?.addEventListener('click', () => {
+        selectedLessonSun = thisSun;
+        drawLessonCard();
+      });
+      const box = mount.querySelector('[data-open-lesson]');
+      const open = () => openLessonZoomViewer(selectedLessonSun, lessonsMap, { prevSun, thisSun, nextSun });
+      box?.addEventListener('click', open);
+      box?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          open();
+        }
+      });
     };
 
     container.innerHTML = `
@@ -104,21 +149,17 @@ export async function renderNoticesView(container) {
 
       <section class="card card-strong">
         <div class="card-header">
-          <h2 class="card-title">공과제목 · 암송 안내</h2>
+          <h2 class="card-title">공과 · 암송</h2>
           ${
             isAdmin()
               ? `<div class="row-gap">
                    ${adminBadgeHtml()}
-                   <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-lessons">공과·암송 관리</button>
+                   <button type="button" class="btn btn-secondary btn-sm" id="btn-edit-lessons">관리</button>
                  </div>`
               : ''
           }
         </div>
-        <div class="lesson-grid">
-          ${lessonBox('지난주', prevSun)}
-          ${lessonBox('이번주', thisSun, true)}
-          ${lessonBox('다음주', nextSun)}
-        </div>
+        <div id="lesson-carousel-mount"></div>
       </section>
 
       <section class="card">
@@ -142,22 +183,12 @@ export async function renderNoticesView(container) {
       </section>
     `;
 
+    drawLessonCard();
     renderNotificationsPanel(container.querySelector('#notif-center-mount'));
 
     container.querySelector('#notice-search')?.addEventListener('input', (e) => {
       searchQuery = e.target.value;
       renderList();
-    });
-
-    container.querySelectorAll('[data-open-lesson]').forEach((box) => {
-      const open = () => openLessonZoomViewer(box.dataset.openLesson, lessonsMap, { prevSun, thisSun, nextSun });
-      box.addEventListener('click', open);
-      box.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          open();
-        }
-      });
     });
 
     container.querySelector('#btn-new-notice')?.addEventListener('click', () => {
