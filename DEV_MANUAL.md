@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-29 (v2.58)`: 출석부 결석 사유(`ABSENT_REASONS`)에 **`직장`** 추가(`js/ui/attendance-view.js`, 학생·교사 공통).
 - `2026-12-29 (v2.57)`: ① **교사 명단 순서 변경(임원 전용)**: 기존 `teacher_members.sort_order` 컬럼 활용, `saveMemberOrders()`(`db-service.js`) + 공용 `openMemberOrderModal()`(`teachers-view.js`) 추가 — `교사` 탭 및 `교사 출석부` 양쪽에서 `▲`/`▼`로 순서 변경 시 교사 탭·출석부·통계·회비·벌금 표 전체 공통 반영, ② **참빛모임 요일 변경(`월/화/목/금`)**: `teacher_app_settings.chambit_meeting_days jsonb` 추가, `교사 출석부`에서 해당 주일별 `월/화/목/금` 즉시 전환(`월요/화요/목요/금요 참빛모임` + 해당 날짜 자동 계산·저장, 기존 `thu_status` 컬럼 유지로 통계·엑셀·크론 100% 호환).
 - `2026-12-28 (v2.56)`: `이번 주 본인 묵상순번` 알림을 월~주일 내내 `공지사항` 상단에 유지되도록 조정(`loadDynamicAlerts()` 복귀, `#meditation` 연결) + `teacher-cron-remind`에서 중복 DB 행 없이 월요일 08:00 웹 푸시만 발송하도록 정리(`sw.js` `teacher-note-v56`).
 - `2026-12-28 (v2.55)`: `공지사항` 탭 `알림 확인필요` 전 항목 푸시 알림 100% 통합 — ① 학생·교사 **2~4주 연속 결석 경고**(5주 이상 장기결석 제외, `확인` 클릭 시 이전 알림 보기로 이동)를 월요일 08:00 `teacher-cron-remind` DB 알림 + 푸시(`student_absent_warning`, `staff_absent_warning`)로 이관, ② 미납 지각비·벌금 알림 제거(알림 X), ③ **이번 주 본인 묵상순번** 알림을 월요일 08:00 DB 알림 + 푸시(`meditation_turn`, 예: 1/3 순번 → 12/28 08:00 발송)로 이관, ④ `설정·알림` ON/OFF 토글 14개 항목으로 확장 및 `teacher_notifications_event_type_check` 제약 확장.

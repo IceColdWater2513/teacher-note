@@ -49,7 +49,7 @@ import {
 } from './components.js';
 import { openMemberOrderModal } from './teachers-view.js';
 
-const ABSENT_REASONS = ['무단', '병결', '가족일정', '전도', '교회일정'];
+const ABSENT_REASONS = ['무단', '병결', '가족일정', '전도', '교회일정', '직장'];
 const STATUS_OPTIONS = [
   { v: 'present', l: '출석', cls: 'active' },
   { v: 'late', l: '지각', cls: 'active-late' },
