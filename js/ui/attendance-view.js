@@ -1179,7 +1179,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuBy
               );
               return `
                 <tr>
-                  <td><strong>${escapeHtml(st.name)}</strong> ${st.gender ? `(${st.gender})` : ''}</td>
+                  <td class="name-cell"><strong>${escapeHtml(st.name)}</strong> ${st.gender ? `(${st.gender})` : ''}</td>
                   <td>${escapeHtml(st.class_name)}</td>
                   <td>${s.hasAbsentWarning ? `<span class="badge badge-danger">경고(${s.fullAbsentStreak}주)</span>` : '-'}</td>
                   <td>${fmtStat(s.overall.present)}</td>
@@ -1797,7 +1797,7 @@ function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, s
               );
               return `
                 <tr>
-                  <td><strong>${escapeHtml(m.display_name)}T</strong></td>
+                  <td class="name-cell"><strong>${escapeHtml(m.display_name)}T</strong></td>
                   <td>${s.hasAbsentWarning ? `<span class="badge badge-danger">경고(${s.fullAbsentStreak}주)</span>` : '-'}</td>
                   <td>${fmtStat(s.overall.present)}</td>
                   <td>${fmtStat(s.overall.presentOrLate)}</td>
@@ -1924,7 +1924,7 @@ function renderStaffFinance(bodyEl, ctx) {
 
                 return `
                   <tr>
-                    <td><strong>${escapeHtml(m.display_name)}T</strong></td>
+                    <td class="name-cell"><strong>${escapeHtml(m.display_name)}T</strong></td>
                     <td>${escapeHtml(m.employment_status || '비직장인')}</td>
                     ${cells}
                     <td><strong>${paidMonths}/12</strong><br>${rowSum > 0 ? `${rowSum.toLocaleString()}원` : '-'}</td>
@@ -1958,7 +1958,7 @@ function renderStaffFinance(bodyEl, ctx) {
                 const s = fineSummary.get(m.id) || { unpaid: 0, paid: 0 };
                 return `
                   <tr>
-                    <td><strong>${escapeHtml(m.display_name)}T</strong></td>
+                    <td class="name-cell"><strong>${escapeHtml(m.display_name)}T</strong></td>
                     <td style="color:${s.unpaid > 0 ? 'var(--color-danger)' : 'inherit'};font-weight:700;">${s.unpaid.toLocaleString()}원</td>
                     <td>${s.paid.toLocaleString()}원</td>
                     <td>${(s.unpaid + s.paid).toLocaleString()}원</td>

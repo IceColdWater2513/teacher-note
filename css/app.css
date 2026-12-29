@@ -2327,6 +2327,10 @@ img[data-media-path]:hover {
   cursor: pointer;
 }
 
+.data-table .name-cell {
+  white-space: nowrap;
+}
+
 .tt-color-swatch.active {
   border-color: #111827;
   outline: 2px solid #ffffff;

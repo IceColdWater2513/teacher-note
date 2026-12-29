@@ -231,60 +231,7 @@ export async function renderTeachersView(container, params) {
           <button type="button" class="btn btn-sm" id="btn-save-priv">특이사항 저장</button>
         </section>
 
-        <section class="card card-admin">
-          <div class="card-header">
-            <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사 출석부 표 · 통계</h3></div>
-            <button type="button" class="btn btn-secondary btn-sm" id="link-tm-att">교사 출석부 바로가기</button>
-          </div>
-          <dl class="kv-grid">
-            <dt>출석</dt><dd>${fmtStat(attStat.overall.present)}</dd>
-            <dt>출석+지각</dt><dd>${fmtStat(attStat.overall.presentOrLate)}</dd>
-            <dt>지각 / 결석</dt><dd>지각 ${fmtStat(attStat.overall.late)} / 결석 ${fmtStat(attStat.overall.absent)}</dd>
-            <dt>분반지도안</dt><dd>${fmtStat(attStat.extras.lessonPlan)}</dd>
-          </dl>
-          ${(() => {
-            const rows = [...(attByMember.get(m.id) || [])].sort((a, b) =>
-              b.week_sunday.localeCompare(a.week_sunday),
-            );
-            if (rows.length === 0) return `<p class="meta-line" style="margin-top:8px;">아직 기록된 출석 내역이 없습니다.</p>`;
-            const sym = (v) =>
-              v === 'present' ? '<span class="sym-o">O</span>'
-              : v === 'late' ? '<span class="sym-tri">△</span>'
-              : v === 'absent' ? '<span class="sym-x">X</span>'
-              : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
-            const lpSym = (r) => {
-              const st = r.lesson_plan_status || (r.lesson_plan_done === true ? 'written' : r.lesson_plan_done === false ? 'missing' : '');
-              const memo = r.lesson_plan_memo ? ` - ${escapeHtml(r.lesson_plan_memo)}` : '';
-              if (st === 'written') return `<span class="sym-o" title="작성(O)${memo}">O</span>`;
-              if (st === 'excused') return `<span class="sym-tri" title="사유 미작성(O)${memo}">O</span>`;
-              if (st === 'no_lesson') return `<span class="sym-nm" title="공과 미운영(O)${memo}">O</span>`;
-              if (st === 'missing') return `<span class="sym-x" title="미작성(X)${memo}">X</span>`;
-              return '';
-            };
-            return `
-              <div class="table-wrap" style="margin-top:10px;">
-                <table class="data-table matrix-table">
-                  <thead><tr><th>주일</th><th>수요</th><th>목요</th><th>토요기도</th><th>토요교제</th><th>주일오전</th><th>주일오후</th><th>지도안</th></tr></thead>
-                  <tbody>
-                    ${rows.slice(0, 12).map((r) => `
-                      <tr>
-                        <td>${r.week_sunday}</td>
-                        <td class="sym-cell">${sym(r.wed_status)}</td>
-                        <td class="sym-cell">${sym(r.thu_status)}</td>
-                        <td class="sym-cell">${sym(r.sat_prayer_status)}</td>
-                        <td class="sym-cell">${sym(r.sat_fellowship_status)}</td>
-                        <td class="sym-cell">${sym(r.sun_am_status)}</td>
-                        <td class="sym-cell">${sym(r.sun_pm_status)}</td>
-                        <td class="sym-cell">${lpSym(r)}</td>
-                      </tr>
-                    `).join('')}
-                  </tbody>
-                </table>
-              </div>
-              ${rows.length > 12 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 12주만 요약 표시됩니다. (전체 ${rows.length}주는 교사 출석부 바로가기에서 확인)</p>` : ''}
-            `;
-          })()}
-        </section>
+        <section class="card card-admin" id="tm-att-summary-section"></section>
 
         <section class="card card-admin">
           <div class="card-header">
@@ -389,7 +336,109 @@ export async function renderTeachersView(container, params) {
       }
     });
 
-    container.querySelector('#link-tm-att')?.addEventListener('click', () => navigateTo('attendance', { mode: 'staff' }));
+    const attSection = container.querySelector('#tm-att-summary-section');
+    if (attSection && isAdmin()) {
+      const statDayMeta = [
+        { key: 'wed', label: '수' },
+        { key: 'thu', label: '목' },
+        { key: 'sat', label: '토' },
+        { key: 'sun', label: '일' },
+      ];
+      const colMeta = [
+        { key: 'wed_status', day: 'wed', header: '수요' },
+        { key: 'thu_status', day: 'thu', header: '목요' },
+        { key: 'sat_prayer_status', day: 'sat', header: '토요기도' },
+        { key: 'sat_fellowship_status', day: 'sat', header: '토요교제' },
+        { key: 'sun_am_status', day: 'sun', header: '주일오전' },
+        { key: 'sun_pm_status', day: 'sun', header: '주일오후' },
+      ];
+      const dayByKey = Object.fromEntries(colMeta.map((c) => [c.key, c.day]));
+      const selectedDays = new Set(['wed', 'thu', 'sat', 'sun']);
+      const rows = [...(attByMember.get(m.id) || [])].sort((a, b) =>
+        b.week_sunday.localeCompare(a.week_sunday),
+      );
+      const sym = (v) =>
+        v === 'present' ? '<span class="sym-o">O</span>'
+        : v === 'late' ? '<span class="sym-tri">△</span>'
+        : v === 'absent' ? '<span class="sym-x">X</span>'
+        : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
+      const lpSym = (r) => {
+        const st = r.lesson_plan_status || (r.lesson_plan_done === true ? 'written' : r.lesson_plan_done === false ? 'missing' : '');
+        const memo = r.lesson_plan_memo ? ` - ${escapeHtml(r.lesson_plan_memo)}` : '';
+        if (st === 'written') return `<span class="sym-o" title="작성(O)${memo}">O</span>`;
+        if (st === 'excused') return `<span class="sym-tri" title="사유 미작성(O)${memo}">O</span>`;
+        if (st === 'no_lesson') return `<span class="sym-nm" title="공과 미운영(O)${memo}">O</span>`;
+        if (st === 'missing') return `<span class="sym-x" title="미작성(X)${memo}">X</span>`;
+        return '';
+      };
+
+      const drawAttSummary = () => {
+        const activeSessions = STAFF_SESSIONS.filter((s) => selectedDays.has(dayByKey[s.key]));
+        const visibleCols = colMeta.filter((c) => selectedDays.has(c.day));
+        const filteredStat = computeEntityAttendanceStats(rows, activeSessions, 'staff');
+        attSection.innerHTML = `
+          <div class="card-header">
+            <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사 출석부 표 · 통계</h3></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="link-tm-att">교사 출석부 바로가기</button>
+          </div>
+          <div class="toolbar" style="margin-bottom:8px;">
+            <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
+            <div class="row-gap" style="flex-wrap:wrap;">
+              ${statDayMeta.map(
+                (d) =>
+                  `<label class="tt-day-chk">
+                     <input type="checkbox" data-tm-stat-day="${d.key}" ${selectedDays.has(d.key) ? 'checked' : ''}>
+                     <span>${d.label}</span>
+                   </label>`,
+              ).join('')}
+            </div>
+          </div>
+          <p class="meta-line" style="margin:-2px 0 8px;">※ 목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</p>
+          <dl class="kv-grid">
+            <dt>출석</dt><dd>${fmtStat(filteredStat.overall.present)}</dd>
+            <dt>출석+지각</dt><dd>${fmtStat(filteredStat.overall.presentOrLate)}</dd>
+            <dt>지각 / 결석</dt><dd>지각 ${fmtStat(filteredStat.overall.late)} / 결석 ${fmtStat(filteredStat.overall.absent)}</dd>
+            <dt>분반지도안</dt><dd>${fmtStat(filteredStat.extras.lessonPlan)}</dd>
+          </dl>
+          ${
+            rows.length === 0
+              ? `<p class="meta-line" style="margin-top:8px;">아직 기록된 출석 내역이 없습니다.</p>`
+              : `<div class="table-wrap" style="margin-top:10px;">
+                   <table class="data-table matrix-table">
+                     <thead><tr><th>주일</th>${visibleCols.map((c) => `<th>${c.header}</th>`).join('')}<th>지도안</th></tr></thead>
+                     <tbody>
+                       ${rows.slice(0, 12).map((r) => `
+                         <tr>
+                           <td class="name-cell">${r.week_sunday}</td>
+                           ${visibleCols.map((c) => `<td class="sym-cell">${sym(r[c.key])}</td>`).join('')}
+                           <td class="sym-cell">${lpSym(r)}</td>
+                         </tr>
+                       `).join('')}
+                     </tbody>
+                   </table>
+                 </div>
+                 ${rows.length > 12 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 12주만 요약 표시됩니다. (전체 ${rows.length}주는 교사 출석부 바로가기에서 확인)</p>` : ''}`
+          }
+        `;
+
+        attSection.querySelector('#link-tm-att')?.addEventListener('click', () => navigateTo('attendance', { mode: 'staff' }));
+        attSection.querySelectorAll('[data-tm-stat-day]').forEach((chk) => {
+          chk.addEventListener('change', () => {
+            const dk = chk.dataset.tmStatDay;
+            if (!chk.checked && selectedDays.size <= 1) {
+              chk.checked = true;
+              showToast('최소 1개 요일은 선택해야 합니다.', 'info');
+              return;
+            }
+            if (chk.checked) selectedDays.add(dk);
+            else selectedDays.delete(dk);
+            drawAttSummary();
+          });
+        });
+      };
+      drawAttSummary();
+    }
+
     container.querySelector('#link-tm-visit')?.addEventListener('click', () => navigateTo('visitation', { mode: 'staff', member: m.id }));
   };
 
