@@ -568,6 +568,12 @@ function ensureWebFontLoaded(fontObj) {
   document.head.appendChild(link);
 }
 
+export function ensureAllWebFontsLoaded() {
+  for (const f of FONT_OPTIONS) {
+    ensureWebFontLoaded(f);
+  }
+}
+
 export function applyAppearance(appearance = null) {
   const cur = appearance || loadAppearance();
   const theme = THEME_BY_ID.get(cur.themeId) || THEMES[0];

@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-29 (v2.69)`: `설정·알림` **글꼴 12종 선택 버튼**이 각 글씨체 본연의 서체·광학 크기로 미리보기 되도록 개선(`ensureAllWebFontsLoaded()`를 설정 화면 진입 시에만 지연 호출해 평소 앱 초기 로딩 속도 유지).
 - `2026-12-29 (v2.68)`: **`2026 참사랑제` 공식 티켓 테마 6종 추가(총 30종)** — 원본 `참사랑제 티켓.ai` 아트보드에서 투명 PNG 캐릭터(`char_robot.png`, `char_detective.png`, `char_goat_crab.png`, `char_mom_daughter.png`, `char_jesus.png`, 합본 `char_all_5.png`)를 edge flood-fill로 추출하고, 티켓별 실측 팔레트·소나무숲·달 SVG 배경·우표 물결 절취선(`theme-ticket`) 헤더를 적용. `참사랑제 올스타 (5종)` 테마 선택 시 상단 헤더 배너에 5종 캐릭터 전원 출동(`#hdr-parade-strip`).
 - `2026-12-29 (v2.67)`: **가독성 · 24종 테마 · 12종 글꼴 · TMI 정리 대규모 개편** — ① `js/core/themes.js` + `css/themes.css` + `js/ui/appearance-panel.js`: 서로 완전히 다른 **24종 테마**(기본 `모노 아키텍트`, 저작권 안전한 자체 제작 오리지널 SVG 캐릭터·문양·배경 패턴·테두리 구조 포함) + **12종 한글 글꼴**(Pretendard·Noto Sans/Serif·IBM Plex·고운돋움/바탕·주아·감자꽃·싱글데이·동글·D2Coding, 동적 로드 + 광학 크기 보정) + 글자 크기/행간/자간/밀도/고대비/고정폭 숫자/캐릭터·패턴 ON·OFF 기기별 저장(`teacher_note_appearance_v1`), ② 모든 테마·폰트에서 표 이름 줄바꿈 방지·고정폭 숫자·고대비 안전 표면 유지, ③ 출석부·성경읽기표·학생·교사·설정·엑셀·시간표·사진·푸시 선택기 전반의 긴 `※` 안내문을 **`? 도움말` 접기(`<details class="help-fold">`)** 및 핵심 한 줄 요약으로 정리.
 - `2026-12-29 (v2.66)`: ① PC 출석 통계 표에서 교사명 `T`가 다음 줄로 줄바꿈되는 현상 수정(`.data-table .name-cell { white-space: nowrap; }`), ② **`교사` 탭 상세 화면**의 `교사 출석부 표 · 통계` 요약 카드에도 `수/목/토/일` 요일 선택 체크박스(기본 전체 체크, 최소 1개 유지, 부분 갱신으로 스크롤·특이사항 입력 유지, 참빛모임 이동 주간도 `목` 포함) 추가.

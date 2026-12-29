@@ -3,6 +3,7 @@ import {
   APPEARANCE_DEFAULTS,
   FONT_OPTIONS,
   THEMES,
+  ensureAllWebFontsLoaded,
   loadAppearance,
   saveAppearance,
 } from '../core/themes.js';
@@ -35,6 +36,8 @@ const DENSITIES = [
 
 export function renderAppearancePanel(mountEl) {
   if (!mountEl) return;
+  // 설정 화면을 열었을 때만 12종 웹폰트를 미리 불러와 각 버튼이 본인 글씨체로 보이도록 함
+  ensureAllWebFontsLoaded();
   let cur = loadAppearance();
 
   const draw = () => {
@@ -82,8 +85,8 @@ export function renderAppearancePanel(mountEl) {
             ${FONT_OPTIONS.map(
               (f) => `
               <button type="button" class="font-tile ${cur.fontId === f.id ? 'active' : ''}" data-pick-font="${f.id}">
-                <div class="font-tile-name">${escapeHtml(f.label)}</div>
-                <div class="font-tile-tag">${escapeHtml(f.tag)}</div>
+                <div class="font-tile-name" style="font-family:${escapeHtml(f.family)};font-size:${Math.round(14.5 * (f.scale || 1) * 10) / 10}px;">${escapeHtml(f.label)}</div>
+                <div class="font-tile-tag" style="font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">${escapeHtml(f.tag)}</div>
               </button>
             `,
             ).join('')}
