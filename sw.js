@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v67';
+const CACHE_NAME = 'teacher-note-v68';
 
 const APP_SHELL = [
   './',
@@ -10,6 +10,12 @@ const APP_SHELL = [
   './css/themes.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/tickets/char_robot.png',
+  './icons/tickets/char_detective.png',
+  './icons/tickets/char_goat_crab.png',
+  './icons/tickets/char_mom_daughter.png',
+  './icons/tickets/char_jesus.png',
+  './icons/tickets/char_all_5.png',
 ];
 
 self.addEventListener('install', (event) => {

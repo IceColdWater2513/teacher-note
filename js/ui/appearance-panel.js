@@ -43,7 +43,7 @@ export function renderAppearancePanel(mountEl) {
       <section class="card" id="appearance-settings-card">
         <div class="card-header">
           <div class="row-gap">
-            <h3 class="card-title">화면 · 테마(24종) · 글꼴(12종)</h3>
+            <h3 class="card-title">화면 · 테마(${THEMES.length}종) · 글꼴(${FONT_OPTIONS.length}종)</h3>
             <details class="help-fold help-block-wrap" style="width:auto;margin-top:0;">
               <summary>?</summary>
               <div class="help-fold-body">이 기기에만 저장되어 선생님마다 원하는 테마·글꼴·크기를 다르게 쓸 수 있습니다. 어떤 테마를 골라도 표 칸·이름 줄바꿈·숫자 정렬은 자동으로 유지됩니다.</div>
@@ -59,8 +59,12 @@ export function renderAppearancePanel(mountEl) {
               (t) => `
               <button type="button" class="theme-gallery-tile ${cur.themeId === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
                 <div class="theme-gallery-preview" style="background:${t.tileBg};background-image:${t.tilePattern};background-size:${t.tileSize};color:${t.tileFg};">
-                  <span class="theme-gallery-chip" style="background:${t.vars['--color-surface']};color:${t.vars['--color-text']};border:${t.vars['--border-w']} ${t.vars['--border-style']} ${t.vars['--color-border']};border-radius:${t.vars['--radius']};">Aa 표</span>
-                  <span style="transform:scale(0.68);transform-origin:right center;line-height:0;">${t.mascot}</span>
+                  ${
+                    t.tileOverlay
+                      ? `<img src="${t.tileOverlay}" alt="${escapeHtml(t.name)}" class="theme-gallery-parade">`
+                      : `<span class="theme-gallery-chip" style="background:${t.vars['--color-surface']};color:${t.vars['--color-text']};border:${t.vars['--border-w']} ${t.vars['--border-style']} ${t.vars['--color-border']};border-radius:${t.vars['--radius']};">Aa 표</span>
+                         <span style="transform:scale(0.82);transform-origin:right center;line-height:0;flex-shrink:0;">${t.mascot}</span>`
+                  }
                 </div>
                 <div class="theme-gallery-meta">
                   <div class="theme-gallery-name">${escapeHtml(t.name)}</div>

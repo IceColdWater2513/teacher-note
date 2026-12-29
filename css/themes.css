@@ -234,6 +234,56 @@ html.theme-terminal .subtab-btn.active {
   text-decoration: underline;
 }
 
+/* 13. 2026 참사랑제 공식 티켓 scalloped perforation frame + characters */
+html.theme-ticket .app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 6px;
+  background-image: radial-gradient(circle at 7px 6px, var(--color-surface-solid) 5.5px, transparent 6px);
+  background-size: 14px 6px;
+  pointer-events: none;
+  z-index: 2;
+}
+html.theme-ticket .top-tabs {
+  padding-top: 6px;
+}
+.ticket-mascot-img {
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+}
+.hdr-parade-strip {
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 6px 8px 4px;
+  background: rgba(255, 255, 255, 0.22);
+  border-top: 1px dashed rgba(255, 255, 255, 0.55);
+  margin-top: 6px;
+  overflow: hidden;
+}
+.hdr-parade-strip[hidden] {
+  display: none !important;
+}
+.ticket-parade-img {
+  height: 44px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.26));
+}
+.theme-gallery-parade {
+  height: 30px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+}
+
 /* Dark theme safe overrides for alerts, inputs, subtle pills */
 html.theme-dark input,
 html.theme-dark select,

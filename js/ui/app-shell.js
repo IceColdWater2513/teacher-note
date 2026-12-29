@@ -31,7 +31,7 @@ export async function renderAppShell(root, { onLogout }) {
     <div class="top-sticky">
       <header class="app-header">
         <div class="header-brand-wrap">
-          <span id="hdr-mascot-slot" class="hdr-mascot-slot" ${appearance.showMascot ? '' : 'hidden'}>${appearance.showMascot ? activeTheme.mascot : ''}</span>
+          <span id="hdr-mascot-slot" class="hdr-mascot-slot" ${appearance.showMascot && activeTheme.mascot ? '' : 'hidden'}>${appearance.showMascot && activeTheme.mascot ? activeTheme.mascot : ''}</span>
           <div>
             <span id="hdr-kicker" class="hdr-kicker">${escapeHtml(activeTheme.kicker)}</span>
             <h1 class="header-brand">${brandTitle}</h1>
@@ -42,6 +42,7 @@ export async function renderAppShell(root, { onLogout }) {
           <button type="button" class="header-btn ${tab === 'settings' ? 'active' : ''}" id="hdr-settings">설정·알림</button>
           <button type="button" class="header-btn" id="hdr-switch">사용자 변경</button>
         </div>
+        <div id="hdr-parade-strip" class="hdr-parade-strip" ${appearance.showMascot && activeTheme.paradeSrc ? '' : 'hidden'}>${appearance.showMascot && activeTheme.paradeSrc ? `<img src="${activeTheme.paradeSrc}" alt="참사랑제 5종 캐릭터" class="ticket-parade-img">` : ''}</div>
       </header>
 
       <nav class="top-tabs" aria-label="주요 메뉴">

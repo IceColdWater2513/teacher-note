@@ -57,7 +57,20 @@ export const MASCOTS = {
   acorn: `<svg width="28" height="28" viewBox="0 0 38 38" fill="none"><path d="M19 4C21 4 22 6 21 9" stroke="#fef3c7" stroke-width="2.2" stroke-linecap="round"/><path d="M10 18C10 27 14 33 19 34C24 33 28 27 28 18Z" fill="#d97706" stroke="#451a03" stroke-width="2"/><path d="M8 18C8 11 13 8 19 8C25 8 30 11 30 18Z" fill="#78350f" stroke="#451a03" stroke-width="2"/></svg>`,
 };
 
-// 24 distinct themes (12 original v4 + 12 brand-new v5)
+const ticketImg = (file, alt = '', h = 34) =>
+  `<img src="./icons/tickets/${file}" alt="${alt}" class="ticket-mascot-img" style="height:${h}px;width:auto;display:block;object-fit:contain;">`;
+
+const ticketForestPattern = (moon, tree1, tree2, opacity = 0.22) => {
+  const enc = (c) => encodeURIComponent(c);
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='160' viewBox='0 0 180 160'%3E%3Ccircle cx='90' cy='34' r='16' fill='${enc(moon)}' fill-opacity='${opacity + 0.14}'/%3E%3Cpolygon points='30,160 55,90 80,160' fill='${enc(tree1)}' fill-opacity='${opacity}'/%3E%3Cpolygon points='36,120 55,66 74,120' fill='${enc(tree1)}' fill-opacity='${opacity}'/%3E%3Cpolygon points='110,160 140,86 170,160' fill='${enc(tree1)}' fill-opacity='${opacity}'/%3E%3Cpolygon points='118,118 140,60 162,118' fill='${enc(tree1)}' fill-opacity='${opacity}'/%3E%3Cpolygon points='62,160 92,98 122,160' fill='${enc(tree2)}' fill-opacity='${opacity + 0.05}'/%3E%3Cpolygon points='70,126 92,76 114,126' fill='${enc(tree2)}' fill-opacity='${opacity + 0.05}'/%3E%3C/svg%3E")`;
+};
+
+const ticketForestTile = (sky, moon, tree1, tree2) => {
+  const enc = (c) => encodeURIComponent(c);
+  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Crect width='120' height='60' fill='${enc(sky)}'/%3E%3Ccircle cx='28' cy='16' r='8' fill='${enc(moon)}'/%3E%3Cpolygon points='2,60 18,28 34,60' fill='${enc(tree1)}'/%3E%3Cpolygon points='38,60 58,22 78,60' fill='${enc(tree2)}'/%3E%3Cpolygon points='74,60 96,26 118,60' fill='${enc(tree1)}'/%3E%3C/svg%3E")`;
+};
+
+// 30 distinct themes (24 base + 6 official 2026 참사랑제 ticket themes)
 export const THEMES = [
   {
     id: 'architect', name: '모노 아키텍트', tag: '기본 · 직각 미니멀',
@@ -399,6 +412,101 @@ export const THEMES = [
       '--card-shadow': '0 2px 6px rgba(124,45,18,0.07)', '--btn-shadow': 'none',
     },
   },
+  // --- 2026 참사랑제 공식 티켓 테마 6종 (개별 5종 + 올스타 1종) ---
+  {
+    id: 'cham-robot', name: '참사랑제 · 로봇', tag: '혼자 걷지 않을 거예요',
+    kicker: '2026 참사랑제 · TICKET 01', mascot: ticketImg('char_robot.png', '로봇', 36), classes: 'theme-ticket',
+    tileBg: '#a8cfe1', tilePattern: ticketForestTile('#a8cfe1', '#fef9e9', '#759264', '#c2d780'), tileSize: 'cover', tileFg: '#283d22',
+    vars: {
+      '--color-bg': '#d7eaf3', '--color-surface': '#fffcf7', '--color-surface-solid': '#fffcf7', '--color-surface-sub': '#eaf3dc',
+      '--color-border': '#759264', '--color-border-strong': '#4d6b3d', '--color-text': '#1f2e1a', '--color-text-muted': '#475c3e',
+      '--color-primary': '#587846', '--color-primary-hover': '#435e35', '--color-primary-fg': '#fef9e9', '--color-accent': '#3b7391',
+      '--color-header-bg': '#587846', '--color-header-fg': '#fef9e9',
+      '--header-pattern': 'linear-gradient(120deg, #587846 0%, #6f94a8 100%)',
+      '--bg-pattern': ticketForestPattern('#fef9e9', '#759264', '#c2d780', 0.24), '--bg-size': '180px 160px',
+      '--radius': '10px', '--btn-radius': '8px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'solid',
+      '--card-shadow': '0 3px 0 rgba(117,146,100,0.22)', '--btn-shadow': '0 2px 0 #3a522c',
+    },
+  },
+  {
+    id: 'cham-detective', name: '참사랑제 · 탐정', tag: '주의 자녀로 산다는 것은',
+    kicker: '2026 참사랑제 · TICKET 02', mascot: ticketImg('char_detective.png', '탐정', 36), classes: 'theme-ticket',
+    tileBg: '#b36137', tilePattern: ticketForestTile('#b36137', '#e4a156', '#6f5033', '#442c21'), tileSize: 'cover', tileFg: '#fef3c7',
+    vars: {
+      '--color-bg': '#ebd6c5', '--color-surface': '#fffaf2', '--color-surface-solid': '#fffaf2', '--color-surface-sub': '#f4e3ce',
+      '--color-border': '#8c5a37', '--color-border-strong': '#442c21', '--color-text': '#2e1c13', '--color-text-muted': '#63412c',
+      '--color-primary': '#944a27', '--color-primary-hover': '#70351a', '--color-primary-fg': '#fef3c7', '--color-accent': '#b36137',
+      '--color-header-bg': '#6f3e24', '--color-header-fg': '#fef6e4',
+      '--header-pattern': 'linear-gradient(120deg, #442c21 0%, #b36137 100%)',
+      '--bg-pattern': ticketForestPattern('#e4a156', '#6f5033', '#442c21', 0.16), '--bg-size': '180px 160px',
+      '--radius': '8px', '--btn-radius': '6px', '--chip-radius': '6px', '--border-w': '1.5px', '--border-style': 'solid',
+      '--card-shadow': '0 3px 0 rgba(68,44,33,0.18)', '--btn-shadow': '0 2px 0 #3a2318',
+    },
+  },
+  {
+    id: 'cham-goatcrab', name: '참사랑제 · 양&꽃게', tag: '가장 좋은 것을 주시는 하나님',
+    kicker: '2026 참사랑제 · TICKET 03', mascot: ticketImg('char_goat_crab.png', '양과 꽃게', 36), classes: 'theme-ticket theme-dark',
+    tileBg: '#0b1a29', tilePattern: ticketForestTile('#0b1a29', '#e2ddc5', '#1a4231', '#2c674d'), tileSize: 'cover', tileFg: '#e2ddc5',
+    vars: {
+      '--color-bg': '#0b1a29', '--color-surface': '#13273a', '--color-surface-solid': '#13273a', '--color-surface-sub': '#1c3b3a',
+      '--color-border': '#407a5f', '--color-border-strong': '#e2ddc5', '--color-text': '#f4f1df', '--color-text-muted': '#c8d6cc',
+      '--color-primary': '#2c674d', '--color-primary-hover': '#3b8262', '--color-primary-fg': '#fefce8', '--color-accent': '#e4a156',
+      '--color-header-bg': '#0f292b', '--color-header-fg': '#f4f1df',
+      '--header-pattern': 'linear-gradient(120deg, #0b1a29 0%, #1f4f3c 100%)',
+      '--bg-pattern': ticketForestPattern('#e2ddc5', '#1a4231', '#2c674d', 0.24), '--bg-size': '180px 160px',
+      '--radius': '10px', '--btn-radius': '8px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'solid',
+      '--card-shadow': '0 4px 14px rgba(0,0,0,0.3)', '--btn-shadow': 'none',
+    },
+  },
+  {
+    id: 'cham-momdaughter', name: '참사랑제 · 엄마와 딸', tag: '같이 걸어가기',
+    kicker: '2026 참사랑제 · TICKET 04', mascot: ticketImg('char_mom_daughter.png', '엄마와 딸', 34), classes: 'theme-ticket',
+    tileBg: '#b4cdd3', tilePattern: ticketForestTile('#b4cdd3', '#dfebf2', '#7a8e9f', '#404d58'), tileSize: 'cover', tileFg: '#1e2c37',
+    vars: {
+      '--color-bg': '#d8e6ea', '--color-surface': '#fbfdfe', '--color-surface-solid': '#fbfdfe', '--color-surface-sub': '#e4edf1',
+      '--color-border': '#7a8e9f', '--color-border-strong': '#1e2c37', '--color-text': '#1e2c37', '--color-text-muted': '#405361',
+      '--color-primary': '#324656', '--color-primary-hover': '#1e2c37', '--color-primary-fg': '#dfebf2', '--color-accent': '#9f3f58',
+      '--color-header-bg': '#324656', '--color-header-fg': '#eef5f8',
+      '--header-pattern': 'linear-gradient(120deg, #1e2c37 0%, #5b7282 100%)',
+      '--bg-pattern': ticketForestPattern('#dfebf2', '#7a8e9f', '#404d58', 0.19), '--bg-size': '180px 160px',
+      '--radius': '10px', '--btn-radius': '8px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'solid',
+      '--card-shadow': '0 3px 0 rgba(30,44,55,0.14)', '--btn-shadow': '0 2px 0 #18232c',
+    },
+  },
+  {
+    id: 'cham-jesus', name: '참사랑제 · 발걸음', tag: '예수님과 함께',
+    kicker: '2026 참사랑제 · TICKET 05', mascot: ticketImg('char_jesus.png', '예수님', 36), classes: 'theme-ticket',
+    tileBg: '#d6b4d4', tilePattern: ticketForestTile('#d6b4d4', '#fef3f5', '#bcc2e2', '#bd95bc'), tileSize: 'cover', tileFg: '#4c264a',
+    vars: {
+      '--color-bg': '#f2e2f0', '--color-surface': '#fffafc', '--color-surface-solid': '#fffafc', '--color-surface-sub': '#f5e4ee',
+      '--color-border': '#b588b3', '--color-border-strong': '#784476', '--color-text': '#3a1f39', '--color-text-muted': '#6e456c',
+      '--color-primary': '#875185', '--color-primary-hover': '#6e3f6c', '--color-primary-fg': '#fef3f5', '--color-accent': '#9e2a2b',
+      '--color-header-bg': '#875185', '--color-header-fg': '#fef3f5',
+      '--header-pattern': 'linear-gradient(120deg, #875185 0%, #c091bc 100%)',
+      '--bg-pattern': ticketForestPattern('#fef3f5', '#bcc2e2', '#bd95bc', 0.24), '--bg-size': '180px 160px',
+      '--radius': '14px', '--btn-radius': '999px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'solid',
+      '--card-shadow': '0 3px 10px rgba(135,81,133,0.12)', '--btn-shadow': '0 2px 0 #5b3359',
+    },
+  },
+  {
+    id: 'cham-allstar', name: '참사랑제 올스타 (5종)', tag: '캐릭터 5종 전원 출동',
+    kicker: '너의 길을 여호와께 맡기라', mascot: '',
+    paradeSrc: './icons/tickets/char_all_5.png',
+    classes: 'theme-ticket theme-allstar',
+    tileBg: 'linear-gradient(90deg, #a8cfe1 0%, #b36137 25%, #0b1a29 50%, #b4cdd3 75%, #d6b4d4 100%)',
+    tilePattern: 'none', tileSize: '100% 100%', tileFg: '#1f2937',
+    tileOverlay: './icons/tickets/char_all_5.png',
+    vars: {
+      '--color-bg': '#f4f0e8', '--color-surface': '#ffffff', '--color-surface-solid': '#ffffff', '--color-surface-sub': '#f4ece3',
+      '--color-border': '#8c7a6b', '--color-border-strong': '#334756', '--color-text': '#1e242b', '--color-text-muted': '#515a64',
+      '--color-primary': '#334756', '--color-primary-hover': '#1e2c37', '--color-primary-fg': '#fef9e9', '--color-accent': '#b36137',
+      '--color-header-bg': '#223843', '--color-header-fg': '#fef9e9',
+      '--header-pattern': 'linear-gradient(90deg, #6293ab 0%, #a55e3a 25%, #16303c 50%, #5e7482 75%, #996c98 100%)',
+      '--bg-pattern': 'linear-gradient(90deg, rgba(168,207,225,0.22) 0%, rgba(179,97,55,0.16) 25%, rgba(11,26,41,0.12) 50%, rgba(180,205,211,0.22) 75%, rgba(214,180,212,0.24) 100%)', '--bg-size': '100% 100%',
+      '--radius': '12px', '--btn-radius': '999px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'dashed',
+      '--card-shadow': '0 4px 12px rgba(34,56,67,0.09)', '--btn-shadow': '0 2px 0 #182730',
+    },
+  },
 ];
 
 const THEME_BY_ID = new Map(THEMES.map((t) => [t.id, t]));
@@ -414,6 +522,7 @@ const ALL_THEME_CLASSES = [
   'theme-spiral', 'theme-tape', 'theme-pop', 'theme-glass', 'theme-pixel',
   'theme-masthead', 'theme-awning', 'theme-corners', 'theme-dark',
   'theme-terminal', 'theme-hanji', 'theme-checkered', 'theme-sprocket', 'theme-polaroid',
+  'theme-ticket', 'theme-allstar',
 ];
 
 export function loadAppearance() {
@@ -508,11 +617,20 @@ export function applyAppearance(appearance = null) {
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute('content', theme.vars['--color-header-bg'] || '#111827');
 
-  // Sync live header mascot & kicker if shell is mounted
+  // Sync live header mascot, kicker, and 5-character parade strip if shell is mounted
   const mascotSlot = document.getElementById('hdr-mascot-slot');
   if (mascotSlot) {
-    mascotSlot.innerHTML = cur.showMascot ? theme.mascot : '';
-    mascotSlot.hidden = !cur.showMascot;
+    const show = cur.showMascot && Boolean(theme.mascot);
+    mascotSlot.innerHTML = show ? theme.mascot : '';
+    mascotSlot.hidden = !show;
+  }
+  const paradeSlot = document.getElementById('hdr-parade-strip');
+  if (paradeSlot) {
+    const showParade = cur.showMascot && Boolean(theme.paradeSrc);
+    paradeSlot.innerHTML = showParade
+      ? `<img src="${theme.paradeSrc}" alt="참사랑제 5종 캐릭터" class="ticket-parade-img">`
+      : '';
+    paradeSlot.hidden = !showParade;
   }
   const kickerEl = document.getElementById('hdr-kicker');
   if (kickerEl) {
