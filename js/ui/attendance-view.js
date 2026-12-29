@@ -68,6 +68,26 @@ const LESSON_PLAN_OPTIONS = [
   { v: 'no_lesson', l: '공과 미운영(O)', cls: 'active-muted' },
 ];
 
+const STUDENT_STAT_DAYS = [
+  { key: 'sat', label: '토' },
+  { key: 'sun', label: '일' },
+];
+const STAFF_STAT_DAYS = [
+  { key: 'wed', label: '수' },
+  { key: 'thu', label: '목' },
+  { key: 'sat', label: '토' },
+  { key: 'sun', label: '일' },
+];
+const SESSION_DAY_MAP = {
+  wed_status: 'wed',
+  thu_status: 'thu',
+  sat_status: 'sat',
+  sat_prayer_status: 'sat',
+  sat_fellowship_status: 'sat',
+  sun_am_status: 'sun',
+  sun_pm_status: 'sun',
+};
+
 const CHAMBIT_DAY_OPTIONS = [
   { key: 'mon', label: '월', full: '월요 참빛모임', offset: -6 },
   { key: 'tue', label: '화', full: '화요 참빛모임', offset: -5 },
@@ -140,6 +160,8 @@ export async function renderAttendanceView(container, params) {
     : defaultWeek;
   let selectedClass = params.get('class') || myClass || 'ALL';
   let selectedYear = String(state.activeYear || 2027);
+  const stuStatDays = new Set(STUDENT_STAT_DAYS.map((d) => d.key));
+  const staffStatDays = new Set(STAFF_STAT_DAYS.map((d) => d.key));
 
   container.innerHTML = `<div class="card"><p class="card-desc">출석부 데이터를 불러오는 중...</p></div>`;
 
@@ -392,10 +414,21 @@ export async function renderAttendanceView(container, params) {
         renderStudentStats(bodyEl, {
           classes,
           selectedClass,
+          stuStatDays,
           stuByStudent,
           stuAttAll,
           stuWeekMap,
           onChangeClass: (c) => { selectedClass = c; render(); },
+          onToggleDay: (dayKey, checked) => {
+            if (!checked && stuStatDays.size <= 1) {
+              showToast('최소 1개 요일은 선택해야 합니다.', 'info');
+              render();
+              return;
+            }
+            if (checked) stuStatDays.add(dayKey);
+            else stuStatDays.delete(dayKey);
+            render();
+          },
         });
       }
     } else if (isAdmin()) {
@@ -414,7 +447,22 @@ export async function renderAttendanceView(container, params) {
           onReload: reloadAll,
         });
       } else if (subMode === 'stats') {
-        renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap });
+        renderStaffStats(bodyEl, {
+          staffStatDays,
+          staffByMember,
+          staffAttAll,
+          staffWeekMap,
+          onToggleDay: (dayKey, checked) => {
+            if (!checked && staffStatDays.size <= 1) {
+              showToast('최소 1개 요일은 선택해야 합니다.', 'info');
+              render();
+              return;
+            }
+            if (checked) staffStatDays.add(dayKey);
+            else staffStatDays.delete(dayKey);
+            render();
+          },
+        });
       } else {
         renderStaffFinance(bodyEl, {
           selectedYear,
@@ -1063,10 +1111,22 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
   draw();
 }
 
-function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuAttAll, stuWeekMap, onChangeClass }) {
+function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuByStudent, stuAttAll, stuWeekMap, onChangeClass, onToggleDay }) {
   const students = state.students.filter(
     (s) => selectedClass === 'ALL' || s.class_name === selectedClass,
   );
+  const activeSessions = STUDENT_SESSIONS.filter((s) => stuStatDays.has(SESSION_DAY_MAP[s.key]));
+  const sessionColMeta = [
+    { key: 'sat_status', header: '토요교제(출+지)' },
+    { key: 'sun_am_status', header: '공과(출+지)' },
+    { key: 'sun_pm_status', header: '묵상교제(출+지)' },
+  ].filter((c) => stuStatDays.has(SESSION_DAY_MAP[c.key]));
+  const totalCols = 10 + sessionColMeta.length;
+
+  const matrixItems = STUDENT_MATRIX_ITEMS.filter((it) => {
+    const dk = SESSION_DAY_MAP[it.key];
+    return !dk || stuStatDays.has(dk);
+  });
 
   bodyEl.innerHTML = `
     <div class="card">
@@ -1076,6 +1136,18 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
           <option value="ALL" ${selectedClass === 'ALL' ? 'selected' : ''}>전체 분반</option>
           ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
         </select>
+      </div>
+      <div class="toolbar" style="margin-top:6px;">
+        <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
+        <div class="row-gap" style="flex-wrap:wrap;">
+          ${STUDENT_STAT_DAYS.map(
+            (d) =>
+              `<label class="tt-day-chk">
+                 <input type="checkbox" data-stu-stat-day="${d.key}" ${stuStatDays.has(d.key) ? 'checked' : ''}>
+                 <span>${d.label}</span>
+               </label>`,
+          ).join('')}
+        </div>
       </div>
       <p class="card-desc">표기 형식: <strong>누적(미연속)/전체 (연속N) 퍼센트%</strong> · '모임없음'은 통계 분모에서 제외됩니다.</p>
     </div>
@@ -1091,9 +1163,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
             <th>출석+지각</th>
             <th>지각</th>
             <th>결석</th>
-            <th>토요교제(출+지)</th>
-            <th>공과(출+지)</th>
-            <th>묵상교제(출+지)</th>
+            ${sessionColMeta.map((c) => `<th>${c.header}</th>`).join('')}
             <th>참빛(작성)</th>
             <th>헌금</th>
             <th>암송</th>
@@ -1104,7 +1174,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
             const renderRow = (st) => {
               const s = computeEntityAttendanceStats(
                 stuByStudent.get(st.id) || [],
-                STUDENT_SESSIONS,
+                activeSessions,
                 'student',
               );
               return `
@@ -1116,9 +1186,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
                   <td>${fmtStat(s.overall.presentOrLate)}</td>
                   <td>${fmtStat(s.overall.late)}</td>
                   <td>${fmtStat(s.overall.absent)}</td>
-                  <td>${fmtStat(s.bySession.sat_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.sun_am_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.sun_pm_status.presentOrLate)}</td>
+                  ${sessionColMeta.map((c) => `<td>${fmtStat(s.bySession[c.key]?.presentOrLate)}</td>`).join('')}
                   <td>${fmtStat(s.extras.chambitWritten)}</td>
                   <td>${fmtStat(s.extras.offering)}</td>
                   <td>${fmtStat(s.extras.memoryVerse)}</td>
@@ -1134,7 +1202,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
                 const grp = students.filter((s) => s.class_name === cls);
                 if (grp.length === 0) return '';
                 return `
-                  <tr class="class-group-row"><td colspan="13">${escapeHtml(cls)} (${grp.length}명)</td></tr>
+                  <tr class="class-group-row"><td colspan="${totalCols}">${escapeHtml(cls)} (${grp.length}명)</td></tr>
                   ${grp.map(renderRow).join('')}
                 `;
               })
@@ -1147,6 +1215,9 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
   `;
 
   bodyEl.querySelector('#stat-class-sel')?.addEventListener('change', (e) => onChangeClass(e.target.value));
+  bodyEl.querySelectorAll('[data-stu-stat-day]').forEach((chk) => {
+    chk.addEventListener('change', () => onToggleDay(chk.dataset.stuStatDay, chk.checked));
+  });
   renderMatrixSection(bodyEl.querySelector('#stu-matrix-mount'), {
     title: '날짜별 · 항목별 출석표 (O / △ / X)',
     isAdminCard: false,
@@ -1156,7 +1227,7 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuByStudent, stuA
     classes,
     weekMap: stuWeekMap,
     allRows: stuAttAll,
-    items: STUDENT_MATRIX_ITEMS,
+    items: matrixItems,
     stateKeyPrefix: 'stu',
   });
 }
@@ -1666,13 +1737,41 @@ function renderStaffCheck(bodyEl, ctx) {
   });
 }
 
-function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) {
+function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, staffWeekMap, onToggleDay }) {
+  const activeSessions = STAFF_SESSIONS.filter((s) => staffStatDays.has(SESSION_DAY_MAP[s.key]));
+  const sessionColMeta = [
+    { key: 'wed_status', header: '수요' },
+    { key: 'thu_status', header: '목요참빛' },
+    { key: 'sat_prayer_status', header: '토요기도' },
+    { key: 'sat_fellowship_status', header: '토요교제' },
+    { key: 'sun_am_status', header: '주일오전' },
+    { key: 'sun_pm_status', header: '주일오후' },
+  ].filter((c) => staffStatDays.has(SESSION_DAY_MAP[c.key]));
+
+  const matrixItems = STAFF_MATRIX_ITEMS.filter((it) => {
+    const dk = SESSION_DAY_MAP[it.key];
+    return !dk || staffStatDays.has(dk);
+  });
+
   bodyEl.innerHTML = `
     <div class="card card-admin">
       <div class="row-gap">
         ${adminBadgeHtml()}
         <span class="card-desc">교사 전체 출석 통계 · 표기: <strong>누적(미연속)/전체 (연속N) 퍼센트%</strong> · 분반지도안은 <strong>작성(O)·미작성(X)만 집계</strong>(사유 미작성·공과 미운영은 총 개수에서 제외)</span>
       </div>
+      <div class="toolbar" style="margin-top:8px;">
+        <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
+        <div class="row-gap" style="flex-wrap:wrap;">
+          ${STAFF_STAT_DAYS.map(
+            (d) =>
+              `<label class="tt-day-chk">
+                 <input type="checkbox" data-staff-stat-day="${d.key}" ${staffStatDays.has(d.key) ? 'checked' : ''}>
+                 <span>${d.label}</span>
+               </label>`,
+          ).join('')}
+        </div>
+      </div>
+      <p class="card-desc" style="margin-top:4px;">※ 목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</p>
     </div>
     <div class="table-wrap">
       <table class="data-table">
@@ -1684,12 +1783,7 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
             <th>출석+지각</th>
             <th>지각</th>
             <th>결석</th>
-            <th>수요</th>
-            <th>목요참빛</th>
-            <th>토요기도</th>
-            <th>토요교제</th>
-            <th>주일오전</th>
-            <th>주일오후</th>
+            ${sessionColMeta.map((c) => `<th>${c.header}</th>`).join('')}
             <th>분반지도안</th>
           </tr>
         </thead>
@@ -1698,7 +1792,7 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
             .map((m) => {
               const s = computeEntityAttendanceStats(
                 staffByMember.get(m.id) || [],
-                STAFF_SESSIONS,
+                activeSessions,
                 'staff',
               );
               return `
@@ -1709,12 +1803,7 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
                   <td>${fmtStat(s.overall.presentOrLate)}</td>
                   <td>${fmtStat(s.overall.late)}</td>
                   <td>${fmtStat(s.overall.absent)}</td>
-                  <td>${fmtStat(s.bySession.wed_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.thu_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.sat_prayer_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.sat_fellowship_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.sun_am_status.presentOrLate)}</td>
-                  <td>${fmtStat(s.bySession.sun_pm_status.presentOrLate)}</td>
+                  ${sessionColMeta.map((c) => `<td>${fmtStat(s.bySession[c.key]?.presentOrLate)}</td>`).join('')}
                   <td>${fmtStat(s.extras.lessonPlan)}</td>
                 </tr>
               `;
@@ -1726,6 +1815,10 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
     <div id="staff-matrix-mount"></div>
   `;
 
+  bodyEl.querySelectorAll('[data-staff-stat-day]').forEach((chk) => {
+    chk.addEventListener('change', () => onToggleDay(chk.dataset.staffStatDay, chk.checked));
+  });
+
   renderMatrixSection(bodyEl.querySelector('#staff-matrix-mount'), {
     title: '날짜별 · 항목별 교사 출석표 (O / △ / X)',
     isAdminCard: true,
@@ -1735,7 +1828,7 @@ function renderStaffStats(bodyEl, { staffByMember, staffAttAll, staffWeekMap }) 
     classes: [],
     weekMap: staffWeekMap,
     allRows: staffAttAll,
-    items: STAFF_MATRIX_ITEMS,
+    items: matrixItems,
     stateKeyPrefix: 'staff',
   });
 }
