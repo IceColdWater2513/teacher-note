@@ -516,7 +516,10 @@ function renderStudentCheck(bodyEl, ctx) {
         <button type="button" class="btn btn-sm" id="btn-stu-bulk-present">${selectedClass === 'ALL' ? `전원 출석(O)` : `${escapeHtml(selectedClass)} 전원 출석(O)`}</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-stu-bulk-nm">선택 모임 '모임없음'</button>
       </div>
-      <p class="card-desc">※ 버튼을 누르면 <strong>자동으로 즉시 저장</strong>됩니다. 이미 선택된 버튼을 한 번 더 누르면 체크가 해제(미입력)됩니다. (주일 날짜 ${selectedWeek} 기준 저장)</p>
+      <details class="help-fold help-block-wrap">
+        <summary>? 도움말</summary>
+        <div class="help-fold-body">버튼 클릭 즉시 자동 저장됩니다. 이미 선택된 버튼을 다시 누르면 체크가 해제(미입력)됩니다. (주일 ${selectedWeek} 기준)</div>
+      </details>
     </div>
 
     <div id="stu-att-list">
@@ -1149,7 +1152,13 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuBy
           ).join('')}
         </div>
       </div>
-      <p class="card-desc">표기 형식: <strong>누적(미연속)/전체 (연속N) 퍼센트%</strong> · '모임없음'은 통계 분모에서 제외됩니다.</p>
+      <div class="help-row" style="margin-top:6px;">
+        <span class="meta-line" style="margin:0;">표기: <strong>누적/전체 (연속N) %</strong></span>
+        <details class="help-fold help-block-wrap" style="width:auto;margin:0;">
+          <summary>? 도움말</summary>
+          <div class="help-fold-body">'모임없음'은 통계 분모에서 제외됩니다.</div>
+        </details>
+      </div>
     </div>
 
     <div class="table-wrap">
@@ -1268,7 +1277,10 @@ function renderStaffCheck(bodyEl, ctx) {
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nm">선택 모임 '모임없음'</button>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-staff-bulk-nolesson">전체 교사 '공과 미운영(O)'</button>
       </div>
-      <p class="card-desc">※ 버튼을 누르면 <strong>자동으로 즉시 저장</strong>되며, 이미 선택된 버튼을 한 번 더 누르면 체크가 해제됩니다. 주일 오전 <strong>지각 + 지각비O</strong> 시 본인·짝꿍 각 5,000원 자동 반영.</p>
+      <details class="help-fold help-block-wrap">
+        <summary>? 도움말</summary>
+        <div class="help-fold-body">버튼 클릭 즉시 자동 저장 · 재클릭 시 체크 해제됩니다. 주일 오전 <strong>지각 + 지각비O</strong> 선택 시 본인·짝꿍 각 5,000원이 자동 반영됩니다.</div>
+      </details>
     </div>
 
     <div>
@@ -1757,7 +1769,11 @@ function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, s
     <div class="card card-admin">
       <div class="row-gap">
         ${adminBadgeHtml()}
-        <span class="card-desc">교사 전체 출석 통계 · 표기: <strong>누적(미연속)/전체 (연속N) 퍼센트%</strong> · 분반지도안은 <strong>작성(O)·미작성(X)만 집계</strong>(사유 미작성·공과 미운영은 총 개수에서 제외)</span>
+        <span class="card-desc">교사 전체 출석 통계 · <strong>누적/전체 (연속N) %</strong></span>
+        <details class="help-fold help-block-wrap" style="width:auto;margin:0;">
+          <summary>? 도움말</summary>
+          <div class="help-fold-body">분반지도안은 <strong>작성(O)·미작성(X)</strong>만 집계(사유 미작성·공과 미운영은 총 개수에서 제외)됩니다.<br>목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</div>
+        </details>
       </div>
       <div class="toolbar" style="margin-top:8px;">
         <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
@@ -1771,7 +1787,6 @@ function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, s
           ).join('')}
         </div>
       </div>
-      <p class="card-desc" style="margin-top:4px;">※ 목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</p>
     </div>
     <div class="table-wrap">
       <table class="data-table">

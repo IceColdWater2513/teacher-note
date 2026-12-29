@@ -16,6 +16,7 @@ import {
 import { renderCalendarView } from './calendar-view.js';
 import { renderSettingsView } from './settings-view.js';
 import { invalidateUnreadBadgeCache, refreshNoticeUnreadBadgeQuietly } from './notifications-panel.js';
+import { getActiveTheme, loadAppearance } from '../core/themes.js';
 
 export async function renderAppShell(root, { onLogout }) {
   const tab = state.currentTab;
@@ -23,11 +24,19 @@ export async function renderAppShell(root, { onLogout }) {
   const previewing = isRealAdmin() && state.previewAsTeacher;
   const roleText = previewing ? '일반보기' : isAdmin() ? '임원' : '교사';
   const brandTitle = escapeHtml(state.siteTitle || `${state.activeYear || 2027} 중고등부 교사수첩`);
+  const appearance = loadAppearance();
+  const activeTheme = getActiveTheme(appearance);
 
   root.innerHTML = `
     <div class="top-sticky">
       <header class="app-header">
-        <h1 class="header-brand">${brandTitle}</h1>
+        <div class="header-brand-wrap">
+          <span id="hdr-mascot-slot" class="hdr-mascot-slot" ${appearance.showMascot ? '' : 'hidden'}>${appearance.showMascot ? activeTheme.mascot : ''}</span>
+          <div>
+            <span id="hdr-kicker" class="hdr-kicker">${escapeHtml(activeTheme.kicker)}</span>
+            <h1 class="header-brand">${brandTitle}</h1>
+          </div>
+        </div>
         <div class="header-actions">
           <span class="header-user-label">${memberName}T [${roleText}]</span>
           <button type="button" class="header-btn ${tab === 'settings' ? 'active' : ''}" id="hdr-settings">설정·알림</button>

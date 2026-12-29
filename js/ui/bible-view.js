@@ -43,7 +43,7 @@ export async function renderBibleView(container, params) {
           </select>
           <input id="b-search" type="search" placeholder="학생 이름 검색" value="${escapeHtml(search)}" style="flex:1;min-width:140px;">
         </div>
-        <p class="card-desc" id="bible-week-note">※ 주일 기준(${weekSunday})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.</p>
+        <p class="meta-line" id="bible-week-note">기준 주일: <strong>${weekSunday}</strong></p>
       </div>
 
       <div id="bible-body"></div>
@@ -65,7 +65,7 @@ export async function renderBibleView(container, params) {
       if (dateInput) dateInput.value = selectedDate;
       const noteEl = container.querySelector('#bible-week-note');
       if (noteEl) {
-        noteEl.textContent = `※ 주일 기준(${getWeekSundayForDate(selectedDate)})으로 함께 저장되어 향후 달란트 통장 주간 포인트 지급에 바로 연동됩니다.`;
+        noteEl.innerHTML = `기준 주일: <strong>${getWeekSundayForDate(selectedDate)}</strong>`;
       }
       renderBody();
     };

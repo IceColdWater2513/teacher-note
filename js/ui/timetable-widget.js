@@ -163,6 +163,10 @@ export function renderTimetableSectionHtml(rawEntries, ownerLabel = '') {
       <div class="card-header">
         <h3 class="card-title">${escapeHtml(ownerLabel)} 시간표 (${entries.length})</h3>
         <div class="row-gap">
+          <details class="help-fold help-block-wrap" style="width:auto;margin:0;">
+            <summary>?</summary>
+            <div class="help-fold-body">시간표 칸을 누르면 수정하거나 삭제할 수 있습니다.</div>
+          </details>
           <button type="button" class="btn btn-sm" id="btn-tt-add-inline">+ 일정 추가</button>
         </div>
       </div>
@@ -176,7 +180,6 @@ export function renderTimetableSectionHtml(rawEntries, ownerLabel = '') {
           ${dayColsHtml}
         </div>
       </div>
-      <p class="meta-line" style="margin-top:6px;">※ 시간표 칸을 누르면 수정하거나 삭제할 수 있습니다.</p>
     </section>
   `;
 }

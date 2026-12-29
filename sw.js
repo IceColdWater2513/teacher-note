@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v66';
+const CACHE_NAME = 'teacher-note-v67';
 
 const APP_SHELL = [
   './',
@@ -7,6 +7,7 @@ const APP_SHELL = [
   './css/tokens.css',
   './css/base.css',
   './css/app.css',
+  './css/themes.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
 ];

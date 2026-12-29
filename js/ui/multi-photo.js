@@ -138,7 +138,7 @@ export function createMultiPhotoPicker({ mountEl, folder, existingPaths = [], ma
                    })
                    .join('')}
                </div>`
-            : `<p class="card-desc" style="margin-top:8px;">사진을 최대 ${max}장까지 올릴 수 있으며, 상세 보기에서 좌우 슬라이드로 넘겨볼 수 있습니다.</p>`
+            : `<p class="meta-line" style="margin-top:6px;">최대 ${max}장 · 확대 시 슬라이드</p>`
         }
       </div>
     `;

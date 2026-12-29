@@ -26,7 +26,7 @@ export function buildPushTargetPickerHtml(prefix = 'push') {
         </div>
       </div>
       <div id="${prefix}-member-grid" class="push-member-grid"></div>
-      <p class="meta-line" style="margin-top:6px;">※ 알림ON 표시가 없는 교사는 아직 해당 기기에서 알림을 켜지 않아 발송되지 않습니다.</p>
+      <p class="meta-line" style="margin-top:6px;">미구독 교사는 발송 제외</p>
     </div>
   `;
 }

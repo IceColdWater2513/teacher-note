@@ -251,7 +251,7 @@ export async function renderTeachersView(container, params) {
                       ${renderPhotoGalleryHtml(vPhotos, `${m.display_name}T 심방 사진`, `staff_visit_${v.visit_date || 'photo'}`)}
                     </div>`;
                   })
-                  .join('')}</div>${myVisits.length > 5 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 5건만 표시됩니다. (전체 ${myVisits.length}건은 교사 심방 바로가기에서 확인)</p>` : ''}`
+                  .join('')}</div>${myVisits.length > 5 ? `<p class="meta-line" style="margin-top:6px;">최근 5건 표시 / 전체 ${myVisits.length}건</p>` : ''}`
           }
         </section>
       `
@@ -391,9 +391,12 @@ export async function renderTeachersView(container, params) {
                      <span>${d.label}</span>
                    </label>`,
               ).join('')}
+              <details class="help-fold help-block-wrap" style="width:auto;margin:0;">
+                <summary>?</summary>
+                <div class="help-fold-body">목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</div>
+              </details>
             </div>
           </div>
-          <p class="meta-line" style="margin:-2px 0 8px;">※ 목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</p>
           <dl class="kv-grid">
             <dt>출석</dt><dd>${fmtStat(filteredStat.overall.present)}</dd>
             <dt>출석+지각</dt><dd>${fmtStat(filteredStat.overall.presentOrLate)}</dd>
@@ -417,7 +420,7 @@ export async function renderTeachersView(container, params) {
                      </tbody>
                    </table>
                  </div>
-                 ${rows.length > 12 ? `<p class="meta-line" style="margin-top:6px;">※ 최근 12주만 요약 표시됩니다. (전체 ${rows.length}주는 교사 출석부 바로가기에서 확인)</p>` : ''}`
+                 ${rows.length > 12 ? `<p class="meta-line" style="margin-top:6px;">최근 12주 표시 / 전체 ${rows.length}주</p>` : ''}`
           }
         `;
 

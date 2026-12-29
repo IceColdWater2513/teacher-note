@@ -74,7 +74,10 @@ export function renderSettingsExcelAndRollover(mountEl, { onReloadSettings }) {
               <input id="xl-upload-input" type="file" accept=".xlsx,.xls,.csv" hidden>
             </label>
           </div>
-          <p class="meta-line">※ 업로드 시 즉시 저장되지 않고 <strong>미리보기·오류 검증 화면</strong>을 거칩니다. 기존 데이터는 자동 삭제되지 않고 추가·수정만 반영됩니다.</p>
+          <details class="help-fold help-block-wrap">
+            <summary>? 도움말</summary>
+            <div class="help-fold-body">업로드 시 즉시 저장되지 않고 <strong>미리보기·오류 검증 화면</strong>을 거칩니다. 기존 데이터는 자동 삭제되지 않고 추가·수정만 반영됩니다.</div>
+          </details>
         </div>
       `
           : ''

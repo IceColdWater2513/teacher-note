@@ -7,6 +7,7 @@ import { renderLoginView } from './ui/login-view.js';
 import { renderAppShell } from './ui/app-shell.js';
 import { closeModal, closePhotoLightbox, installPhotoLightboxDelegation } from './ui/components.js';
 import { maybePromptPushOnEntry } from './ui/notifications-panel.js';
+import { applyAppearance, loadAppearance } from './core/themes.js';
 
 const root = document.getElementById('app');
 
@@ -148,6 +149,7 @@ function installMobileKeyboardWatcher() {
 }
 
 async function bootstrap() {
+  applyAppearance(loadAppearance());
   // 페이지 로드 시 알림 권한 요청은 절대 호출하지 않음 (버튼 클릭 전용)
   initRouterHistory();
   registerServiceWorker();

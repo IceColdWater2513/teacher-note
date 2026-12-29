@@ -1,0 +1,515 @@
+/* 24종 테마 구조 장식 · 12종 글꼴 · 도움말(?) 접기 · 표 가독성 보호 레이어 */
+
+body {
+  background-color: var(--color-bg);
+  background-image: var(--bg-pattern, none);
+  background-size: var(--bg-size, auto);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: var(--base-font-size, 15px);
+  line-height: var(--base-line-height, 1.5);
+  letter-spacing: var(--base-letter-spacing, -0.01em);
+}
+
+/* Header theme hook */
+.app-header {
+  background-color: var(--color-header-bg, var(--color-primary));
+  background-image: var(--header-pattern, none);
+  color: var(--color-header-fg, #ffffff);
+  position: relative;
+}
+
+.header-brand-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hdr-mascot-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.hdr-kicker {
+  display: block;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.header-btn {
+  border-color: currentColor;
+  color: var(--color-header-fg, #ffffff);
+  border-radius: var(--btn-radius, 0px);
+}
+
+.header-btn.active {
+  background: var(--color-header-fg, #ffffff);
+  color: var(--color-header-bg, var(--color-primary));
+}
+
+/* Apply shape/elevation variables across core controls without breaking layout */
+.card,
+.att-row-card,
+.list-row,
+.modal-card,
+.login-card,
+.alert {
+  border-radius: var(--radius, 0px);
+  border-width: var(--border-w, 1px);
+  border-style: var(--border-style, solid);
+  box-shadow: var(--card-shadow, none);
+}
+
+.card {
+  padding: var(--card-pad, 14px);
+}
+
+.btn,
+.seg-btn,
+.top-tab-btn,
+.subtab-btn {
+  border-radius: var(--btn-radius, 0px);
+}
+
+.btn {
+  box-shadow: var(--btn-shadow, none);
+}
+
+.btn-primary,
+.btn:not(.btn-secondary):not(.btn-danger) {
+  color: var(--color-primary-fg, #ffffff);
+}
+
+.top-tab-btn.active,
+.subtab-btn.active {
+  color: var(--color-primary-fg, #ffffff);
+}
+
+.badge {
+  border-radius: var(--chip-radius, 0px);
+}
+
+/* ===== Theme-Specific Structural Decorations ===== */
+
+/* 1. Diary: masking tape strip on top-right of cards */
+html.theme-tape .card {
+  position: relative;
+}
+html.theme-tape .card::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: 18px;
+  width: 52px;
+  height: 13px;
+  background: rgba(254, 240, 138, 0.8);
+  border-left: 1px dashed rgba(161, 98, 7, 0.35);
+  border-right: 1px dashed rgba(161, 98, 7, 0.35);
+  transform: rotate(3deg);
+  pointer-events: none;
+}
+
+/* 2. Diary: spiral notebook left margin rings */
+html.theme-spiral .app-main {
+  position: relative;
+  border-left: 4px dotted rgba(133, 77, 14, 0.35);
+}
+
+/* 3. Neobrutalism: bold tilted stickers on badges */
+html.theme-pop .badge-danger,
+html.theme-pop .badge-pinned {
+  transform: rotate(-2deg);
+  box-shadow: 2px 2px 0 #111111;
+}
+
+/* 4. Frosted Glass */
+html.theme-glass .card,
+html.theme-glass .top-sticky,
+html.theme-glass .app-header {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* 5. Pixel Arcade stepped borders */
+html.theme-pixel .card,
+html.theme-pixel .table-wrap,
+html.theme-pixel .btn {
+  border: 0 !important;
+  box-shadow:
+    -2px 0 0 0 var(--color-border),
+    2px 0 0 0 var(--color-border),
+    0 -2px 0 0 var(--color-border),
+    0 2px 0 0 var(--color-border);
+}
+
+/* 6. Newspaper Masthead double rule */
+html.theme-masthead .app-header {
+  border-bottom: 4px double var(--color-border-strong);
+}
+
+/* 7. Cafe Awning scalloped wave edge */
+html.theme-awning .app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 7px;
+  background-image: radial-gradient(circle at 7px 0, var(--color-header-bg) 7px, transparent 7.5px);
+  background-size: 14px 7px;
+  pointer-events: none;
+  z-index: 2;
+}
+html.theme-awning .top-tabs {
+  padding-top: 4px;
+}
+
+/* 8. Blueprint drafting corner crosshairs */
+html.theme-corners .card {
+  position: relative;
+}
+html.theme-corners .card::before,
+html.theme-corners .card::after {
+  content: '+';
+  position: absolute;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-accent);
+  line-height: 1;
+  pointer-events: none;
+}
+html.theme-corners .card::before { top: -5px; left: -4px; }
+html.theme-corners .card::after { bottom: -5px; right: -4px; }
+
+/* 9. Retro Diner checkerboard strip under header */
+html.theme-checkered .app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: 6px;
+  background-image: conic-gradient(#111827 25%, #ffffff 0 50%, #111827 0 75%, #ffffff 0);
+  background-size: 12px 12px;
+  pointer-events: none;
+  z-index: 2;
+}
+html.theme-checkered .top-tabs {
+  padding-top: 6px;
+}
+
+/* 10. Polaroid Film sprocket holes on header */
+html.theme-sprocket .app-header::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background-image: repeating-linear-gradient(90deg, #f9fafb 0 8px, transparent 8px 18px);
+  opacity: 0.7;
+  pointer-events: none;
+}
+html.theme-polaroid .card {
+  border-bottom-width: 6px;
+}
+
+/* 11. Hanji ink vertical accent bar */
+html.theme-hanji .card {
+  border-left: 4px solid var(--color-border-strong);
+}
+
+/* 12. Terminal glowing focus */
+html.theme-terminal .top-tab-btn.active,
+html.theme-terminal .subtab-btn.active {
+  text-decoration: underline;
+}
+
+/* Dark theme safe overrides for alerts, inputs, subtle pills */
+html.theme-dark input,
+html.theme-dark select,
+html.theme-dark textarea {
+  background: var(--color-surface-sub);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+html.theme-dark .top-sticky,
+html.theme-dark .top-tabs,
+html.theme-dark .top-tab-btn,
+html.theme-dark .subtab-btn,
+html.theme-dark .seg-btn,
+html.theme-dark .tt-day-chk,
+html.theme-dark .push-member-picker,
+html.theme-dark .push-member-item {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+html.theme-dark .top-tab-btn.active,
+html.theme-dark .subtab-btn.active {
+  background: var(--color-primary);
+  color: var(--color-primary-fg);
+}
+html.theme-dark .alert-warning {
+  background: #33270a;
+  border-color: #ca8a04;
+  color: #fef08a;
+}
+html.theme-dark .alert-error {
+  background: #3b1212;
+  border-color: #ef4444;
+  color: #fecaca;
+}
+html.theme-dark .badge-success,
+html.theme-dark .sym-o {
+  background: #0b2e19 !important;
+  color: #4ade80 !important;
+  border-color: #15803d !important;
+}
+html.theme-dark .sym-tri {
+  background: #332806 !important;
+  color: #fde047 !important;
+  border-color: #a16207 !important;
+}
+html.theme-dark .badge-danger,
+html.theme-dark .sym-x {
+  background: #3b1111 !important;
+  color: #fca5a5 !important;
+  border-color: #dc2626 !important;
+}
+html.theme-dark .btn-secondary {
+  background: var(--color-surface-sub);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+html.theme-dark .card-admin {
+  border-left-color: var(--color-accent);
+}
+html.theme-dark .cal-cell,
+html.theme-dark .cal-weekday {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+html.theme-dark .cal-cell.other-month {
+  background: var(--color-surface-sub);
+  opacity: 0.7;
+}
+html.theme-dark .cal-event-bar,
+html.theme-dark .cal-day-chip {
+  color: #ffffff;
+}
+html.theme-dark .modal-card {
+  background: var(--color-surface-solid);
+  color: var(--color-text);
+}
+
+/* ===== Guaranteed Table Readability Across ALL 24 Themes & 12 Fonts ===== */
+.table-wrap {
+  border-radius: var(--radius, 0px);
+  background: var(--color-surface-solid, #ffffff);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.data-table {
+  font-variant-numeric: var(--table-num-variant, tabular-nums);
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--cell-pad, 7px 8px);
+  background: var(--color-surface-solid, #ffffff);
+  color: var(--color-text);
+}
+
+.data-table th {
+  background: var(--color-surface-sub);
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.data-table .name-cell {
+  white-space: nowrap;
+}
+
+/* ===== Collapsible ? Help Fold (TMI Cleanup) ===== */
+.help-fold {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.help-fold > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--chip-radius, 0px);
+  background: var(--color-surface-sub);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+
+.help-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.help-fold[open] > summary {
+  background: var(--color-primary);
+  color: var(--color-primary-fg, #ffffff);
+  border-color: var(--color-primary);
+}
+
+.help-fold-body {
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--color-surface-sub);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius, 0px);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.help-block-wrap {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.help-block-wrap > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--chip-radius, 0px);
+  background: var(--color-surface-sub);
+  color: var(--color-text-muted);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.help-block-wrap > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* ===== Appearance Settings Gallery ===== */
+.theme-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.theme-gallery-tile {
+  padding: 0;
+  border: 2px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-solid, #ffffff);
+  color: var(--color-text);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-gallery-tile.active {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+.theme-gallery-preview {
+  height: 44px;
+  padding: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.theme-gallery-chip {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 5px;
+  white-space: nowrap;
+}
+
+.theme-gallery-meta {
+  padding: 5px 7px;
+}
+
+.theme-gallery-name {
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.theme-gallery-tag {
+  font-size: 0.68rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.font-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.font-tile {
+  padding: 7px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--btn-radius, 0px);
+  background: var(--color-surface-solid, #ffffff);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.font-tile.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-primary-fg, #ffffff);
+}
+
+.font-tile-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.font-tile-tag {
+  font-size: 0.68rem;
+  opacity: 0.78;
+}

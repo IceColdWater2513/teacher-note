@@ -27,6 +27,7 @@ import { adminBadgeHtml, escapeHtml, isAdmin, isRealAdmin, showToast } from './c
 import { invalidateUnreadBadgeCache } from './notifications-panel.js';
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 import { renderSettingsExcelAndRollover } from './settings-excel.js';
+import { renderAppearancePanel } from './appearance-panel.js';
 
 export async function renderSettingsView(container, { onLogout }) {
   const memberName = escapeHtml(state.activeMember?.display_name || '교사');
@@ -72,11 +73,18 @@ export async function renderSettingsView(container, { onLogout }) {
       </div>
       ${
         isRealAdmin()
-          ? `<p class="meta-line">※ <strong>일반교사 모드로 보기</strong>는 실제 임원 권한을 유지한 채 화면 표시만 일반 교사 기준으로 전환합니다. (새로고침 시 임원 모드로 복귀)</p>`
-          : ''
+          ? `<details class="help-fold help-block-wrap">
+               <summary>? 도움말</summary>
+               <div class="help-fold-body"><strong>일반교사 모드로 보기</strong>는 실제 임원 권한을 유지한 채 화면 표시만 일반 교사 기준으로 전환합니다. (새로고침 시 임원 모드로 복귀)<br>로그아웃 및 사용자 변경은 현재 기기에서만 해제됩니다.</div>
+             </details>`
+          : `<details class="help-fold help-block-wrap">
+               <summary>? 도움말</summary>
+               <div class="help-fold-body">로그아웃 및 사용자 변경은 현재 기기에서만 해제되며 다른 교사 기기 로그인은 유지됩니다.</div>
+             </details>`
       }
-      <p class="meta-line">※ 로그아웃 및 사용자 변경은 현재 기기에서만 해제되며 다른 교사 기기 로그인은 유지됩니다.</p>
     </section>
+
+    <div id="appearance-settings-mount"></div>
 
     <section class="card">
       <div class="card-header">
@@ -199,7 +207,10 @@ export async function renderSettingsView(container, { onLogout }) {
             `;
           }).join('')}
         </div>
-        <p class="meta-line" style="margin-top:8px;">※ 끈 항목은 기기 푸시 알림만 오지 않으며, 공지사항 상단 알림 목록에는 계속 기록됩니다. 이 설정은 내 계정에 저장되어 기기를 바꿔도 유지됩니다.</p>
+        <details class="help-fold help-block-wrap">
+          <summary>? 도움말</summary>
+          <div class="help-fold-body">끈 항목은 기기 푸시 알림만 오지 않으며 공지사항 상단 알림 목록에는 계속 기록됩니다. 이 설정은 내 계정에 저장되어 기기를 바꿔도 유지됩니다.</div>
+        </details>
       </div>
     </section>
 
@@ -302,6 +313,8 @@ export async function renderSettingsView(container, { onLogout }) {
       }
     });
   });
+
+  renderAppearancePanel(container.querySelector('#appearance-settings-mount'));
 
   renderSettingsExcelAndRollover(container.querySelector('#settings-excel-mount'), {
     onReloadSettings: () => {
