@@ -251,14 +251,14 @@ html.theme-ticket .top-tabs {
   padding-top: 6px;
 }
 .ticket-mascot-img {
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
 }
 .hdr-parade-strip {
   width: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 6px 8px 4px;
+  padding: 8px 10px 6px;
   background: rgba(255, 255, 255, 0.22);
   border-top: 1px dashed rgba(255, 255, 255, 0.55);
   margin-top: 6px;
@@ -268,14 +268,19 @@ html.theme-ticket .top-tabs {
   display: none !important;
 }
 .ticket-parade-img {
-  height: 44px;
+  height: 62px;
   width: auto;
   max-width: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.26));
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.26));
+}
+@media (max-width: 480px) {
+  .ticket-parade-img {
+    height: 50px;
+  }
 }
 .theme-gallery-parade {
-  height: 30px;
+  height: 44px;
   width: auto;
   max-width: 100%;
   object-fit: contain;
@@ -494,7 +499,7 @@ html.theme-dark .modal-card {
 }
 
 .theme-gallery-preview {
-  height: 44px;
+  height: 58px;
   padding: 6px;
   display: flex;
   align-items: center;

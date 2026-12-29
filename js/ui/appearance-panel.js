@@ -1,5 +1,6 @@
 // 설정·알림 탭 내 화면 · 테마(24종) · 글꼴(12종) · 글자크기/서식 설정 패널
 import {
+  ALLSTAR_BG_OPTIONS,
   APPEARANCE_DEFAULTS,
   FONT_OPTIONS,
   THEMES,
@@ -57,16 +58,31 @@ export function renderAppearancePanel(mountEl) {
 
         <div style="margin-bottom:10px;">
           <div class="meta-line" style="margin:0 0 4px;">현재 테마: <strong>${escapeHtml(activeTheme.name)}</strong> (${escapeHtml(activeTheme.tag)})</div>
+          ${
+            cur.themeId === 'cham-allstar'
+              ? `<div class="push-member-picker" style="margin:6px 0 8px;">
+                   <strong style="font-size:0.82rem;">올스타 배경 선택 (참사랑제 1~5번 중 선택)</strong>
+                   <div class="row-gap" style="flex-wrap:wrap;margin-top:6px;">
+                     ${ALLSTAR_BG_OPTIONS.map(
+                       (bg) =>
+                         `<button type="button" class="btn btn-sm ${cur.allstarBgId === bg.id ? '' : 'btn-secondary'}" data-pick-allstar-bg="${bg.id}" style="${cur.allstarBgId === bg.id ? '' : `border-left:6px solid ${bg.bg};`}">${escapeHtml(bg.label)}</button>`,
+                     ).join('')}
+                   </div>
+                 </div>`
+              : ''
+          }
           <div class="theme-gallery-grid">
             ${THEMES.map(
-              (t) => `
+              (t) => {
+                const bgTheme = t.id === 'cham-allstar' ? THEMES.find((x) => x.id === cur.allstarBgId) || THEMES.find((x) => x.id === 'cham-robot') : t;
+                return `
               <button type="button" class="theme-gallery-tile ${cur.themeId === t.id ? 'active' : ''}" data-pick-theme="${t.id}">
-                <div class="theme-gallery-preview" style="background:${t.tileBg};background-image:${t.tilePattern};background-size:${t.tileSize};color:${t.tileFg};">
+                <div class="theme-gallery-preview" style="background:${bgTheme.tileBg};background-image:${bgTheme.tilePattern};background-size:${bgTheme.tileSize};color:${bgTheme.tileFg};">
                   ${
                     t.tileOverlay
                       ? `<img src="${t.tileOverlay}" alt="${escapeHtml(t.name)}" class="theme-gallery-parade">`
                       : `<span class="theme-gallery-chip" style="background:${t.vars['--color-surface']};color:${t.vars['--color-text']};border:${t.vars['--border-w']} ${t.vars['--border-style']} ${t.vars['--color-border']};border-radius:${t.vars['--radius']};">Aa 표</span>
-                         <span style="transform:scale(0.82);transform-origin:right center;line-height:0;flex-shrink:0;">${t.mascot}</span>`
+                         <span style="transform:scale(0.88);transform-origin:right center;line-height:0;flex-shrink:0;">${t.mascot}</span>`
                   }
                 </div>
                 <div class="theme-gallery-meta">
@@ -74,7 +90,8 @@ export function renderAppearancePanel(mountEl) {
                   <div class="theme-gallery-tag">${escapeHtml(t.tag)}</div>
                 </div>
               </button>
-            `,
+            `;
+              },
             ).join('')}
           </div>
         </div>
@@ -148,6 +165,9 @@ export function renderAppearancePanel(mountEl) {
 
     mountEl.querySelectorAll('[data-pick-theme]').forEach((btn) => {
       btn.addEventListener('click', () => update({ themeId: btn.dataset.pickTheme }));
+    });
+    mountEl.querySelectorAll('[data-pick-allstar-bg]').forEach((btn) => {
+      btn.addEventListener('click', () => update({ allstarBgId: btn.dataset.pickAllstarBg }));
     });
     mountEl.querySelectorAll('[data-pick-font]').forEach((btn) => {
       btn.addEventListener('click', () => update({ fontId: btn.dataset.pickFont }));

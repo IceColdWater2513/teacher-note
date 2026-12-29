@@ -4,6 +4,7 @@ const STORAGE_KEY = 'teacher_note_appearance_v1';
 
 export const APPEARANCE_DEFAULTS = {
   themeId: 'architect',
+  allstarBgId: 'cham-robot',
   fontId: 'system',
   fontSize: 15,
   lineHeight: 1.5,
@@ -14,6 +15,14 @@ export const APPEARANCE_DEFAULTS = {
   showMascot: true,
   showPattern: true,
 };
+
+export const ALLSTAR_BG_OPTIONS = [
+  { id: 'cham-robot', label: '1. 하늘빛 숲', sub: '로봇 배경', bg: '#a8cfe1', fg: '#1f2e1a' },
+  { id: 'cham-detective', label: '2. 갈색 숲', sub: '탐정 배경', bg: '#b36137', fg: '#fef6e4' },
+  { id: 'cham-goatcrab', label: '3. 밤 숲 (다크)', sub: '양&꽃게 배경', bg: '#0b1a29', fg: '#e2ddc5' },
+  { id: 'cham-momdaughter', label: '4. 블루그레이', sub: '엄마와 딸 배경', bg: '#b4cdd3', fg: '#1e2c37' },
+  { id: 'cham-jesus', label: '5. 연보라 숲', sub: '발걸음 배경', bg: '#d6b4d4', fg: '#3a1f39' },
+];
 
 export const FONT_OPTIONS = [
   { id: 'system', label: '시스템 고딕 (기본)', family: '-apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif', scale: 1, tag: '즉시 로딩' },
@@ -415,7 +424,7 @@ export const THEMES = [
   // --- 2026 참사랑제 공식 티켓 테마 6종 (개별 5종 + 올스타 1종) ---
   {
     id: 'cham-robot', name: '참사랑제 · 로봇', tag: '혼자 걷지 않을 거예요',
-    kicker: '2026 참사랑제 · TICKET 01', mascot: ticketImg('char_robot.png', '로봇', 36), classes: 'theme-ticket',
+    kicker: '2026 참사랑제 · TICKET 01', mascot: ticketImg('char_robot.png', '로봇', 52), classes: 'theme-ticket',
     tileBg: '#a8cfe1', tilePattern: ticketForestTile('#a8cfe1', '#fef9e9', '#759264', '#c2d780'), tileSize: 'cover', tileFg: '#283d22',
     vars: {
       '--color-bg': '#d7eaf3', '--color-surface': '#fffcf7', '--color-surface-solid': '#fffcf7', '--color-surface-sub': '#eaf3dc',
@@ -430,7 +439,7 @@ export const THEMES = [
   },
   {
     id: 'cham-detective', name: '참사랑제 · 탐정', tag: '주의 자녀로 산다는 것은',
-    kicker: '2026 참사랑제 · TICKET 02', mascot: ticketImg('char_detective.png', '탐정', 36), classes: 'theme-ticket',
+    kicker: '2026 참사랑제 · TICKET 02', mascot: ticketImg('char_detective.png', '탐정', 52), classes: 'theme-ticket',
     tileBg: '#b36137', tilePattern: ticketForestTile('#b36137', '#e4a156', '#6f5033', '#442c21'), tileSize: 'cover', tileFg: '#fef3c7',
     vars: {
       '--color-bg': '#ebd6c5', '--color-surface': '#fffaf2', '--color-surface-solid': '#fffaf2', '--color-surface-sub': '#f4e3ce',
@@ -445,7 +454,7 @@ export const THEMES = [
   },
   {
     id: 'cham-goatcrab', name: '참사랑제 · 양&꽃게', tag: '가장 좋은 것을 주시는 하나님',
-    kicker: '2026 참사랑제 · TICKET 03', mascot: ticketImg('char_goat_crab.png', '양과 꽃게', 36), classes: 'theme-ticket theme-dark',
+    kicker: '2026 참사랑제 · TICKET 03', mascot: ticketImg('char_goat_crab.png', '양과 꽃게', 52), classes: 'theme-ticket theme-dark',
     tileBg: '#0b1a29', tilePattern: ticketForestTile('#0b1a29', '#e2ddc5', '#1a4231', '#2c674d'), tileSize: 'cover', tileFg: '#e2ddc5',
     vars: {
       '--color-bg': '#0b1a29', '--color-surface': '#13273a', '--color-surface-solid': '#13273a', '--color-surface-sub': '#1c3b3a',
@@ -460,7 +469,7 @@ export const THEMES = [
   },
   {
     id: 'cham-momdaughter', name: '참사랑제 · 엄마와 딸', tag: '같이 걸어가기',
-    kicker: '2026 참사랑제 · TICKET 04', mascot: ticketImg('char_mom_daughter.png', '엄마와 딸', 34), classes: 'theme-ticket',
+    kicker: '2026 참사랑제 · TICKET 04', mascot: ticketImg('char_mom_daughter.png', '엄마와 딸', 52), classes: 'theme-ticket',
     tileBg: '#b4cdd3', tilePattern: ticketForestTile('#b4cdd3', '#dfebf2', '#7a8e9f', '#404d58'), tileSize: 'cover', tileFg: '#1e2c37',
     vars: {
       '--color-bg': '#d8e6ea', '--color-surface': '#fbfdfe', '--color-surface-solid': '#fbfdfe', '--color-surface-sub': '#e4edf1',
@@ -475,7 +484,7 @@ export const THEMES = [
   },
   {
     id: 'cham-jesus', name: '참사랑제 · 발걸음', tag: '예수님과 함께',
-    kicker: '2026 참사랑제 · TICKET 05', mascot: ticketImg('char_jesus.png', '예수님', 36), classes: 'theme-ticket',
+    kicker: '2026 참사랑제 · TICKET 05', mascot: ticketImg('char_jesus.png', '예수님', 52), classes: 'theme-ticket',
     tileBg: '#d6b4d4', tilePattern: ticketForestTile('#d6b4d4', '#fef3f5', '#bcc2e2', '#bd95bc'), tileSize: 'cover', tileFg: '#4c264a',
     vars: {
       '--color-bg': '#f2e2f0', '--color-surface': '#fffafc', '--color-surface-solid': '#fffafc', '--color-surface-sub': '#f5e4ee',
@@ -489,22 +498,22 @@ export const THEMES = [
     },
   },
   {
-    id: 'cham-allstar', name: '참사랑제 올스타 (5종)', tag: '캐릭터 5종 전원 출동',
+    id: 'cham-allstar', name: '참사랑제 올스타 (5종)', tag: '캐릭터 5종 + 배경 1~5 선택',
     kicker: '너의 길을 여호와께 맡기라', mascot: '',
     paradeSrc: './icons/tickets/char_all_5.png',
     classes: 'theme-ticket theme-allstar',
-    tileBg: 'linear-gradient(90deg, #a8cfe1 0%, #b36137 25%, #0b1a29 50%, #b4cdd3 75%, #d6b4d4 100%)',
-    tilePattern: 'none', tileSize: '100% 100%', tileFg: '#1f2937',
+    tileBg: '#d7eaf3',
+    tilePattern: ticketForestTile('#a8cfe1', '#fef9e9', '#759264', '#c2d780'), tileSize: 'cover', tileFg: '#1f2937',
     tileOverlay: './icons/tickets/char_all_5.png',
     vars: {
-      '--color-bg': '#f4f0e8', '--color-surface': '#ffffff', '--color-surface-solid': '#ffffff', '--color-surface-sub': '#f4ece3',
-      '--color-border': '#8c7a6b', '--color-border-strong': '#334756', '--color-text': '#1e242b', '--color-text-muted': '#515a64',
-      '--color-primary': '#334756', '--color-primary-hover': '#1e2c37', '--color-primary-fg': '#fef9e9', '--color-accent': '#b36137',
-      '--color-header-bg': '#223843', '--color-header-fg': '#fef9e9',
-      '--header-pattern': 'linear-gradient(90deg, #6293ab 0%, #a55e3a 25%, #16303c 50%, #5e7482 75%, #996c98 100%)',
-      '--bg-pattern': 'linear-gradient(90deg, rgba(168,207,225,0.22) 0%, rgba(179,97,55,0.16) 25%, rgba(11,26,41,0.12) 50%, rgba(180,205,211,0.22) 75%, rgba(214,180,212,0.24) 100%)', '--bg-size': '100% 100%',
-      '--radius': '12px', '--btn-radius': '999px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'dashed',
-      '--card-shadow': '0 4px 12px rgba(34,56,67,0.09)', '--btn-shadow': '0 2px 0 #182730',
+      '--color-bg': '#d7eaf3', '--color-surface': '#fffcf7', '--color-surface-solid': '#fffcf7', '--color-surface-sub': '#eaf3dc',
+      '--color-border': '#759264', '--color-border-strong': '#4d6b3d', '--color-text': '#1f2e1a', '--color-text-muted': '#475c3e',
+      '--color-primary': '#587846', '--color-primary-hover': '#435e35', '--color-primary-fg': '#fef9e9', '--color-accent': '#3b7391',
+      '--color-header-bg': '#587846', '--color-header-fg': '#fef9e9',
+      '--header-pattern': 'linear-gradient(120deg, #587846 0%, #6f94a8 100%)',
+      '--bg-pattern': ticketForestPattern('#fef9e9', '#759264', '#c2d780', 0.24), '--bg-size': '180px 160px',
+      '--radius': '10px', '--btn-radius': '8px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'solid',
+      '--card-shadow': '0 3px 0 rgba(117,146,100,0.22)', '--btn-shadow': '0 2px 0 #3a522c',
     },
   },
 ];
@@ -586,7 +595,13 @@ export function applyAppearance(appearance = null) {
   // Reset optional vars before applying
   root.style.setProperty('--header-pattern', 'none');
 
-  for (const [k, v] of Object.entries(theme.vars)) {
+  // 올스타(5종) 테마는 선택한 1~5번 티켓 배경 팔레트를 그대로 사용
+  const isAllstar = theme.id === 'cham-allstar';
+  const bgSourceTheme = isAllstar
+    ? THEME_BY_ID.get(cur.allstarBgId) || THEME_BY_ID.get('cham-robot') || theme
+    : theme;
+
+  for (const [k, v] of Object.entries(bgSourceTheme.vars)) {
     root.style.setProperty(k, v);
   }
 
@@ -595,7 +610,10 @@ export function applyAppearance(appearance = null) {
     root.style.setProperty('--header-pattern', 'none');
   }
 
-  const isDark = theme.classes.includes('theme-dark');
+  const effectiveClasses = isAllstar
+    ? `${bgSourceTheme.classes || ''} theme-allstar`.trim()
+    : theme.classes || '';
+  const isDark = effectiveClasses.includes('theme-dark');
   if (cur.highContrast) {
     root.style.setProperty('--color-text', isDark ? '#ffffff' : '#000000');
     root.style.setProperty('--color-text-muted', isDark ? '#f1f5f9' : '#1f2937');
@@ -615,13 +633,13 @@ export function applyAppearance(appearance = null) {
   root.dataset.pattern = cur.showPattern ? 'on' : 'off';
 
   root.classList.remove(...ALL_THEME_CLASSES);
-  if (theme.classes) {
-    root.classList.add(...theme.classes.split(/\s+/).filter(Boolean));
+  if (effectiveClasses) {
+    root.classList.add(...effectiveClasses.split(/\s+/).filter(Boolean));
   }
 
   // Update theme-color meta for mobile browser bar
   const metaTheme = document.querySelector('meta[name="theme-color"]');
-  if (metaTheme) metaTheme.setAttribute('content', theme.vars['--color-header-bg'] || '#111827');
+  if (metaTheme) metaTheme.setAttribute('content', bgSourceTheme.vars['--color-header-bg'] || '#111827');
 
   // Sync live header mascot, kicker, and 5-character parade strip if shell is mounted
   const mascotSlot = document.getElementById('hdr-mascot-slot');
