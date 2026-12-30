@@ -37,34 +37,62 @@ const TAGS = [
 ];
 const TAG_LABEL = Object.fromEntries(TAGS.map((t) => [t.key, t.label]));
 
-// 대한민국 법정공휴일·대체공휴일 (2026.12 ~ 2027 우주항공청 월력요항 기준, 표시 전용)
-const KR_HOLIDAYS = {
-  '2026-12-25': '성탄절',
-  '2027-01-01': '신정',
-  '2027-02-06': '설날연휴',
-  '2027-02-07': '설날',
-  '2027-02-08': '설날연휴',
-  '2027-02-09': '대체공휴일',
-  '2027-03-01': '삼일절',
-  '2027-05-01': '노동절',
-  '2027-05-03': '대체공휴일',
-  '2027-05-05': '어린이날',
-  '2027-05-13': '부처님오신날',
-  '2027-06-06': '현충일',
-  '2027-07-17': '제헌절',
-  '2027-07-19': '대체공휴일',
-  '2027-08-15': '광복절',
-  '2027-08-16': '대체공휴일',
-  '2027-09-14': '추석연휴',
-  '2027-09-15': '추석',
-  '2027-09-16': '추석연휴',
-  '2027-10-03': '개천절',
-  '2027-10-04': '대체공휴일',
-  '2027-10-09': '한글날',
-  '2027-10-11': '대체공휴일',
-  '2027-12-25': '성탄절',
-  '2027-12-27': '대체공휴일',
+// 대한민국 법정공휴일·대체공휴일 (연도별 맵, 표시 전용)
+const KR_HOLIDAYS_BY_YEAR = {
+  2026: {
+    '2026-12-25': '성탄절',
+  },
+  2027: {
+    '2027-01-01': '신정',
+    '2027-02-06': '설날연휴',
+    '2027-02-07': '설날',
+    '2027-02-08': '설날연휴',
+    '2027-02-09': '대체공휴일',
+    '2027-03-01': '삼일절',
+    '2027-05-01': '노동절',
+    '2027-05-03': '대체공휴일',
+    '2027-05-05': '어린이날',
+    '2027-05-13': '부처님오신날',
+    '2027-06-06': '현충일',
+    '2027-07-17': '제헌절',
+    '2027-08-15': '광복절',
+    '2027-08-16': '대체공휴일',
+    '2027-09-14': '추석연휴',
+    '2027-09-15': '추석',
+    '2027-09-16': '추석연휴',
+    '2027-10-03': '개천절',
+    '2027-10-04': '대체공휴일',
+    '2027-10-09': '한글날',
+    '2027-10-11': '대체공휴일',
+    '2027-12-25': '성탄절',
+    '2027-12-27': '대체공휴일',
+  },
+  2028: {
+    '2028-01-01': '신정',
+    '2028-01-26': '설날연휴',
+    '2028-01-27': '설날',
+    '2028-01-28': '설날연휴',
+    '2028-03-01': '삼일절',
+    '2028-04-12': '국회의원선거', // 확정 고시 전 변동 가능 (임시 공휴일/선거일)
+    '2028-05-01': '노동절',
+    '2028-05-02': '부처님오신날',
+    '2028-05-05': '어린이날',
+    '2028-06-06': '현충일',
+    '2028-07-17': '제헌절',
+    '2028-08-15': '광복절',
+    '2028-10-02': '추석연휴',
+    '2028-10-03': '추석·개천절',
+    '2028-10-04': '추석연휴',
+    '2028-10-05': '대체공휴일', // 확정 고시 전 변동 가능 (개천절·추석 중복 대체공휴일)
+    '2028-10-09': '한글날',
+    '2028-12-25': '성탄절',
+  },
 };
+
+function getHolidayName(ymd) {
+  const yr = String(ymd || '').slice(0, 4);
+  return KR_HOLIDAYS_BY_YEAR[yr]?.[ymd] || '';
+}
 
 const savedCalState = {
   activeYear: null,
@@ -248,7 +276,7 @@ export async function renderCalendarView(container) {
               const evs = eventsByDate.get(c.ymd) || [];
               const isToday = c.ymd === today;
               const dow = idx % 7;
-              const holidayName = KR_HOLIDAYS[c.ymd] || '';
+              const holidayName = getHolidayName(c.ymd);
               const numCls = holidayName || dow === 0 ? 'is-holiday' : dow === 6 ? 'is-sat' : '';
               return `
                 <div class="cal-cell ${c.inMonth ? '' : 'other-month'} ${isToday ? 'is-today' : ''} ${c.ymd === selectedDate ? 'selected' : ''}" data-cal-date="${c.ymd}">
@@ -279,7 +307,7 @@ export async function renderCalendarView(container) {
 
       <section class="card">
         <div class="card-header">
-          <h3 class="card-title">${selectedDate}${KR_HOLIDAYS[selectedDate] ? ` <span class="cal-holiday-title-tag">${escapeHtml(KR_HOLIDAYS[selectedDate])}</span>` : ''} 일정 (${dayEvents.length})</h3>
+          <h3 class="card-title">${selectedDate}${getHolidayName(selectedDate) ? ` <span class="cal-holiday-title-tag">${escapeHtml(getHolidayName(selectedDate))}</span>` : ''} 일정 (${dayEvents.length})</h3>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-add-on-day">이 날짜에 추가</button>
         </div>
         <div class="item-list">

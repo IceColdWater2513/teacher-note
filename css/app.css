@@ -246,7 +246,7 @@
   min-height: 40px;
   padding: 8px 10px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   font-size: 0.92rem;
   outline: none;
 }
@@ -282,7 +282,7 @@
   min-height: 36px;
   padding: 6px 9px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   font-size: 0.86rem;
 }
 
@@ -412,7 +412,7 @@
   width: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .data-table th,
@@ -477,7 +477,7 @@
   position: sticky;
   left: 0;
   z-index: 2;
-  background: #ffffff;
+  background: var(--color-surface);
   text-align: left;
   padding: 4px 8px;
   border-right: 1px solid var(--color-border-strong);
@@ -537,7 +537,7 @@
   min-height: 30px;
   padding: 2px 4px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: 0.74rem;
   font-weight: 600;
@@ -678,7 +678,7 @@ img[data-media-path]:hover {
 /* Attendance segmented inputs */
 .att-row-card {
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   padding: 12px;
   margin-bottom: 10px;
 }
@@ -720,7 +720,7 @@ img[data-media-path]:hover {
 
 .seg-btn {
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   color: var(--color-text);
   padding: 4px 7px;
   font-size: 0.76rem;
@@ -764,7 +764,7 @@ img[data-media-path]:hover {
   padding: 4px 7px;
   font-size: 0.8rem;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 /* Calendar Grid */
@@ -790,7 +790,7 @@ img[data-media-path]:hover {
   border-right: 1px solid var(--color-border);
   border-bottom: 1px solid var(--color-border);
   padding: 4px;
-  background: #ffffff;
+  background: var(--color-surface);
   cursor: pointer;
 }
 
@@ -900,7 +900,7 @@ img[data-media-path]:hover {
 
 .lesson-box.current {
   border-color: var(--color-primary);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .lesson-box-clickable {
@@ -909,7 +909,7 @@ img[data-media-path]:hover {
 
 .lesson-box-clickable:hover {
   border-color: var(--color-border-strong);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .lesson-zoom-hint {
@@ -930,7 +930,7 @@ img[data-media-path]:hover {
 .lesson-viewer-card {
   width: 100%;
   max-width: 860px;
-  background: #ffffff;
+  background: var(--color-surface);
   color: var(--color-text);
   border: 2px solid var(--color-primary);
   padding: 24px 22px;
@@ -995,7 +995,7 @@ img[data-media-path]:hover {
   max-width: 560px;
   max-height: 90dvh;
   overflow-y: auto;
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   padding: 16px;
 }
@@ -1016,7 +1016,7 @@ img[data-media-path]:hover {
   min-height: 34px;
   padding: 5px 6px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   font-size: 0.82rem;
   outline: none;
 }
@@ -1076,7 +1076,7 @@ img[data-media-path]:hover {
 /* Push target member picker */
 .push-member-picker {
   border: 1px solid var(--color-border);
-  background: var(--color-surface-subtle, #f9fafb);
+  background: var(--color-surface-sub);
   padding: 10px;
 }
 
@@ -1392,7 +1392,7 @@ img[data-media-path]:hover {
 
 .multi-photo-item {
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   display: flex;
   flex-direction: column;
 }
@@ -1537,7 +1537,7 @@ img[data-media-path]:hover {
   align-items: center;
   gap: 3px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   color: var(--color-text);
   padding: 2px 7px;
   font-size: 0.78rem;
@@ -1589,7 +1589,7 @@ img[data-media-path]:hover {
   bottom: calc(100% + 4px);
   z-index: 35;
   width: min(212px, calc(100vw - 44px));
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   box-shadow: 0 4px 12px rgba(17, 24, 39, 0.14);
   padding: 5px;
@@ -1608,7 +1608,7 @@ img[data-media-path]:hover {
   height: 38px;
   padding: 0;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   cursor: pointer;
   color: var(--color-text);
 }
@@ -1673,7 +1673,7 @@ img[data-media-path]:hover {
   padding: 8px 9px;
   border: 1px solid var(--color-border);
   border-top: 0;
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .push-prefs-row:first-of-type {
@@ -1713,7 +1713,7 @@ img[data-media-path]:hover {
 }
 
 .push-pref-toggle.is-off {
-  background: #ffffff;
+  background: var(--color-surface-sub);
   color: var(--color-text-muted);
   border-color: var(--color-border);
 }
@@ -1976,7 +1976,7 @@ img[data-media-path]:hover {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: #ffffff;
+  background: var(--color-surface);
   border-right: 1px solid var(--color-border-strong);
 }
 
@@ -2014,7 +2014,7 @@ img[data-media-path]:hover {
 /* Rich text editor toolbar (sharp rectangular) */
 .rich-editor {
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 
 .rich-editor:focus-within {
@@ -2080,7 +2080,7 @@ img[data-media-path]:hover {
   height: 26px;
   padding: 0 4px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   font-size: 0.78rem;
   font-weight: 700;
 }
@@ -2102,7 +2102,7 @@ img[data-media-path]:hover {
 
 .rich-popover {
   padding: 8px 10px;
-  background: #ffffff;
+  background: var(--color-surface);
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -2207,7 +2207,7 @@ img[data-media-path]:hover {
 /* Everytime-style weekly timetable (sharp rectangular) */
 .tt-wrap {
   border: 1px solid var(--color-border-strong);
-  background: #ffffff;
+  background: var(--color-surface);
   overflow-x: auto;
 }
 
@@ -2308,7 +2308,7 @@ img[data-media-path]:hover {
   gap: 4px;
   padding: 5px 8px;
   border: 1px solid var(--color-border);
-  background: #ffffff;
+  background: var(--color-surface);
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;

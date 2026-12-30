@@ -59,7 +59,7 @@ body {
 .card,
 .att-row-card,
 .list-row,
-.modal-card,
+.modal-panel,
 .login-card,
 .alert {
   border-radius: var(--radius, 0px);
@@ -484,9 +484,54 @@ html.theme-dark .cal-event-bar,
 html.theme-dark .cal-day-chip {
   color: #ffffff;
 }
-html.theme-dark .modal-card {
+html.theme-dark .modal-panel {
   background: var(--color-surface-solid);
   color: var(--color-text);
+}
+html.theme-dark .alert-info {
+  background: #0f2544;
+  border-color: #1d4ed8;
+  color: #bfdbfe;
+}
+html.theme-dark .rich-editor,
+html.theme-dark .rich-popover,
+html.theme-dark .rich-size-box,
+html.theme-dark .rich-content {
+  background: var(--color-surface-solid);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+html.theme-dark .rich-toolbar {
+  background: var(--color-surface-sub);
+  border-color: var(--color-border);
+}
+html.theme-dark .rich-btn:hover,
+html.theme-dark .rich-btn.active {
+  background: var(--color-surface-sub);
+  border-color: var(--color-border-strong);
+}
+html.theme-dark .rich-content td,
+html.theme-dark .rich-content th {
+  border-color: var(--color-border);
+}
+html.theme-dark .rx-chip,
+html.theme-dark .rx-add-btn,
+html.theme-dark .rx-picker,
+html.theme-dark .rx-pick-btn {
+  background: var(--color-surface-solid);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+html.theme-dark .rx-chip.active,
+html.theme-dark .rx-pick-btn.active {
+  background: var(--color-surface-sub);
+  color: var(--color-text);
+  border-color: var(--color-primary);
+}
+html.theme-dark .push-member-item.selected {
+  background: var(--color-surface-sub);
+  color: var(--color-text);
+  border-color: var(--color-primary);
 }
 
 /* ===== Guaranteed Table Readability Across ALL 24 Themes & 12 Fonts ===== */

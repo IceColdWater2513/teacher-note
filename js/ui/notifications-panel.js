@@ -158,10 +158,12 @@ export async function renderNotificationsPanel(mountEl) {
     loadMyNotifications(50).catch(() => []),
     loadDynamicAlerts(),
   ]);
+  if (!mountEl.isConnected) return;
 
   let showRead = false;
 
   const draw = () => {
+    if (!mountEl.isConnected) return;
     const unreadNotifs = notifs.filter((n) => !n.is_read);
     const visibleNotifs = showRead ? notifs : unreadNotifs;
     // 확인으로 지울 수 없는 상시 안내(묵상순번 등 kind==='info')는 '모두 확인' 판정에서 제외
@@ -180,6 +182,10 @@ export async function renderNotificationsPanel(mountEl) {
       isPushSupported() &&
       Notification.permission === 'default' &&
       !(isIosDevice() && !isStandalonePwa());
+    const pushDenied =
+      isPushSupported() &&
+      Notification.permission === 'denied' &&
+      !(isIosDevice() && !isStandalonePwa());
     const iosNeedsInstall = isIosDevice() && !isStandalonePwa();
 
     mountEl.innerHTML = `
@@ -188,6 +194,13 @@ export async function renderNotificationsPanel(mountEl) {
           ? `<div class="alert alert-info row-between" style="flex-wrap:wrap;gap:8px;margin-bottom:10px;">
                <span>푸시 알림이 꺼져 있습니다. 새 공지·댓글·출석 알림을 받으려면 허용해 주세요.</span>
                <button type="button" class="btn btn-sm" id="btn-inline-enable-push">알림 허용하기</button>
+             </div>`
+          : ''
+      }
+      ${
+        pushDenied
+          ? `<div class="alert alert-info" style="margin-bottom:10px;">
+               브라우저에서 알림 권한이 <strong>차단</strong>되어 있습니다. 주소창 왼쪽 설정 아이콘 → 알림 → <strong>허용</strong>으로 변경하면 푸시 알림을 받을 수 있습니다.
              </div>`
           : ''
       }
@@ -401,30 +414,69 @@ export async function refreshNoticeUnreadBadgeQuietly(force = false) {
 }
 
 let pushPromptShownThisLoad = false;
+const PUSH_DISMISSED_KEY = 'teacher_note_push_prompt_dismissed_at';
+const PUSH_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+
+function isPushPromptDismissed() {
+  try {
+    const val = window.localStorage.getItem(PUSH_DISMISSED_KEY);
+    if (!val) return false;
+    if (val === 'never') return true;
+    const ts = Number(val);
+    return Number.isFinite(ts) && ts > 0 && Date.now() - ts < PUSH_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
+
+function setPushPromptDismissed(mode) {
+  try {
+    window.localStorage.setItem(PUSH_DISMISSED_KEY, mode === 'never' ? 'never' : String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
+
+function showNonBlockingPushBanner(html) {
+  if (isPushPromptDismissed()) return;
+  const host = document.querySelector('.app-main');
+  if (!host || host.querySelector('#push-nonblocking-banner')) return;
+  const banner = document.createElement('div');
+  banner.id = 'push-nonblocking-banner';
+  banner.className = 'alert alert-info row-between';
+  banner.style.cssText = 'flex-wrap:wrap;gap:8px;margin-bottom:10px;';
+  banner.innerHTML = `
+    <span style="flex:1;min-width:200px;">${html}</span>
+    <div class="row-gap">
+      <button type="button" class="btn btn-secondary btn-xs" id="btn-push-banner-never">다시 보지 않기</button>
+      <button type="button" class="btn btn-secondary btn-xs" id="btn-push-banner-close">닫기</button>
+    </div>
+  `;
+  host.prepend(banner);
+  banner.querySelector('#btn-push-banner-never')?.addEventListener('click', () => {
+    setPushPromptDismissed('never');
+    banner.remove();
+  });
+  banner.querySelector('#btn-push-banner-close')?.addEventListener('click', () => {
+    setPushPromptDismissed('later');
+    banner.remove();
+  });
+}
 
 /**
  * 접속 시(페이지 로드당 1회) 푸시 알림이 허용·구독되어 있지 않으면
- * 항상 안내 모달("알림을 허용할까요?")을 띄워 원탭으로 허용할 수 있게 유도한다.
- * (모바일/데스크톱 브라우저 보안상 자동 팝업은 사용자 클릭 후에만 native 권한창 호출 가능)
+ * 14일 쿨다운·다시 보지 않기를 존중하여 안내 모달 또는 비차단 배너를 표시한다.
  */
 export async function maybePromptPushOnEntry() {
   if (pushPromptShownThisLoad) return;
   pushPromptShownThisLoad = true;
+  if (isPushPromptDismissed()) return;
 
   if (isIosDevice() && !isStandalonePwa()) {
-    const modal = openModal(
-      '알림을 허용할까요?',
-      `
-        <p class="post-body" style="margin-top:0;">
-          새 공지·댓글·출석 미입력 알림을 받으려면 먼저 iPhone/iPad Safari 하단
-          <strong>공유 버튼 → 홈 화면에 추가</strong>로 앱을 설치한 뒤 실행해 주세요.
-        </p>
-        <div class="row-gap" style="margin-top:14px;justify-content:flex-end;">
-          <button type="button" class="btn btn-secondary" data-modal-close>확인</button>
-        </div>
-      `,
+    showNonBlockingPushBanner(
+      'iPhone/iPad Safari에서는 하단 <strong>공유 → 홈 화면에 추가</strong>로 앱을 설치한 뒤 열면 푸시 알림을 받을 수 있습니다.',
     );
-    return modal;
+    return;
   }
 
   if (!isPushSupported()) return;
@@ -436,34 +488,38 @@ export async function maybePromptPushOnEntry() {
   }
 
   if (perm === 'denied') {
-    openModal(
-      '알림이 차단되어 있습니다',
-      `
-        <p class="post-body" style="margin-top:0;">
-          현재 브라우저에서 알림 권한이 <strong>차단</strong>되어 있어 푸시 알림을 받을 수 없습니다.<br>
-          브라우저 사이트 설정(주소창 왼쪽 아이콘 → 알림 → <strong>허용</strong>)에서 직접 켜 주신 뒤 앱을 다시 열어 주세요.
-        </p>
-        <div class="row-gap" style="margin-top:14px;justify-content:flex-end;">
-          <button type="button" class="btn btn-secondary" data-modal-close>닫기</button>
-        </div>
-      `,
+    showNonBlockingPushBanner(
+      '브라우저에서 알림 권한이 <strong>차단</strong>되어 있습니다. 주소창 왼쪽 사이트 설정 → 알림 → <strong>허용</strong>으로 켜 주세요.',
     );
     return;
   }
 
   // perm === 'default' 또는 granted 이지만 아직 구독 미등록 상태
+  let handled = false;
   const modal = openModal(
     '알림을 허용할까요?',
     `
       <p class="post-body" style="margin-top:0;">
         새 공지사항, 내 게시글 댓글, 우리 분반 출석 미완료·결석 경고, 임원 푸시 알림을 바로 받아보시려면 아래 <strong>알림 허용하기</strong> 버튼을 눌러 주세요.
       </p>
-      <div class="row-gap" style="margin-top:14px;justify-content:flex-end;">
-        <button type="button" class="btn btn-secondary" data-modal-close>나중에</button>
-        <button type="button" class="btn" id="btn-entry-allow-push">알림 허용하기</button>
+      <div class="row-between" style="flex-wrap:wrap;gap:8px;margin-top:14px;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-entry-never-push">다시 보지 않기</button>
+        <div class="row-gap">
+          <button type="button" class="btn btn-secondary" data-modal-close>나중에</button>
+          <button type="button" class="btn" id="btn-entry-allow-push">알림 허용하기</button>
+        </div>
       </div>
     `,
   );
+  modal._onClose = () => {
+    if (!handled) setPushPromptDismissed('later');
+  };
+
+  modal.querySelector('#btn-entry-never-push')?.addEventListener('click', () => {
+    handled = true;
+    setPushPromptDismissed('never');
+    closeModal();
+  });
 
   modal.querySelector('#btn-entry-allow-push')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -471,6 +527,7 @@ export async function maybePromptPushOnEntry() {
     btn.textContent = '요청 중...';
     try {
       await enablePushNotifications(state.activeMember?.id || null);
+      handled = true;
       closeModal();
       showToast('푸시 알림이 허용되었습니다.', 'success');
       // 공지사항 탭에 있는 경우 상단 배너 즉시 정리

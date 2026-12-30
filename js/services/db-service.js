@@ -202,11 +202,14 @@ export async function upsertMember(payload, id = null) {
     assertNoError(error, '교사 정보 수정 실패');
     if (state.activeMember?.id === id && data) {
       state.activeMember = {
+        ...state.activeMember,
         id: data.id,
         display_name: data.display_name,
         class_name: data.class_name || '',
         team_name: data.team_name || '',
         position: data.position || '',
+        push_prefs: data.push_prefs ?? state.activeMember.push_prefs,
+        timetable: data.timetable ?? state.activeMember.timetable,
       };
       storage.setJson(STORAGE_KEYS.ACTIVE_MEMBER, state.activeMember);
     }
@@ -242,6 +245,32 @@ export async function hardDeleteMember(id) {
   const { error } = await sb.from('teacher_members').delete().eq('id', id);
   assertNoError(error, '교사 영구 삭제 실패');
   await loadDirectories();
+}
+
+async function batchUpsertRows(table, items, label) {
+  const sb = reqClient();
+  const inserts = items.filter((r) => !r.id).map((r) => r.payload);
+  const updates = items.filter((r) => Boolean(r.id));
+
+  for (let i = 0; i < inserts.length; i += 100) {
+    const chunk = inserts.slice(i, i + 100);
+    const { error } = await sb.from(table).insert(chunk);
+    assertNoError(error, `${label} 일괄 등록 실패`);
+  }
+
+  for (let i = 0; i < updates.length; i += 10) {
+    const chunk = updates.slice(i, i + 10);
+    await Promise.all(
+      chunk.map(async (r) => {
+        const { error } = await sb.from(table).update(r.payload).eq('id', r.id);
+        assertNoError(error, `${label} 일괄 수정 실패`);
+      }),
+    );
+  }
+}
+
+export async function upsertMembersBatch(items) {
+  await batchUpsertRows('teacher_members', items, '교사');
 }
 
 export async function loadArchivedMembers() {
@@ -332,6 +361,10 @@ export async function hardDeleteStudent(id) {
   const { error } = await sb.from('teacher_students').delete().eq('id', id);
   assertNoError(error, '학생 영구 삭제 실패');
   await loadDirectories();
+}
+
+export async function upsertStudentsBatch(items) {
+  await batchUpsertRows('teacher_students', items, '학생');
 }
 
 export async function loadGraduatedStudents() {

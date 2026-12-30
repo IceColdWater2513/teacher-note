@@ -6,6 +6,7 @@ import {
   hardDeleteMember,
   hardDeleteStudent,
   loadArchivedMembers,
+  loadDirectories,
   loadGraduatedStudents,
   restoreArchivedMember,
   restoreGraduatedStudent,
@@ -461,16 +462,18 @@ async function openPastArchiveModal() {
 function openYearRolloverWizard(currentYear, nextYear, onDone) {
   const expectedPhrase = `${nextYear}년 전환`;
 
-  // 학생별 기본 액션 계산
-  const plan = state.students.map((s) => {
-    if (s.grade === '고3') {
-      return { student: s, action: 'graduate', nextGrade: '졸업' };
-    }
-    if (NEXT_GRADE_MAP[s.grade]) {
-      return { student: s, action: 'promote', nextGrade: NEXT_GRADE_MAP[s.grade] };
-    }
-    return { student: s, action: 'keep', nextGrade: s.grade || '기타' };
-  });
+  const buildPlan = (students) =>
+    (students || []).map((s) => {
+      if (s.grade === '고3') {
+        return { student: s, action: 'graduate', nextGrade: '졸업' };
+      }
+      if (NEXT_GRADE_MAP[s.grade]) {
+        return { student: s, action: 'promote', nextGrade: NEXT_GRADE_MAP[s.grade] };
+      }
+      return { student: s, action: 'keep', nextGrade: s.grade || '기타' };
+    });
+
+  let plan = buildPlan(state.students);
 
   let step = 1;
   let resetClasses = false;
@@ -544,9 +547,19 @@ function openYearRolloverWizard(currentYear, nextYear, onDone) {
       phraseInp?.addEventListener('input', () => {
         nextBtn.disabled = phraseInp.value.trim() !== expectedPhrase;
       });
-      nextBtn?.addEventListener('click', () => {
-        step = 2;
-        drawStep();
+      nextBtn?.addEventListener('click', async () => {
+        nextBtn.disabled = true;
+        nextBtn.textContent = '최신 명단 조회 중...';
+        try {
+          await loadDirectories();
+          plan = buildPlan(state.students);
+          step = 2;
+          drawStep();
+        } catch (err) {
+          showToast(err.message || '학생 명단 조회 실패', 'error');
+          nextBtn.disabled = false;
+          nextBtn.textContent = '다음 (진급·졸업 미리보기)';
+        }
       });
       return;
     }
@@ -554,7 +567,7 @@ function openYearRolloverWizard(currentYear, nextYear, onDone) {
     // Step 2: 학생별 진급/졸업 미리보기 & 실행
     bodyEl.innerHTML = `
       <div class="alert alert-warning">
-        졸업 보관 <strong>${gradCnt}명</strong> · 진급 <strong>${promCnt}명</strong> · 학년 유지 <strong>${keepCnt}명</strong>
+        졸업 보관 <strong id="wiz-grad-cnt">${gradCnt}명</strong> · 진급 <strong id="wiz-prom-cnt">${promCnt}명</strong> · 학년 유지 <strong id="wiz-keep-cnt">${keepCnt}명</strong>
       </div>
 
       <div class="card" style="margin-bottom:10px;">
@@ -609,6 +622,18 @@ function openYearRolloverWizard(currentYear, nextYear, onDone) {
     bodyEl.querySelector('#wiz-seed-cal')?.addEventListener('change', (e) => {
       seedCalendar = e.target.checked;
     });
+    const updateSummaryCounts = () => {
+      const g = plan.filter((p) => p.action === 'graduate').length;
+      const pr = plan.filter((p) => p.action === 'promote').length;
+      const k = plan.filter((p) => p.action === 'keep').length;
+      const gEl = bodyEl.querySelector('#wiz-grad-cnt');
+      const pEl = bodyEl.querySelector('#wiz-prom-cnt');
+      const kEl = bodyEl.querySelector('#wiz-keep-cnt');
+      if (gEl) gEl.textContent = `${g}명`;
+      if (pEl) pEl.textContent = `${pr}명`;
+      if (kEl) kEl.textContent = `${k}명`;
+    };
+
     bodyEl.querySelectorAll('[data-wiz-idx]').forEach((sel) => {
       sel.addEventListener('change', () => {
         const idx = Number(sel.dataset.wizIdx);
@@ -623,7 +648,7 @@ function openYearRolloverWizard(currentYear, nextYear, onDone) {
           plan[idx].action = 'promote';
           plan[idx].nextGrade = v.slice(8);
         }
-        drawStep();
+        updateSummaryCounts();
       });
     });
 
@@ -633,9 +658,11 @@ function openYearRolloverWizard(currentYear, nextYear, onDone) {
     });
 
     bodyEl.querySelector('#wiz-exec')?.addEventListener('click', async (e) => {
+      const gCnt = plan.filter((p) => p.action === 'graduate').length;
+      const pCnt = plan.filter((p) => p.action === 'promote').length;
       if (
         !window.confirm(
-          `[최종 확인] 정말로 ${currentYear}년 → ${nextYear}년 새 학년 전환을 실행할까요?\n(졸업 ${gradCnt}명 · 진급 ${promCnt}명 · 기준 연도 ${nextYear}년 변경)`,
+          `[최종 확인] 정말로 ${currentYear}년 → ${nextYear}년 새 학년 전환을 실행할까요?\n(졸업 ${gCnt}명 · 진급 ${pCnt}명 · 기준 연도 ${nextYear}년 변경)`,
         )
       ) {
         return;

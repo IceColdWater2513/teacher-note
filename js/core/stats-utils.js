@@ -1,5 +1,5 @@
 // 학생/교사 출석부 & 성경읽기표 통계 및 2주 연속 결석 경고 계산 모듈
-import { addDays, getTodayStr } from './date-utils.js';
+import { addDays, getKstNow, getTodayStr } from './date-utils.js';
 
 export const STUDENT_SESSIONS = [
   { key: 'sat_status', label: '토요교제' },
@@ -258,7 +258,7 @@ export function isRateConfigDefault(config, mode = 'student') {
 }
 
 export function getElapsedDaysInYear(year) {
-  const yr = Number(year) || 2027;
+  const yr = Number(year) || getKstNow().getUTCFullYear();
   const today = getTodayStr();
   const start = `${yr}-01-01`;
   const end = `${yr}-12-31`;

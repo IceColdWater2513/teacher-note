@@ -173,8 +173,8 @@ export const THEMES = [
     vars: {
       '--color-bg': '#fff1e6', '--color-surface': '#ffffff', '--color-surface-solid': '#ffffff', '--color-surface-sub': '#ffedd5',
       '--color-border': '#fed7aa', '--color-border-strong': '#ea580c', '--color-text': '#431407', '--color-text-muted': '#9a3412',
-      '--color-primary': '#f97316', '--color-primary-hover': '#ea580c', '--color-primary-fg': '#ffffff', '--color-accent': '#0284c7',
-      '--color-header-bg': '#fb923c', '--color-header-fg': '#ffffff',
+      '--color-primary': '#c2410c', '--color-primary-hover': '#9a3412', '--color-primary-fg': '#ffffff', '--color-accent': '#0284c7',
+      '--color-header-bg': '#c2410c', '--color-header-fg': '#ffffff',
       '--bg-pattern': 'radial-gradient(rgba(251,146,60,0.2) 2px, transparent 2px)', '--bg-size': '22px 22px',
       '--radius': '20px', '--btn-radius': '14px', '--chip-radius': '999px', '--border-w': '1px', '--border-style': 'solid',
       '--card-shadow': 'inset -2px -2px 6px rgba(234,88,12,0.12), inset 2px 2px 6px rgba(255,255,255,0.9), 0 6px 14px rgba(234,88,12,0.12)', '--btn-shadow': '0 3px 0 #c2410c',
@@ -271,9 +271,9 @@ export const THEMES = [
     kicker: 'BLUE WAVE CLUB', mascot: MASCOTS.whale, classes: '',
     tileBg: '#e0f2fe', tilePattern: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='20'%3E%3Cpath d='M0 10Q10 2 20 10T40 10' stroke='%230284c7' stroke-opacity='0.22' stroke-width='2' fill='none'/%3E%3C/svg%3E")`, tileSize: '40px 20px', tileFg: '#0c4a6e',
     vars: {
-      '--color-bg': '#e0f2fe', '--color-surface': '#ffffff', '--color-surface-solid': '#ffffff', '--color-surface-sub': '#bae6fd',
+      '--color-bg': '#e0f2fe', '--color-surface': '#ffffff', '--color-surface-solid': '#ffffff', '--color-surface-sub': '#e0f2fe',
       '--color-border': '#38bdf8', '--color-border-strong': '#0369a1', '--color-text': '#0c4a6e', '--color-text-muted': '#0369a1',
-      '--color-primary': '#0284c7', '--color-primary-hover': '#0369a1', '--color-primary-fg': '#ffffff', '--color-accent': '#0d9488',
+      '--color-primary': '#0369a1', '--color-primary-hover': '#075985', '--color-primary-fg': '#ffffff', '--color-accent': '#0d9488',
       '--color-header-bg': '#0369a1', '--color-header-fg': '#f0f9ff',
       '--bg-pattern': `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32'%3E%3Cpath d='M0 16Q16 4 32 16T64 16' stroke='%230284c7' stroke-opacity='0.13' stroke-width='2' fill='none'/%3E%3C/svg%3E")`, '--bg-size': '64px 32px',
       '--radius': '14px', '--btn-radius': '999px', '--chip-radius': '999px', '--border-w': '1.5px', '--border-style': 'solid',
@@ -358,7 +358,7 @@ export const THEMES = [
     vars: {
       '--color-bg': '#fefce8', '--color-surface': '#ffffff', '--color-surface-solid': '#ffffff', '--color-surface-sub': '#fef08a',
       '--color-border': '#eab308', '--color-border-strong': '#0d9488', '--color-text': '#1e293b', '--color-text-muted': '#475569',
-      '--color-primary': '#0d9488', '--color-primary-hover': '#0f766e', '--color-primary-fg': '#ffffff', '--color-accent': '#ca8a04',
+      '--color-primary': '#0f766e', '--color-primary-hover': '#115e59', '--color-primary-fg': '#ffffff', '--color-accent': '#ca8a04',
       '--color-header-bg': '#facc15', '--color-header-fg': '#422006',
       '--bg-pattern': `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Ccircle cx='14' cy='16' r='5' fill='none' stroke='%23eab308' stroke-opacity='0.24' stroke-width='1.5'/%3E%3Ccircle cx='44' cy='40' r='8' fill='none' stroke='%2314b8a6' stroke-opacity='0.2' stroke-width='1.5'/%3E%3Ccircle cx='46' cy='14' r='3' fill='%23fde047' fill-opacity='0.4'/%3E%3C/svg%3E")`, '--bg-size': '60px 60px',
       '--radius': '14px', '--btn-radius': '999px', '--chip-radius': '999px', '--border-w': '2px', '--border-style': 'solid',

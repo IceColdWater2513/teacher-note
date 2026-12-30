@@ -6,6 +6,7 @@ import {
   computeEntityAttendanceStats,
   computeSimpleRates,
   createDefaultRateConfig,
+  getElapsedDaysInYear,
   isRateConfigDefault,
 } from '../core/stats-utils.js';
 import { openRateConfigModal, renderSimpleRateBarHtml } from './rate-filter-modal.js';
@@ -34,7 +35,14 @@ import { renderPostContentHtml } from './rich-editor.js';
 import { bindTimetableSection, renderTimetableSectionHtml } from './timetable-widget.js';
 
 const GRADES = ['중1', '중2', '중3', '고1', '고2', '고3', '기타'];
-const savedFilter = { search: '', classFilter: null, gradeFilter: 'ALL' };
+const savedFilterByMember = new Map();
+function getSavedFilter() {
+  const key = state.activeMember?.id || '_anon';
+  if (!savedFilterByMember.has(key)) {
+    savedFilterByMember.set(key, { search: '', classFilter: null, gradeFilter: 'ALL' });
+  }
+  return savedFilterByMember.get(key);
+}
 
 export async function renderStudentsView(container, params) {
   container.innerHTML = `<div class="card"><p class="card-desc">학생 정보를 불러오는 중...</p></div>`;
@@ -68,18 +76,13 @@ export async function renderStudentsView(container, params) {
     state.membersById.get(state.activeMember?.id)?.class_name ||
     '';
 
+  const savedFilter = getSavedFilter();
   let selectedId = params.get('id') || '';
   let search = savedFilter.search || '';
   let classFilter = params.get('class') || savedFilter.classFilter || myClass || 'ALL';
   let gradeFilter = savedFilter.gradeFilter || 'ALL';
 
-  const today = getTodayStr();
-  const yrStartStr = `${activeYr}-01-01`;
-  const yrEndStr = `${activeYr}-12-31`;
-  const clampedToday = today < yrStartStr ? yrStartStr : today > yrEndStr ? yrEndStr : today;
-  const start2027 = new Date(yrStartStr + 'T00:00:00Z');
-  const nowD = new Date(clampedToday + 'T00:00:00Z');
-  const elapsedDays = Math.max(1, Math.floor((nowD - start2027) / 86400000) + 1);
+  const elapsedDays = getElapsedDaysInYear(activeYr);
 
   const render = () => {
     if (selectedId) {
@@ -124,10 +127,12 @@ export async function renderStudentsView(container, params) {
       </section>
     `;
 
+    let searchTimer = null;
     container.querySelector('#st-search')?.addEventListener('input', (e) => {
       search = e.target.value;
       savedFilter.search = search;
-      renderList();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => renderList(), 150);
     });
     container.querySelector('#st-class')?.addEventListener('change', (e) => {
       classFilter = e.target.value;

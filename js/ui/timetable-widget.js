@@ -120,19 +120,57 @@ export function renderTimetableSectionHtml(rawEntries, ownerLabel = '') {
     hoursHtml.push(`<div class="tt-hour-label" style="height:${HOUR_PX}px;">${formatHourLabel(h)}</div>`);
   }
 
+  const layoutDayItems = (items) => {
+    const sorted = [...items]
+      .map((e) => ({ entry: e, s: timeToMinutes(e.start), end: timeToMinutes(e.end) }))
+      .sort((a, b) => a.s - b.s || b.end - a.end);
+
+    const clusters = [];
+    let curCluster = null;
+    for (const item of sorted) {
+      if (!curCluster || item.s >= curCluster.maxEnd) {
+        curCluster = { items: [item], maxEnd: item.end };
+        clusters.push(curCluster);
+      } else {
+        curCluster.items.push(item);
+        if (item.end > curCluster.maxEnd) curCluster.maxEnd = item.end;
+      }
+    }
+
+    const laidOut = [];
+    for (const cluster of clusters) {
+      const laneEnds = [];
+      for (const item of cluster.items) {
+        let laneIdx = laneEnds.findIndex((endMin) => endMin <= item.s);
+        if (laneIdx === -1) {
+          laneIdx = laneEnds.length;
+          laneEnds.push(item.end);
+        } else {
+          laneEnds[laneIdx] = item.end;
+        }
+        item.laneIdx = laneIdx;
+      }
+      const laneCount = Math.max(1, laneEnds.length);
+      for (const item of cluster.items) {
+        laidOut.push({ ...item, laneCount });
+      }
+    }
+    return laidOut;
+  };
+
   const dayColsHtml = cols
     .map((day) => {
-      const dayItems = entries.filter((e) => e.day === day.key);
+      const dayItems = layoutDayItems(entries.filter((e) => e.day === day.key));
       const gridLines = Array.from({ length: totalHours })
         .map(() => `<div class="tt-hour-line" style="height:${HOUR_PX}px;"></div>`)
         .join('');
       const blocksHtml = dayItems
-        .map((e) => {
-          const s = timeToMinutes(e.start);
-          const end = timeToMinutes(e.end);
+        .map(({ entry: e, s, end, laneIdx, laneCount }) => {
           const top = ((s - startHour * 60) / 60) * HOUR_PX;
           const height = Math.max(22, ((end - s) / 60) * HOUR_PX);
           const bg = /^#[0-9a-fA-F]{6}$/.test(e.color || '') ? e.color : '#2563eb';
+          const leftPct = (laneIdx * 100) / laneCount;
+          const widthPct = 100 / laneCount;
           const tip = `${e.title} (${e.start}~${e.end})${e.place ? ` · ${e.place}` : ''}`;
           return `
             <button
@@ -140,7 +178,7 @@ export function renderTimetableSectionHtml(rawEntries, ownerLabel = '') {
               class="tt-block"
               data-tt-edit="${escapeHtml(e.id)}"
               title="${escapeHtml(tip)}"
-              style="top:${top}px;height:${height}px;background:${bg};"
+              style="top:${top}px;height:${height}px;left:${leftPct}%;width:${widthPct}%;right:auto;background:${bg};box-sizing:border-box;${laneCount > 1 ? 'border-right:1px solid rgba(255,255,255,0.45);' : ''}"
             >
               <span class="tt-block-title">${escapeHtml(e.title)}</span>
               ${height >= 36 ? `<span class="tt-block-sub">${escapeHtml(e.start)}~${escapeHtml(e.end)}</span>` : ''}

@@ -1,6 +1,6 @@
 import { state } from '../core/state.js';
 import { addDays, getTodayStr, getWeekSundayForDate } from '../core/date-utils.js';
-import { computeBibleStatsForStudent } from '../core/stats-utils.js';
+import { computeBibleStatsForStudent, getElapsedDaysInYear } from '../core/stats-utils.js';
 import { loadAllBibleReading, setBibleReading } from '../services/db-service.js';
 import { escapeHtml, showToast } from './components.js';
 
@@ -85,9 +85,11 @@ export async function renderBibleView(container, params) {
       selectedClass = e.target.value;
       renderBody();
     });
+    let searchTimer = null;
     container.querySelector('#b-search')?.addEventListener('input', (e) => {
       search = e.target.value;
-      renderBody();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => renderBody(), 150);
     });
 
     renderBody();
@@ -128,14 +130,8 @@ export async function renderBibleView(container, params) {
       return true;
     });
 
-    // 전체 통계 분모: 기준 연도 1월 1일 ~ 오늘까지 경과 일수 (최소 1일)
-    const today = getTodayStr();
-    const yrStartStr = `${activeYr}-01-01`;
-    const yrEndStr = `${activeYr}-12-31`;
-    const clampedToday = today < yrStartStr ? yrStartStr : today > yrEndStr ? yrEndStr : today;
-    const startYearDate = new Date(yrStartStr + 'T00:00:00Z');
-    const nowD = new Date(clampedToday + 'T00:00:00Z');
-    const elapsedDays = Math.max(1, Math.floor((nowD - startYearDate) / 86400000) + 1);
+    // 전체 통계 분모: 기준 연도 1월 1일 ~ 오늘까지 경과 일수 (단일 함수 사용)
+    const elapsedDays = getElapsedDaysInYear(activeYr);
 
     const bodyEl = container.querySelector('#bible-body');
     if (!bodyEl) return;
@@ -288,7 +284,8 @@ export async function renderBibleView(container, params) {
                     const cs = classSummary.get(c);
                     if (!cs || cs.students === 0) return '';
                     const avg = (cs.reads / cs.students).toFixed(1);
-                    const pct = Math.round((cs.reads / (cs.students * elapsedDays)) * 100);
+                    const denom = Math.max(1, cs.students * elapsedDays);
+                    const pct = elapsedDays > 0 ? Math.round((cs.reads / denom) * 100) : 0;
                     return `<tr><td><strong>${escapeHtml(c)}</strong></td><td>${cs.students}명</td><td>${cs.reads}회</td><td>${avg}일</td><td>${pct}%</td></tr>`;
                   })
                   .join('')}

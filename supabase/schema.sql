@@ -50,6 +50,10 @@ create table if not exists public.teacher_members (
   bio text not null default '',                 -- 자기소개
   role_hint text not null default 'teacher' check (role_hint in ('teacher', 'admin')),
   sort_order integer not null default 100,
+  push_prefs jsonb not null default '{}'::jsonb,
+  timetable jsonb not null default '[]'::jsonb,
+  archived_reason text,
+  archived_at timestamptz,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -62,6 +66,35 @@ create trigger trg_teacher_members_updated_at
 
 create index if not exists idx_teacher_members_active_sort
   on public.teacher_members (is_active, sort_order, display_name);
+
+-- 교사 개인 4자리 PIN 해시 (service_role 전용, 클라이언트 직접 접근 차단)
+create table if not exists public.teacher_member_pins (
+  member_id uuid primary key references public.teacher_members(id) on delete cascade,
+  pin_hash text not null,
+  pin_salt text not null,
+  is_default_pin boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_member_pins_updated_at on public.teacher_member_pins;
+create trigger trg_teacher_member_pins_updated_at
+  before update on public.teacher_member_pins
+  for each row execute function public.teacher_set_updated_at();
+
+-- 앱 전역 설정 (기준 연도, 상단 제목, 참빛모임 요일 등)
+create table if not exists public.teacher_app_settings (
+  id text primary key default 'default',
+  active_year integer not null default 2027,
+  site_title text not null default '2027 중고등부 교사수첩',
+  chambit_meeting_days jsonb not null default '{}'::jsonb,
+  updated_by_member_id uuid references public.teacher_members(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists trg_teacher_app_settings_updated_at on public.teacher_app_settings;
+create trigger trg_teacher_app_settings_updated_at
+  before update on public.teacher_app_settings
+  for each row execute function public.teacher_set_updated_at();
 
 -- [임원 전용] 교사 특이사항 (별도 테이블로 일반 교사 API 접근 원천 차단)
 create table if not exists public.teacher_member_private_notes (
@@ -112,6 +145,10 @@ create table if not exists public.teacher_students (
   likes text not null default '',
   dislikes text not null default '',
   special_note text not null default '',
+  graduated_year integer,
+  timetable jsonb not null default '[]'::jsonb,
+  archived_reason text,
+  archived_at timestamptz,
   is_active boolean not null default true,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -183,6 +220,8 @@ create table if not exists public.teacher_bible_reading (
   read_date date not null,
   week_sunday date not null,
   is_read boolean not null default true,
+  talent_settled boolean not null default false,
+  talent_settled_at timestamptz,
   checked_by_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -293,12 +332,16 @@ create trigger trg_teacher_staff_fines_updated_at
 create table if not exists public.teacher_student_visitations (
   id uuid primary key default gen_random_uuid(),
   student_id uuid not null references public.teacher_students(id) on delete cascade,
+  student_ids uuid[] not null default '{}',
+  visit_type text not null default 'visitation' check (visit_type in ('visitation', 'retreat')),
   visit_date date not null,
   content text not null default '',
   photo_path text not null default '',
+  photo_paths text[] not null default '{}',
   author_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_student_visitations_photo_paths_max3 check (cardinality(photo_paths) <= 3)
 );
 
 drop trigger if exists trg_teacher_student_visitations_updated_at on public.teacher_student_visitations;
@@ -313,12 +356,16 @@ create index if not exists idx_teacher_student_visitations_date
 create table if not exists public.teacher_staff_visitations (
   id uuid primary key default gen_random_uuid(),
   target_member_id uuid not null references public.teacher_members(id) on delete cascade,
+  target_member_ids uuid[] not null default '{}',
+  visit_type text not null default 'visitation' check (visit_type in ('visitation', 'retreat')),
   visit_date date not null,
   content text not null default '',
   photo_path text not null default '',
+  photo_paths text[] not null default '{}',
   author_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_staff_visitations_photo_paths_max3 check (cardinality(photo_paths) <= 3)
 );
 
 drop trigger if exists trg_teacher_staff_visitations_updated_at on public.teacher_staff_visitations;
@@ -342,9 +389,11 @@ create table if not exists public.teacher_evangelism (
   event_date date not null,
   content text not null default '',
   photo_path text not null default '',
+  photo_paths text[] not null default '{}',
   author_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  constraint chk_teacher_evangelism_photo_paths_max3 check (cardinality(photo_paths) <= 3),
   constraint chk_teacher_evangelism_inducer check (
     evangelizer_student_id is not null
     or evangelizer_member_id is not null
@@ -366,8 +415,10 @@ create table if not exists public.teacher_prayer_banners (
   title text not null,
   content text not null default '',
   photo_path text not null default '',
+  photo_paths text[] not null default '{}',
   updated_by_member_id uuid references public.teacher_members(id) on delete set null,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_prayer_banners_photo_paths_max3 check (cardinality(photo_paths) <= 3)
 );
 
 drop trigger if exists trg_teacher_prayer_banners_updated_at on public.teacher_prayer_banners;
@@ -397,8 +448,10 @@ create table if not exists public.teacher_meditation_relay (
   post_date date not null,
   content text not null default '',
   photo_path text not null default '',
+  photo_paths text[] not null default '{}',
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_meditation_relay_photo_paths_max3 check (cardinality(photo_paths) <= 3)
 );
 
 drop trigger if exists trg_teacher_meditation_relay_updated_at on public.teacher_meditation_relay;
@@ -438,13 +491,16 @@ create table if not exists public.teacher_calendar_events (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   event_date date not null,
+  end_date date,
   event_time text not null default '',          -- 예: '08:20', '13:20', '14:30', '21:00'
-  tag text not null check (tag in ('church', 'youth', 'teacher_meeting', 'sat_fellowship', 'class_event')),
+  tag text not null check (tag in ('church', 'youth', 'teacher_meeting', 'sat_fellowship', 'class_event', 'lesson')),
   memo text not null default '',
+  sort_order integer,
   is_default_recurring boolean not null default false,
   author_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_calendar_end_date check (end_date is null or end_date >= event_date)
 );
 
 drop trigger if exists trg_teacher_calendar_events_updated_at on public.teacher_calendar_events;
@@ -475,13 +531,15 @@ create table if not exists public.teacher_notices (
   title text not null,
   content text not null default '',
   photo_path text not null default '',
+  photo_paths text[] not null default '{}',
   attachment_path text not null default '',
   attachment_name text not null default '',
   is_pinned boolean not null default false,
   pin_order integer not null default 0,
   author_member_id uuid references public.teacher_members(id) on delete set null,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint chk_teacher_notices_photo_paths_max3 check (cardinality(photo_paths) <= 3)
 );
 
 drop trigger if exists trg_teacher_notices_updated_at on public.teacher_notices;
@@ -532,7 +590,10 @@ create table if not exists public.teacher_notifications (
     'new_student_prayer',
     'new_prayer_banner',
     'new_meditation',
-    'new_comment'
+    'new_comment',
+    'student_absent_warning',
+    'staff_absent_warning',
+    'meditation_turn'
   )),
   title text not null,
   body text not null default '',
@@ -578,6 +639,29 @@ create trigger trg_teacher_push_subs_updated_at
 
 create index if not exists idx_teacher_push_subs_member
   on public.teacher_push_subs (member_id);
+
+-- 게시글/댓글 공용 이모티콘 공감 (리액션 8종)
+create table if not exists public.teacher_reactions (
+  id uuid primary key default gen_random_uuid(),
+  target_type text not null check (target_type in (
+    'notice', 'student_visitation', 'staff_visitation', 'evangelism',
+    'prayer_banner', 'student_prayer', 'meditation_relay', 'comment'
+  )),
+  target_id text not null,
+  parent_post_type text not null default '',
+  parent_post_id text not null default '',
+  reaction_key text not null check (reaction_key in (
+    'heart', 'thumbs_up', 'pray', 'sad', 'laugh', 'surprised', 'fire', 'angry'
+  )),
+  member_id uuid not null references public.teacher_members(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (target_type, target_id, reaction_key, member_id)
+);
+
+create index if not exists idx_teacher_reactions_target
+  on public.teacher_reactions (target_type, target_id);
+create index if not exists idx_teacher_reactions_parent
+  on public.teacher_reactions (parent_post_type, parent_post_id);
 
 -- =====================================================================
 -- 5. SECURITY DEFINER 헬퍼 함수 (RLS 무한 재귀 42P17 방지)
@@ -647,6 +731,35 @@ drop trigger if exists trg_teacher_notices_guard_pin on public.teacher_notices;
 create trigger trg_teacher_notices_guard_pin
   before insert or update on public.teacher_notices
   for each row execute function public.teacher_guard_notice_pin();
+
+-- 교사 role_hint 변조 차단 트리거 (임원만 변경 가능)
+create or replace function public.teacher_guard_member_role_hint()
+returns trigger
+language plpgsql
+security definer
+set search_path = 'public'
+as $$
+begin
+  if auth.uid() is null then
+    return new;
+  end if;
+
+  if not public.is_teacher_admin() then
+    if tg_op = 'INSERT' then
+      new.role_hint := 'teacher';
+    elsif tg_op = 'UPDATE' and new.role_hint is distinct from old.role_hint then
+      raise exception '임원 권한(role_hint)은 임원 교사만 변경할 수 있습니다.' using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_teacher_members_guard_role_hint on public.teacher_members;
+create trigger trg_teacher_members_guard_role_hint
+  before insert or update on public.teacher_members
+  for each row execute function public.teacher_guard_member_role_hint();
 
 -- =====================================================================
 -- 6. 푸시 구독 등록/해제 RPC (role 서버 강제 + member_id 검증)
@@ -834,15 +947,31 @@ create policy teacher_student_attendance_insert on public.teacher_student_attend
   for insert to authenticated with check (public.is_teacher());
 drop policy if exists teacher_student_attendance_update on public.teacher_student_attendance;
 create policy teacher_student_attendance_update on public.teacher_student_attendance
-  for update to authenticated using (public.is_teacher()) with check (public.is_teacher());
+  for update to authenticated
+  using (public.is_teacher() and (coalesce(talent_settled, false) = false or public.is_teacher_admin()))
+  with check (public.is_teacher() and (coalesce(talent_settled, false) = false or public.is_teacher_admin()));
 drop policy if exists teacher_student_attendance_delete on public.teacher_student_attendance;
 create policy teacher_student_attendance_delete on public.teacher_student_attendance
-  for delete to authenticated using (public.is_teacher_admin());
+  for delete to authenticated using (public.is_teacher() and coalesce(talent_settled, false) = false);
 
--- 성경읽기표: 전체 교사 CRUD
+-- 성경읽기표: 전체 교사 CRUD (정산 완료 행은 임원만 수정/삭제)
 drop policy if exists teacher_bible_reading_all on public.teacher_bible_reading;
-create policy teacher_bible_reading_all on public.teacher_bible_reading
-  for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+drop policy if exists teacher_bible_reading_select on public.teacher_bible_reading;
+create policy teacher_bible_reading_select on public.teacher_bible_reading
+  for select to authenticated using (public.is_teacher());
+drop policy if exists teacher_bible_reading_insert on public.teacher_bible_reading;
+create policy teacher_bible_reading_insert on public.teacher_bible_reading
+  for insert to authenticated
+  with check (public.is_teacher() and (coalesce(talent_settled, false) = false or public.is_teacher_admin()));
+drop policy if exists teacher_bible_reading_update on public.teacher_bible_reading;
+create policy teacher_bible_reading_update on public.teacher_bible_reading
+  for update to authenticated
+  using (public.is_teacher() and (coalesce(talent_settled, false) = false or public.is_teacher_admin()))
+  with check (public.is_teacher() and (coalesce(talent_settled, false) = false or public.is_teacher_admin()));
+drop policy if exists teacher_bible_reading_delete on public.teacher_bible_reading;
+create policy teacher_bible_reading_delete on public.teacher_bible_reading
+  for delete to authenticated
+  using (public.is_teacher() and (coalesce(talent_settled, false) = false or public.is_teacher_admin()));
 
 -- 게시글/공유 기록 테이블 (UI에서 본인 작성글 + 임원만 수정·삭제 허용)
 drop policy if exists teacher_student_visitations_all on public.teacher_student_visitations;
@@ -941,11 +1070,64 @@ create policy teacher_notifications_insert on public.teacher_notifications
 
 drop policy if exists teacher_notifications_delete_admin on public.teacher_notifications;
 create policy teacher_notifications_delete_admin on public.teacher_notifications
-  for delete to authenticated using (public.is_teacher_admin());
+  for delete to authenticated
+  using (public.is_teacher_admin() or (public.is_teacher() and event_type <> 'manual_push' and target_role <> 'admin'));
 
 drop policy if exists teacher_notification_reads_all on public.teacher_notification_reads;
 create policy teacher_notification_reads_all on public.teacher_notification_reads
   for all to authenticated using (public.is_teacher()) with check (public.is_teacher());
+
+-- 신규 테이블 RLS (teacher_member_pins, teacher_app_settings, teacher_reactions)
+alter table public.teacher_member_pins enable row level security;
+alter table public.teacher_app_settings enable row level security;
+alter table public.teacher_reactions enable row level security;
+
+drop policy if exists teacher_app_settings_select on public.teacher_app_settings;
+create policy teacher_app_settings_select on public.teacher_app_settings
+  for select to authenticated using (public.is_teacher());
+drop policy if exists teacher_app_settings_admin_write on public.teacher_app_settings;
+create policy teacher_app_settings_admin_write on public.teacher_app_settings
+  for all to authenticated using (public.is_teacher_admin()) with check (public.is_teacher_admin());
+
+drop policy if exists teacher_reactions_select on public.teacher_reactions;
+create policy teacher_reactions_select on public.teacher_reactions
+  for select to authenticated using (
+    case
+      when target_type = 'staff_visitation' then public.is_teacher_admin()
+      when target_type = 'comment' and parent_post_type = 'staff_visitation' then public.is_teacher_admin()
+      when target_type = 'comment' and exists (
+        select 1 from public.teacher_post_comments c
+        where c.id::text = teacher_reactions.target_id and c.post_type = 'staff_visitation'
+      ) then public.is_teacher_admin()
+      else public.is_teacher()
+    end
+  );
+drop policy if exists teacher_reactions_insert on public.teacher_reactions;
+create policy teacher_reactions_insert on public.teacher_reactions
+  for insert to authenticated with check (
+    case
+      when target_type = 'staff_visitation' then public.is_teacher_admin()
+      when target_type = 'comment' and parent_post_type = 'staff_visitation' then public.is_teacher_admin()
+      when target_type = 'comment' and exists (
+        select 1 from public.teacher_post_comments c
+        where c.id::text = teacher_reactions.target_id and c.post_type = 'staff_visitation'
+      ) then public.is_teacher_admin()
+      else public.is_teacher()
+    end
+  );
+drop policy if exists teacher_reactions_delete on public.teacher_reactions;
+create policy teacher_reactions_delete on public.teacher_reactions
+  for delete to authenticated using (
+    case
+      when target_type = 'staff_visitation' then public.is_teacher_admin()
+      when target_type = 'comment' and parent_post_type = 'staff_visitation' then public.is_teacher_admin()
+      when target_type = 'comment' and exists (
+        select 1 from public.teacher_post_comments c
+        where c.id::text = teacher_reactions.target_id and c.post_type = 'staff_visitation'
+      ) then public.is_teacher_admin()
+      else public.is_teacher()
+    end
+  );
 
 -- =====================================================================
 -- 9. SCHEMA / TABLE GRANT & REVOKE (anon 차단 + 42501 오류 방지)
@@ -977,10 +1159,15 @@ revoke all on table
   public.teacher_push_subs,
   public.teacher_post_comments,
   public.teacher_notifications,
-  public.teacher_notification_reads
+  public.teacher_notification_reads,
+  public.teacher_member_pins,
+  public.teacher_app_settings,
+  public.teacher_reactions
 from public, anon;
 
 grant select on table public.teacher_roles to authenticated;
+grant select, insert, delete on table public.teacher_reactions to authenticated;
+grant select, insert, update, delete on table public.teacher_app_settings to authenticated;
 
 grant select, insert, update, delete on table
   public.teacher_members,
@@ -1036,7 +1223,10 @@ grant all on table
   public.teacher_push_subs,
   public.teacher_post_comments,
   public.teacher_notifications,
-  public.teacher_notification_reads
+  public.teacher_notification_reads,
+  public.teacher_member_pins,
+  public.teacher_app_settings,
+  public.teacher_reactions
 to service_role;
 
 -- =====================================================================

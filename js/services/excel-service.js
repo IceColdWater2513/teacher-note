@@ -12,8 +12,8 @@ import {
   loadStaffFines,
   loadWeeklyLessons,
   saveWeeklyLesson,
-  upsertMember,
-  upsertStudent,
+  upsertMembersBatch,
+  upsertStudentsBatch,
 } from './db-service.js';
 
 const SHEETJS_CDN = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
@@ -822,14 +822,10 @@ export async function commitExcelImport(kind, validRows) {
   }
 
   if (kind === 'students') {
-    for (const r of validRows) {
-      await upsertStudent(r.payload, r.id || null);
-    }
+    await upsertStudentsBatch(validRows);
     await loadDirectories();
   } else if (kind === 'members') {
-    for (const r of validRows) {
-      await upsertMember(r.payload, r.id || null);
-    }
+    await upsertMembersBatch(validRows);
     await loadDirectories();
   } else if (kind === 'lessons') {
     for (const r of validRows) {

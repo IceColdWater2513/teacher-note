@@ -39,9 +39,11 @@ export function getCurrentWeekSunday() {
   return getWeekSundayForDate(getTodayStr());
 }
 
-// 지정 연도 전체 주일 목록 (기본: state.activeYear)
-export function getSundaysForYear(year = state.activeYear || 2027) {
-  const y = Number(year) || 2027;
+const getDefaultYear = () => state.activeYear || getKstNow().getUTCFullYear();
+
+// 지정 연도 전체 주일 목록 (기본: state.activeYear || 현재 KST 연도)
+export function getSundaysForYear(year = getDefaultYear()) {
+  const y = Number(year) || getKstNow().getUTCFullYear();
   const jan1 = new Date(Date.UTC(y, 0, 1));
   const offsetToSun = (7 - jan1.getUTCDay()) % 7;
   const firstSun = new Date(Date.UTC(y, 0, 1 + offsetToSun));
@@ -57,7 +59,7 @@ export function getSundaysForYear(year = state.activeYear || 2027) {
 
 // 하위 호환 별칭 (현재 기준 연도 state.activeYear의 전체 주일 반환)
 export function getSundays2027() {
-  return getSundaysForYear(state.activeYear || 2027);
+  return getSundaysForYear(getDefaultYear());
 }
 
 // 기준 연도 시작부터 '이미 지난 주일'까지 (출석 미입력 경고 검사 대상 주일)
@@ -65,7 +67,7 @@ export function getSundays2027() {
 // includeCurrent=true: 오늘이 주일이면 오늘까지 포함(s <= today) -> 출석표 매트릭스 조회용
 export function getElapsedSundays2027(includeCurrent = false) {
   const today = getTodayStr();
-  const all = getSundaysForYear(state.activeYear || 2027);
+  const all = getSundaysForYear(getDefaultYear());
   if (includeCurrent) {
     return all.filter((s) => s <= today);
   }

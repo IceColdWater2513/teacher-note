@@ -92,10 +92,12 @@ export async function renderTeachersView(container, params) {
       </section>
     `;
 
+    let searchTimer = null;
     container.querySelector('#tm-search')?.addEventListener('input', (e) => {
       search = e.target.value;
       savedFilter.search = search;
-      renderList();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => renderList(), 150);
     });
     container.querySelector('#tm-team')?.addEventListener('change', (e) => {
       teamFilter = e.target.value;

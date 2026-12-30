@@ -379,10 +379,11 @@ export function createRichEditor({
         return;
       }
       if (prop === 'fontSize') {
-        // fontSize='7' 임시 마커 후 정확한 px span으로 일괄 변환 (멀티라인·어절 전체 안전 적용)
+        // 기존 <font size="7"> 콘텐츠는 보존하고, 방금 생성된 마커만 정확한 px span으로 변환
+        const existingFonts = new Set(surface.querySelectorAll('font[size="7"]'));
         document.execCommand('styleWithCSS', false, false);
         document.execCommand('fontSize', false, '7');
-        const fonts = [...surface.querySelectorAll('font[size="7"]')];
+        const fonts = [...surface.querySelectorAll('font[size="7"]')].filter((f) => !existingFonts.has(f));
         for (const f of fonts) {
           const span = document.createElement('span');
           span.style.fontSize = value;
@@ -394,7 +395,8 @@ export function createRichEditor({
       }
     }
 
-    // 2. 커서만 있는 상태: 빈 span(\u200b) 삽입 후 이어서 타이핑할 수 있게 캐럿 유지
+    // 2. 커서만 있는 상태: 한글 IME 조합 중에는 \u200b 스팬 삽입을 건너뛰어 조합 깨짐 방지
+    if (isComposing) return;
     try {
       const span = document.createElement('span');
       span.style[prop] = value;
@@ -714,6 +716,7 @@ export function createRichEditor({
     }
   });
 
+  let isComposing = false;
   const onSelChange = () => {
     if (destroyed) return;
     saveSelection();
@@ -723,7 +726,13 @@ export function createRichEditor({
   surface.addEventListener('keyup', onSelChange);
   surface.addEventListener('mouseup', onSelChange);
   surface.addEventListener('touchend', onSelChange);
-  surface.addEventListener('compositionend', onSelChange);
+  surface.addEventListener('compositionstart', () => {
+    isComposing = true;
+  });
+  surface.addEventListener('compositionend', () => {
+    isComposing = false;
+    onSelChange();
+  });
 
   const onDocClick = (e) => {
     if (destroyed || !openPopover) return;

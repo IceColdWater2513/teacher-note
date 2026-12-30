@@ -320,7 +320,7 @@ export async function renderNoticesView(container, params = null) {
         const post = notices.find((x) => String(x.id) === String(pid));
         return {
           authorMemberId: post?.author_member_id || null,
-          targetUrl: '#notices',
+          targetUrl: `#notices?id=${encodeURIComponent(post?.id || pid)}`,
           label: `공지 "${post?.title || ''}"`,
         };
       },
@@ -599,7 +599,7 @@ function openNoticeModal(existing, nextTopPinOrder, onSaved) {
           eventType: 'new_notice',
           title: `[새 공지] ${title}`,
           body: (stripRichText(content) || '공지사항 탭에서 내용을 확인해 주세요.').slice(0, 120),
-          targetUrl: '#notices',
+          targetUrl: `#notices?id=${encodeURIComponent(post?.id || pid)}`,
           targetRole: 'all',
           refType: 'notice',
           refId: saved?.id || '',

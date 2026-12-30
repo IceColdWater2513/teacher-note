@@ -874,6 +874,7 @@ function openEvangModal(existing, onSaved) {
     } catch (err) {
       showToast(err.message, 'error');
       btn.disabled = false;
+      btn.textContent = '저장';
     }
   });
 }
@@ -1426,6 +1427,7 @@ function openMeditationModal(existing, onSaved) {
     } catch (err) {
       showToast(err.message, 'error');
       btn.disabled = false;
+      btn.textContent = '저장';
     }
   });
 }
