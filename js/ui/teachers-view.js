@@ -298,21 +298,14 @@ export async function renderTeachersView(container, params) {
       }
       if (
         !window.confirm(
-          `[1차 경고] ${m.display_name}T 정보를 삭제할까요?\n\n교사를 삭제하면 연결된 출석부·회비·지각비/벌금·교사 심방·묵상릴레이 기록이 모두 영구 삭제됩니다.`,
-        )
-      ) {
-        return;
-      }
-      if (
-        !window.confirm(
-          `[최종 확인] 정말로 ${m.display_name}T 및 연관 기록을 영구 삭제하시겠습니까?`,
+          `${m.display_name}T 정보를 명단에서 삭제할까요?\n\n정보는 즉시 영구 삭제되지 않고 [설정·알림 → 과거자료 보관함]으로 임시 이동됩니다. (복구/영구 삭제 가능)`,
         )
       ) {
         return;
       }
       try {
         await deleteMember(m.id);
-        showToast('교사 정보가 삭제되었습니다.', 'info');
+        showToast(`${m.display_name}T 정보가 과거자료 보관함으로 이동되었습니다.`, 'info');
         navigateTo('teachers', null, { kind: 'tab' });
       } catch (err) {
         showToast(err.message, 'error');

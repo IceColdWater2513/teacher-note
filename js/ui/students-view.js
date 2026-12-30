@@ -12,7 +12,6 @@ import {
   listTable,
   loadAllBibleReading,
   loadAllStudentAttendance,
-  loadGraduatedStudents,
   loadStudentById,
   restoreGraduatedStudent,
   upsertStudent,
@@ -102,7 +101,7 @@ export async function renderStudentsView(container, params) {
           <h2 class="card-title">학생 명단 (<span id="st-count">0</span>명)</h2>
           ${
             isAdmin()
-              ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-secondary btn-sm" id="btn-grad-archive">졸업생 보관함</button><button type="button" class="btn btn-sm" id="btn-add-student">학생 추가</button></div>`
+              ? `<div class="row-gap">${adminBadgeHtml()}<button type="button" class="btn btn-sm" id="btn-add-student">학생 추가</button></div>`
               : ''
           }
         </div>
@@ -140,64 +139,6 @@ export async function renderStudentsView(container, params) {
     });
     container.querySelector('#btn-add-student')?.addEventListener('click', () => {
       openStudentModal(null, () => renderStudentsView(container, new URLSearchParams()));
-    });
-    container.querySelector('#btn-grad-archive')?.addEventListener('click', async () => {
-      try {
-        const grads = await loadGraduatedStudents();
-        const modal = openModal(
-          `졸업생 보관함 (${grads.length}명 · 임원 전용)`,
-          grads.length === 0
-            ? `<p class="card-desc">졸업 보관 처리된 학생이 없습니다.</p>`
-            : `<p class="card-desc" style="margin-bottom:8px;">새 학년 전환 시 졸업 처리된 학생 목록입니다. 과거 심방·출석 기록을 열람하거나 필요 시 재학 명단으로 복구할 수 있습니다.</p>
-               <div class="item-list">
-                 ${grads
-                   .map(
-                     (g) => `
-                   <div class="list-row row-between">
-                     <div>
-                       <strong>${escapeHtml(g.name)}</strong>
-                       <span class="badge" style="margin-left:4px;">${g.graduated_year ? `${g.graduated_year}년 졸업` : '졸업/비활성'}</span>
-                       <span class="badge">${escapeHtml(g.class_name || '-')}</span>
-                       <div class="meta-line">${g.phone ? escapeHtml(g.phone) : '연락처 미등록'}${g.parents ? ` · 부모님: ${escapeHtml(g.parents)}` : ''}</div>
-                     </div>
-                     <div class="row-gap">
-                       <button type="button" class="btn btn-secondary btn-xs" data-grad-view="${g.id}">기록 보기</button>
-                       <button type="button" class="btn btn-xs" data-grad-restore="${g.id}" data-grad-name="${escapeHtml(g.name)}">재학 복구</button>
-                     </div>
-                   </div>
-                 `,
-                   )
-                   .join('')}
-               </div>`,
-        );
-        const gradMap = new Map(grads.map((g) => [g.id, g]));
-        modal.querySelectorAll('[data-grad-view]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const g = gradMap.get(btn.dataset.gradView);
-            if (!g) return;
-            closeModal();
-            renderDetail(g);
-          });
-        });
-        modal.querySelectorAll('[data-grad-restore]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const gname = btn.dataset.gradName || '학생';
-            if (!window.confirm(`${gname} 학생을 재학 명단으로 복구할까요?`)) return;
-            btn.disabled = true;
-            try {
-              await restoreGraduatedStudent(btn.dataset.gradRestore);
-              closeModal();
-              showToast(`${gname} 학생이 재학 명단으로 복구되었습니다.`, 'success');
-              renderStudentsView(container, new URLSearchParams());
-            } catch (err) {
-              showToast(err.message, 'error');
-              btn.disabled = false;
-            }
-          });
-        });
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
     });
 
     renderList();
@@ -477,10 +418,10 @@ export async function renderStudentsView(container, params) {
       }
     });
     container.querySelector('#btn-st-del')?.addEventListener('click', async () => {
-      if (!window.confirm(`${st.name} 학생을 삭제할까요? 연결된 출석/심방 기록도 함께 삭제됩니다.`)) return;
+      if (!window.confirm(`${st.name} 학생을 명단에서 삭제할까요?\n\n정보는 즉시 영구 삭제되지 않고 [설정·알림 → 과거자료 보관함]으로 임시 이동됩니다. (복구/영구 삭제 가능)`)) return;
       try {
         await deleteStudent(st.id);
-        showToast('학생이 삭제되었습니다.', 'info');
+        showToast(`${st.name} 학생이 과거자료 보관함으로 이동되었습니다.`, 'info');
         navigateBackToList('students');
       } catch (err) {
         showToast(err.message, 'error');

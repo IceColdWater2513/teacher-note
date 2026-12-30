@@ -1,6 +1,14 @@
 import { state } from '../core/state.js';
+import { navigateTo } from '../core/router.js';
+import { formatKstDateTime } from '../core/date-utils.js';
 import {
   executeYearRollover,
+  hardDeleteMember,
+  hardDeleteStudent,
+  loadArchivedMembers,
+  loadGraduatedStudents,
+  restoreArchivedMember,
+  restoreGraduatedStudent,
   saveAppSettings,
 } from '../services/db-service.js';
 import {
@@ -99,7 +107,10 @@ export function renderSettingsExcelAndRollover(mountEl, { onReloadSettings }) {
           반드시 실행 전 전체 데이터를 엑셀로 백업해 두세요.
         </div>
         <div class="row-between" style="flex-wrap:wrap;gap:8px;">
-          <button type="button" class="btn btn-danger" id="btn-open-rollover">새 학년 전환 마법사 열기 (${activeYear} → ${nextYear})</button>
+          <div class="row-gap" style="flex-wrap:wrap;">
+            <button type="button" class="btn btn-danger" id="btn-open-rollover">새 학년 전환 마법사 열기 (${activeYear} → ${nextYear})</button>
+            <button type="button" class="btn btn-secondary" id="btn-open-archive">과거자료 보관함</button>
+          </div>
           <div class="row-gap">
             <label for="manual-year-sel" class="meta-line" style="margin:0;">기준 연도 수동 보기:</label>
             <select id="manual-year-sel" style="min-height:32px;padding:4px 8px;border:1px solid var(--color-border);">
@@ -168,6 +179,10 @@ export function renderSettingsExcelAndRollover(mountEl, { onReloadSettings }) {
     } catch (err) {
       showToast(err.message, 'error', 4500);
     }
+  });
+
+  mountEl.querySelector('#btn-open-archive')?.addEventListener('click', () => {
+    openPastArchiveModal();
   });
 
   mountEl.querySelector('#btn-open-rollover')?.addEventListener('click', () => {
@@ -279,6 +294,168 @@ function openExcelPreviewModal(result, onDone) {
       btn.textContent = `DB 반영 (${validRows.length}건)`;
     }
   });
+}
+
+async function openPastArchiveModal() {
+  let filter = 'all'; // all | graduated | deleted_student | deleted_member
+  let archivedStudents = [];
+  let archivedMembers = [];
+
+  try {
+    [archivedStudents, archivedMembers] = await Promise.all([
+      loadGraduatedStudents(),
+      loadArchivedMembers(),
+    ]);
+  } catch (err) {
+    showToast(err.message || '과거자료 보관함 조회 실패', 'error');
+    return;
+  }
+
+  const gradStudents = archivedStudents.filter(
+    (s) => s.archived_reason === 'graduated' || (s.graduated_year && s.archived_reason !== 'deleted'),
+  );
+  const delStudents = archivedStudents.filter((s) => !gradStudents.includes(s));
+  const totalCount = archivedStudents.length + archivedMembers.length;
+
+  const modal = openModal(
+    `과거자료 보관함 (${totalCount}명 · 임원 전용)`,
+    `<div id="past-archive-mount"></div>`,
+  );
+
+  const mount = modal.querySelector('#past-archive-mount');
+
+  const draw = () => {
+    const items = [];
+    if (filter === 'all' || filter === 'graduated') {
+      for (const s of gradStudents) {
+        items.push({ kind: 'graduated', id: s.id, name: s.name, row: s, badge: s.graduated_year ? `${s.graduated_year}년 졸업` : '졸업', badgeCls: 'badge-warning' });
+      }
+    }
+    if (filter === 'all' || filter === 'deleted_student') {
+      for (const s of delStudents) {
+        items.push({ kind: 'deleted_student', id: s.id, name: s.name, row: s, badge: '삭제된 학생', badgeCls: 'badge-danger' });
+      }
+    }
+    if (filter === 'all' || filter === 'deleted_member') {
+      for (const m of archivedMembers) {
+        items.push({ kind: 'deleted_member', id: m.id, name: `${m.display_name}T`, row: m, badge: '삭제된 교사', badgeCls: 'badge-danger' });
+      }
+    }
+
+    mount.innerHTML = `
+      <p class="card-desc" style="margin-bottom:8px;">졸업생과 삭제한 학생·교사의 임시 보관소입니다. 전달·정리가 끝난 정보만 <strong>영구 삭제</strong>하세요.</p>
+      <div class="subtabs" style="margin-bottom:10px;">
+        <button type="button" class="subtab-btn ${filter === 'all' ? 'active' : ''}" data-arc-tab="all">전체 (${gradStudents.length + delStudents.length + archivedMembers.length})</button>
+        <button type="button" class="subtab-btn ${filter === 'graduated' ? 'active' : ''}" data-arc-tab="graduated">졸업생 (${gradStudents.length})</button>
+        <button type="button" class="subtab-btn ${filter === 'deleted_student' ? 'active' : ''}" data-arc-tab="deleted_student">삭제 학생 (${delStudents.length})</button>
+        <button type="button" class="subtab-btn ${filter === 'deleted_member' ? 'active' : ''}" data-arc-tab="deleted_member">삭제 교사 (${archivedMembers.length})</button>
+      </div>
+      ${
+        items.length === 0
+          ? `<p class="card-desc">보관 중인 항목이 없습니다.</p>`
+          : `<div class="item-list" style="max-height:52vh;overflow-y:auto;">
+               ${items
+                 .map((it) => {
+                   const isMember = it.kind === 'deleted_member';
+                   const sub = isMember
+                     ? [it.row.position, it.row.class_name, it.row.phone].filter(Boolean).join(' · ')
+                     : [it.row.grade, it.row.class_name, it.row.phone].filter(Boolean).join(' · ');
+                   const dt = it.row.archived_at ? formatKstDateTime(it.row.archived_at, 'date') : '';
+                   return `
+                     <div class="list-row row-between">
+                       <div>
+                         <div class="row-gap">
+                           <strong>${escapeHtml(it.name)}</strong>
+                           <span class="badge ${it.badgeCls}">${escapeHtml(it.badge)}</span>
+                         </div>
+                         <div class="meta-line">${escapeHtml(sub || '세부 정보 없음')}${dt ? ` · 보관일 ${escapeHtml(dt)}` : ''}</div>
+                       </div>
+                       <div class="row-gap">
+                         ${!isMember ? `<button type="button" class="btn btn-secondary btn-xs" data-arc-view="${it.id}">기록 보기</button>` : ''}
+                         <button type="button" class="btn btn-xs" data-arc-restore="${it.id}" data-arc-kind="${it.kind}" data-arc-name="${escapeHtml(it.name)}">복구</button>
+                         <button type="button" class="btn btn-danger btn-xs" data-arc-purge="${it.id}" data-arc-kind="${it.kind}" data-arc-name="${escapeHtml(it.name)}">영구 삭제</button>
+                       </div>
+                     </div>
+                   `;
+                 })
+                 .join('')}
+             </div>`
+      }
+    `;
+
+    mount.querySelectorAll('[data-arc-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        filter = b.dataset.arcTab;
+        draw();
+      });
+    });
+
+    mount.querySelectorAll('[data-arc-view]').forEach((b) => {
+      b.addEventListener('click', () => {
+        closeModal();
+        navigateTo('students', { id: b.dataset.arcView }, { kind: 'detail' });
+      });
+    });
+
+    mount.querySelectorAll('[data-arc-restore]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const id = b.dataset.arcRestore;
+        const kind = b.dataset.arcKind;
+        const nm = b.dataset.arcName;
+        if (!window.confirm(`${nm} 정보를 활성 명단으로 복구할까요?`)) return;
+        b.disabled = true;
+        try {
+          if (kind === 'deleted_member') {
+            await restoreArchivedMember(id);
+            archivedMembers = archivedMembers.filter((m) => m.id !== id);
+          } else {
+            await restoreGraduatedStudent(id);
+            const idxG = gradStudents.findIndex((s) => s.id === id);
+            if (idxG >= 0) gradStudents.splice(idxG, 1);
+            const idxD = delStudents.findIndex((s) => s.id === id);
+            if (idxD >= 0) delStudents.splice(idxD, 1);
+            archivedStudents = archivedStudents.filter((s) => s.id !== id);
+          }
+          showToast(`${nm} 정보가 복구되었습니다.`, 'success');
+          draw();
+        } catch (err) {
+          showToast(err.message, 'error');
+          b.disabled = false;
+        }
+      });
+    });
+
+    mount.querySelectorAll('[data-arc-purge]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const id = b.dataset.arcPurge;
+        const kind = b.dataset.arcKind;
+        const nm = b.dataset.arcName;
+        if (!window.confirm(`[1차 경고] ${nm} 정보를 완전히 영구 삭제할까요?\n연결된 출석·심방·회비/벌금·성경읽기 기록도 함께 삭제되며 복구할 수 없습니다.`)) return;
+        if (!window.confirm(`[최종 확인] 정말로 ${nm} 정보를 영구 삭제하시겠습니까?`)) return;
+        b.disabled = true;
+        try {
+          if (kind === 'deleted_member') {
+            await hardDeleteMember(id);
+            archivedMembers = archivedMembers.filter((m) => m.id !== id);
+          } else {
+            await hardDeleteStudent(id);
+            const idxG = gradStudents.findIndex((s) => s.id === id);
+            if (idxG >= 0) gradStudents.splice(idxG, 1);
+            const idxD = delStudents.findIndex((s) => s.id === id);
+            if (idxD >= 0) delStudents.splice(idxD, 1);
+            archivedStudents = archivedStudents.filter((s) => s.id !== id);
+          }
+          showToast(`${nm} 정보가 영구 삭제되었습니다.`, 'info');
+          draw();
+        } catch (err) {
+          showToast(err.message, 'error');
+          b.disabled = false;
+        }
+      });
+    });
+  };
+
+  draw();
 }
 
 function openYearRolloverWizard(currentYear, nextYear, onDone) {

@@ -172,6 +172,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-31 (v2.75)`: **`졸업생 보관함` → `과거자료 보관함`(임원 전용) 개편 및 이동** — `학생` 탭에서 버튼을 제거하고 `설정·알림 → 새 학년 전환` 옆으로 이동. Supabase `teacher_students`·`teacher_members`에 `archived_reason`·`archived_at` 컬럼 추가(기존 졸업생 백필), 학생·교사 삭제 시 즉시 영구 삭제 대신 임시 보관(soft-delete: `is_active=false`)으로 안전 전환. 보관함 내 `전체/졸업생/삭제 학생/삭제 교사` 탭, 학생 `기록 보기`, `복구`, 2중 확인 **`영구 삭제`** 지원.
 - `2026-12-31 (v2.74)`: **모바일 웹 푸시 알림 아이콘 흰색 네모 현상 수정** — 안드로이드 단색 알파 마스크 전용 **`icons/badge-96.png`**(투명 배경 + 흰색 테두리·`교사수첩` 글자) 생성 및 `sw.js` `badge` 경로 교체·프리캐시 반영.
 - `2026-12-30 (v2.73)`: ① **공지사항 목록 접기/펼치기**(`js/ui/notices-view.js`, `css/themes.css`) — 기본 상단 3줄 미리보기(`-webkit-line-clamp: 3`) + 사진/첨부/댓글 수 배지 요약, 제목·본문·`전체 보기 ▼` 클릭 시 전체 본문·사진·첨부·공감·댓글 펼침(`#notices?id=...` 진입 시 자동 펼침), ② **모바일 서식 도구 어절 끊김 버그 수정**(`js/ui/rich-editor.js`) — 전역 `selectionchange` 실시간 추적, `pointerdown`/`mousedown` 포커스 이탈 차단, 선택 영역 글자색/배경색/글자크기(`font[size="7"] → span[style]`) 멀티라인 안전 적용, `서식 지우기(Tx)` 버튼 추가.
 - `2026-12-29 (v2.72)`: **교사 출석부 결석 사유에 `'휴가'` 추가** (`STAFF_ABSENT_REASONS`, `js/ui/attendance-view.js`). 학생 결석 사유는 기존 6종 유지.

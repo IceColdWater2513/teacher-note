@@ -145,7 +145,12 @@ export async function executeYearRollover({
     if (item.action === 'graduate') {
       const { error } = await sb
         .from('teacher_students')
-        .update({ is_active: false, graduated_year: Number(currentYear) })
+        .update({
+          is_active: false,
+          graduated_year: Number(currentYear),
+          archived_reason: 'graduated',
+          archived_at: new Date().toISOString(),
+        })
         .eq('id', item.id);
       assertNoError(error, '졸업 처리 실패');
       graduatedCount++;
@@ -220,9 +225,48 @@ export async function upsertMember(payload, id = null) {
 
 export async function deleteMember(id) {
   const sb = reqClient();
-  const { error } = await sb.from('teacher_members').delete().eq('id', id);
-  assertNoError(error, '교사 삭제 실패');
+  const { error } = await sb
+    .from('teacher_members')
+    .update({
+      is_active: false,
+      archived_reason: 'deleted',
+      archived_at: new Date().toISOString(),
+    })
+    .eq('id', id);
+  assertNoError(error, '교사 보관함 이동 실패');
   await loadDirectories();
+}
+
+export async function hardDeleteMember(id) {
+  const sb = reqClient();
+  const { error } = await sb.from('teacher_members').delete().eq('id', id);
+  assertNoError(error, '교사 영구 삭제 실패');
+  await loadDirectories();
+}
+
+export async function loadArchivedMembers() {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_members')
+    .select('*')
+    .eq('is_active', false)
+    .order('archived_at', { ascending: false, nullsFirst: false })
+    .order('display_name', { ascending: true });
+  assertNoError(error, '삭제된 교사 보관함 조회 실패');
+  return data || [];
+}
+
+export async function restoreArchivedMember(id) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_members')
+    .update({ is_active: true, archived_reason: null, archived_at: null })
+    .eq('id', id)
+    .select()
+    .single();
+  assertNoError(error, '교사 복구 실패');
+  await loadDirectories();
+  return data;
 }
 
 export async function loadMemberPrivateNotes() {
@@ -271,8 +315,22 @@ export async function upsertStudent(payload, id = null) {
 
 export async function deleteStudent(id) {
   const sb = reqClient();
+  const { error } = await sb
+    .from('teacher_students')
+    .update({
+      is_active: false,
+      archived_reason: 'deleted',
+      archived_at: new Date().toISOString(),
+    })
+    .eq('id', id);
+  assertNoError(error, '학생 보관함 이동 실패');
+  await loadDirectories();
+}
+
+export async function hardDeleteStudent(id) {
+  const sb = reqClient();
   const { error } = await sb.from('teacher_students').delete().eq('id', id);
-  assertNoError(error, '학생 삭제 실패');
+  assertNoError(error, '학생 영구 삭제 실패');
   await loadDirectories();
 }
 
@@ -282,9 +340,10 @@ export async function loadGraduatedStudents() {
     .from('teacher_students')
     .select('*')
     .eq('is_active', false)
+    .order('archived_at', { ascending: false, nullsFirst: false })
     .order('graduated_year', { ascending: false, nullsFirst: false })
     .order('name', { ascending: true });
-  assertNoError(error, '졸업생 보관함 조회 실패');
+  assertNoError(error, '과거자료 보관함(학생) 조회 실패');
   return data || [];
 }
 
@@ -304,11 +363,16 @@ export async function restoreGraduatedStudent(id) {
   const sb = reqClient();
   const { data, error } = await sb
     .from('teacher_students')
-    .update({ is_active: true, graduated_year: null })
+    .update({
+      is_active: true,
+      graduated_year: null,
+      archived_reason: null,
+      archived_at: null,
+    })
     .eq('id', id)
     .select()
     .single();
-  assertNoError(error, '졸업생 복구 실패');
+  assertNoError(error, '학생 복구 실패');
   await loadDirectories();
   return data;
 }
