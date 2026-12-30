@@ -360,6 +360,32 @@ html.theme-ticket .top-tabs {
   justify-content: flex-end;
   margin-top: 8px;
 }
+
+/* 간단 출석률 요약 바 (출석 00% | 분반지도안/참빛/성경읽기 00%) */
+.simple-rate-bar {
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius, 0px);
+  background: var(--color-surface-sub);
+}
+
+.simple-rate-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 0.94rem;
+}
+
+.simple-rate-item {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.simple-rate-item strong {
+  font-size: 1.08rem;
+  color: var(--color-text);
+}
 .hdr-parade-strip[hidden] {
   display: none !important;
 }

@@ -4,8 +4,11 @@ import { formatAgePair } from '../core/date-utils.js';
 import {
   STAFF_SESSIONS,
   computeEntityAttendanceStats,
-  fmtStat,
+  computeSimpleRates,
+  createDefaultRateConfig,
+  isRateConfigDefault,
 } from '../core/stats-utils.js';
+import { openRateConfigModal, renderSimpleRateBarHtml } from './rate-filter-modal.js';
 import {
   deleteMember,
   listTable,
@@ -131,6 +134,9 @@ export async function renderTeachersView(container, params) {
         const attStat = isAdmin()
           ? computeEntityAttendanceStats(attByMember.get(m.id) || [], STAFF_SESSIONS, 'staff')
           : null;
+        const simpleRates = isAdmin()
+          ? computeSimpleRates(attByMember.get(m.id) || [], 'staff', null, [], state.activeYear || 2027)
+          : null;
         return `
           <div class="list-row list-row-clickable person-row" data-open-member="${m.id}">
             <div class="person-row-main">
@@ -143,6 +149,11 @@ export async function renderTeachersView(container, params) {
                   ${m.team_name ? `<span class="badge">${escapeHtml(m.team_name)}</span>` : ''}
                   ${attStat?.hasAbsentWarning ? `<span class="badge badge-danger">경고(${attStat.fullAbsentStreak}주 연속 결석) · 임원</span>` : ''}
                 </div>
+                ${
+                  simpleRates
+                    ? `<div class="meta-line">출석 <strong>${simpleRates.attendanceText}</strong> · 분반지도안 <strong>${simpleRates.lessonPlanText}</strong></div>`
+                    : ''
+                }
                 <div class="meta-line">
                   ${m.phone ? escapeHtml(m.phone) : '연락처 미등록'} · 나이: ${formatAgePair(m.birth_date)} · ${escapeHtml(m.employment_status || '비직장인')}
                 </div>
@@ -346,6 +357,7 @@ export async function renderTeachersView(container, params) {
         { key: 'sun_pm_status', day: 'sun', header: '주일오후' },
       ];
       const dayByKey = Object.fromEntries(colMeta.map((c) => [c.key, c.day]));
+      let rateConfig = createDefaultRateConfig('staff');
       const selectedDays = new Set(['wed', 'thu', 'sat', 'sun']);
       const rows = [...(attByMember.get(m.id) || [])].sort((a, b) =>
         b.week_sunday.localeCompare(a.week_sunday),
@@ -366,36 +378,20 @@ export async function renderTeachersView(container, params) {
       };
 
       const drawAttSummary = () => {
-        const activeSessions = STAFF_SESSIONS.filter((s) => selectedDays.has(dayByKey[s.key]));
-        const visibleCols = colMeta.filter((c) => selectedDays.has(c.day));
-        const filteredStat = computeEntityAttendanceStats(rows, activeSessions, 'staff');
+        const activeDaySet = new Set(rateConfig.days);
+        const visibleCols = colMeta.filter((c) => activeDaySet.has(c.day));
+        const simpleRates = computeSimpleRates(rows, 'staff', rateConfig, [], state.activeYear || 2027);
         attSection.innerHTML = `
           <div class="card-header">
-            <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">교사 출석부 표 · 통계</h3></div>
+            <div class="row-gap">${adminBadgeHtml()}<h3 class="card-title">출석 · 분반지도안</h3></div>
             <button type="button" class="btn btn-secondary btn-sm" id="link-tm-att">교사 출석부 바로가기</button>
           </div>
-          <div class="toolbar" style="margin-bottom:8px;">
-            <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
-            <div class="row-gap" style="flex-wrap:wrap;">
-              ${statDayMeta.map(
-                (d) =>
-                  `<label class="tt-day-chk">
-                     <input type="checkbox" data-tm-stat-day="${d.key}" ${selectedDays.has(d.key) ? 'checked' : ''}>
-                     <span>${d.label}</span>
-                   </label>`,
-              ).join('')}
-              <details class="help-fold help-block-wrap" style="width:auto;margin:0;">
-                <summary>?</summary>
-                <div class="help-fold-body">목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</div>
-              </details>
-            </div>
-          </div>
-          <dl class="kv-grid">
-            <dt>출석</dt><dd>${fmtStat(filteredStat.overall.present)}</dd>
-            <dt>출석+지각</dt><dd>${fmtStat(filteredStat.overall.presentOrLate)}</dd>
-            <dt>지각 / 결석</dt><dd>지각 ${fmtStat(filteredStat.overall.late)} / 결석 ${fmtStat(filteredStat.overall.absent)}</dd>
-            <dt>분반지도안</dt><dd>${fmtStat(filteredStat.extras.lessonPlan)}</dd>
-          </dl>
+          ${renderSimpleRateBarHtml({
+            mode: 'staff',
+            rates: simpleRates,
+            isCustom: !isRateConfigDefault(rateConfig, 'staff'),
+            btnId: 'btn-tm-rate-cfg',
+          })}
           ${
             rows.length === 0
               ? `<p class="meta-line" style="margin-top:8px;">아직 기록된 출석 내역이 없습니다.</p>`
@@ -418,17 +414,16 @@ export async function renderTeachersView(container, params) {
         `;
 
         attSection.querySelector('#link-tm-att')?.addEventListener('click', () => navigateTo('attendance', { mode: 'staff' }));
-        attSection.querySelectorAll('[data-tm-stat-day]').forEach((chk) => {
-          chk.addEventListener('change', () => {
-            const dk = chk.dataset.tmStatDay;
-            if (!chk.checked && selectedDays.size <= 1) {
-              chk.checked = true;
-              showToast('최소 1개 요일은 선택해야 합니다.', 'info');
-              return;
-            }
-            if (chk.checked) selectedDays.add(dk);
-            else selectedDays.delete(dk);
-            drawAttSummary();
+        attSection.querySelector('#btn-tm-rate-cfg')?.addEventListener('click', () => {
+          openRateConfigModal({
+            mode: 'staff',
+            config: rateConfig,
+            onApply: (nextCfg) => {
+              rateConfig = nextCfg;
+              selectedDays.clear();
+              for (const d of nextCfg.days) selectedDays.add(d);
+              drawAttSummary();
+            },
           });
         });
       };

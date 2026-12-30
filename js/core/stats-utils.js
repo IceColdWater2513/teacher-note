@@ -212,3 +212,150 @@ export function computeBibleStatsForStudent(records, totalDaysDenom = 0) {
   const pct = totalDaysDenom > 0 ? Math.round((totalRead / totalDaysDenom) * 100) : 0;
   return { totalRead, streak, pct, readDates };
 }
+
+// =====================================================================
+// 간단 출석률(00%) · 참빛 · 분반지도안 · 성경읽기 계산 + 조건설정 시뮬레이션
+// =====================================================================
+export const SESSION_DAY_MAP = {
+  wed_status: 'wed',
+  thu_status: 'thu',
+  sat_status: 'sat',
+  sat_prayer_status: 'sat',
+  sat_fellowship_status: 'sat',
+  sun_am_status: 'sun',
+  sun_pm_status: 'sun',
+};
+
+export const STUDENT_RATE_REASONS = ['무단', '병결', '가족일정', '전도', '교회일정', '직장', '미입력'];
+export const STAFF_RATE_REASONS = ['무단', '병결', '가족일정', '전도', '교회일정', '직장', '휴가', '미입력'];
+
+export function createDefaultRateConfig(mode = 'student') {
+  const reasons = mode === 'staff' ? STAFF_RATE_REASONS : STUDENT_RATE_REASONS;
+  const absentScores = {};
+  for (const r of reasons) absentScores[r] = 0;
+  return {
+    days: mode === 'staff' ? ['wed', 'thu', 'sat', 'sun'] : ['sat', 'sun'],
+    lateScore: 0.5,
+    absentScores,
+    chambitBroughtScore: 0, // 기본: 푼 것(written)만 인정, 지참(brought)은 0
+  };
+}
+
+export function isRateConfigDefault(config, mode = 'student') {
+  const def = createDefaultRateConfig(mode);
+  if (!config) return true;
+  const d1 = [...(config.days || [])].sort().join(',');
+  const d2 = [...def.days].sort().join(',');
+  if (d1 !== d2) return false;
+  if (String(config.lateScore) !== String(def.lateScore)) return false;
+  if (mode === 'student' && Number(config.chambitBroughtScore || 0) !== 0) return false;
+  const reasons = mode === 'staff' ? STAFF_RATE_REASONS : STUDENT_RATE_REASONS;
+  for (const r of reasons) {
+    const val = config.absentScores?.[r] ?? 0;
+    if (String(val) !== '0') return false;
+  }
+  return true;
+}
+
+export function getElapsedDaysInYear(year) {
+  const yr = Number(year) || 2027;
+  const today = getTodayStr();
+  const start = `${yr}-01-01`;
+  const end = `${yr}-12-31`;
+  if (today < start) return 0;
+  const endCap = today > end ? end : today;
+  const d0 = Date.UTC(yr, 0, 1);
+  const parts = endCap.split('-').map(Number);
+  const d1 = Date.UTC(parts[0], parts[1] - 1, parts[2]);
+  return Math.max(0, Math.floor((d1 - d0) / 86400000) + 1);
+}
+
+export function computeSimpleRates(rowsForEntity, mode = 'student', config = null, bibleRecords = [], activeYear = 2027) {
+  const cfg = config || createDefaultRateConfig(mode);
+  const sessions = mode === 'staff' ? STAFF_SESSIONS : STUDENT_SESSIONS;
+  const allowedDays = new Set(cfg.days || (mode === 'staff' ? ['wed', 'thu', 'sat', 'sun'] : ['sat', 'sun']));
+  const activeSessions = sessions.filter((s) => allowedDays.has(SESSION_DAY_MAP[s.key]));
+
+  const yrPrefix = `${Number(activeYear) || 2027}-`;
+  const rows = (rowsForEntity || []).filter((r) => String(r.week_sunday || '').startsWith(yrPrefix));
+
+  let scoreSum = 0;
+  let denom = 0;
+
+  for (const row of rows) {
+    for (const s of activeSessions) {
+      const st = row[s.key];
+      if (!st || st === 'no_meeting') continue;
+      if (st === 'present') {
+        scoreSum += 1;
+        denom += 1;
+      } else if (st === 'late') {
+        if (cfg.lateScore === 'exclude') continue;
+        scoreSum += Number(cfg.lateScore);
+        denom += 1;
+      } else if (st === 'absent') {
+        const prefix = s.key.replace('_status', '');
+        const rawReason =
+          mode === 'staff'
+            ? row[`${prefix}_detail`]?.absent_reason
+            : row[`${prefix}_absent_reason`];
+        const reasonKey = rawReason && rawReason.trim() ? rawReason.trim() : '미입력';
+        const val = cfg.absentScores?.[reasonKey] ?? 0;
+        if (val === 'exclude') continue;
+        scoreSum += Number(val);
+        denom += 1;
+      }
+    }
+  }
+
+  const attendancePct = denom > 0 ? Math.round((scoreSum / denom) * 100) : null;
+
+  const result = {
+    attendancePct,
+    attendanceScore: scoreSum,
+    attendanceDenom: denom,
+    attendanceText: attendancePct === null ? '-' : `${attendancePct}%`,
+  };
+
+  if (mode === 'staff') {
+    let lpSum = 0;
+    let lpDenom = 0;
+    for (const r of rows) {
+      if (r.lesson_plan_status === 'written') { lpSum += 1; lpDenom += 1; }
+      else if (r.lesson_plan_status === 'missing') { lpDenom += 1; }
+      else if (r.lesson_plan_status === 'excused' || r.lesson_plan_status === 'no_lesson') { /* exclude */ }
+      else if (r.lesson_plan_done === true) { lpSum += 1; lpDenom += 1; }
+      else if (r.lesson_plan_done === false) { lpDenom += 1; }
+    }
+    const lpPct = lpDenom > 0 ? Math.round((lpSum / lpDenom) * 100) : null;
+    result.lessonPlanPct = lpPct;
+    result.lessonPlanText = lpPct === null ? '-' : `${lpPct}%`;
+  } else {
+    let cbSum = 0;
+    let cbDenom = 0;
+    const broughtScore = Number(cfg.chambitBroughtScore || 0);
+    for (const r of rows) {
+      if (!r.chambit) continue;
+      cbDenom += 1;
+      if (r.chambit === 'written') cbSum += 1;
+      else if (r.chambit === 'brought') cbSum += broughtScore;
+    }
+    const cbPct = cbDenom > 0 ? Math.round((cbSum / cbDenom) * 100) : null;
+    result.chambitPct = cbPct;
+    result.chambitText = cbPct === null ? '-' : `${cbPct}%`;
+
+    const elapsedDays = getElapsedDaysInYear(activeYear);
+    const readDates = new Set(
+      (bibleRecords || [])
+        .filter((b) => b.is_read && String(b.read_date || '').startsWith(yrPrefix))
+        .map((b) => b.read_date),
+    );
+    const biblePct = elapsedDays > 0 ? Math.min(100, Math.round((readDates.size / elapsedDays) * 100)) : null;
+    result.biblePct = biblePct;
+    result.bibleText = biblePct === null ? '-' : `${biblePct}%`;
+    result.bibleReadDays = readDates.size;
+    result.bibleElapsedDays = elapsedDays;
+  }
+
+  return result;
+}

@@ -10,10 +10,14 @@ import {
   STAFF_SESSIONS,
   STUDENT_SESSIONS,
   computeEntityAttendanceStats,
+  computeSimpleRates,
+  createDefaultRateConfig,
   fmtStat,
+  isRateConfigDefault,
   isStaffWeekComplete,
   isStudentWeekComplete,
 } from '../core/stats-utils.js';
+import { openRateConfigModal, renderSimpleRateBarHtml } from './rate-filter-modal.js';
 import {
   bulkClearStaffAttendanceWeek,
   bulkClearStudentAttendanceWeek,
@@ -26,6 +30,7 @@ import {
   clearStaffAttendanceWeek,
   clearStudentAttendanceWeek,
   deleteBuddyPair,
+  loadAllBibleReading,
   loadAllStaffAttendance,
   loadAllStudentAttendance,
   loadBuddyPairs,
@@ -163,15 +168,24 @@ export async function renderAttendanceView(container, params) {
   let selectedYear = String(state.activeYear || 2027);
   const stuStatDays = new Set(STUDENT_STAT_DAYS.map((d) => d.key));
   const staffStatDays = new Set(STAFF_STAT_DAYS.map((d) => d.key));
+  let stuRateConfig = createDefaultRateConfig('student');
+  let staffRateConfig = createDefaultRateConfig('staff');
 
   container.innerHTML = `<div class="card"><p class="card-desc">출석부 데이터를 불러오는 중...</p></div>`;
 
-  const [stuAttAll, staffAttAll, buddyPairs, finesAll] = await Promise.all([
+  const [stuAttAll, bibleAll, staffAttAll, buddyPairs, finesAll] = await Promise.all([
     loadAllStudentAttendance(),
+    loadAllBibleReading().catch(() => []),
     isAdmin() ? loadAllStaffAttendance() : Promise.resolve([]),
     isAdmin() ? loadBuddyPairs() : Promise.resolve([]),
     isAdmin() ? loadStaffFines() : Promise.resolve([]),
   ]);
+
+  const bibleByStudent = new Map();
+  for (const b of bibleAll) {
+    if (!bibleByStudent.has(b.student_id)) bibleByStudent.set(b.student_id, []);
+    bibleByStudent.get(b.student_id).push(b);
+  }
 
   let duesYearList = isAdmin() ? await loadStaffDuesForYear(selectedYear) : [];
 
@@ -416,6 +430,8 @@ export async function renderAttendanceView(container, params) {
           classes,
           selectedClass,
           stuStatDays,
+          stuRateConfig,
+          bibleByStudent,
           stuByStudent,
           stuAttAll,
           stuWeekMap,
@@ -428,6 +444,13 @@ export async function renderAttendanceView(container, params) {
             }
             if (checked) stuStatDays.add(dayKey);
             else stuStatDays.delete(dayKey);
+            stuRateConfig = { ...stuRateConfig, days: [...stuStatDays] };
+            render();
+          },
+          onApplyRateConfig: (nextCfg) => {
+            stuRateConfig = nextCfg;
+            stuStatDays.clear();
+            for (const d of nextCfg.days) stuStatDays.add(d);
             render();
           },
         });
@@ -450,6 +473,7 @@ export async function renderAttendanceView(container, params) {
       } else if (subMode === 'stats') {
         renderStaffStats(bodyEl, {
           staffStatDays,
+          staffRateConfig,
           staffByMember,
           staffAttAll,
           staffWeekMap,
@@ -461,6 +485,13 @@ export async function renderAttendanceView(container, params) {
             }
             if (checked) staffStatDays.add(dayKey);
             else staffStatDays.delete(dayKey);
+            staffRateConfig = { ...staffRateConfig, days: [...staffStatDays] };
+            render();
+          },
+          onApplyRateConfig: (nextCfg) => {
+            staffRateConfig = nextCfg;
+            staffStatDays.clear();
+            for (const d of nextCfg.days) staffStatDays.add(d);
             render();
           },
         });
@@ -1115,10 +1146,29 @@ function renderMatrixSection(mountEl, { title, isAdminCard, entities, entityLabe
   draw();
 }
 
-function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuByStudent, stuAttAll, stuWeekMap, onChangeClass, onToggleDay }) {
+function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuRateConfig, bibleByStudent, stuByStudent, stuAttAll, stuWeekMap, onChangeClass, onToggleDay, onApplyRateConfig }) {
   const students = state.students.filter(
     (s) => selectedClass === 'ALL' || s.class_name === selectedClass,
   );
+  const stuIdsSet = new Set(students.map((s) => s.id));
+  const combinedStuRows = stuAttAll.filter((r) => stuIdsSet.has(r.student_id));
+  const combinedBibleRows = [];
+  for (const st of students) {
+    const arr = bibleByStudent.get(st.id) || [];
+    for (const b of arr) combinedBibleRows.push(b);
+  }
+  const topSimpleRates = (() => {
+    const base = computeSimpleRates(combinedStuRows, 'student', stuRateConfig, [], state.activeYear || 2027);
+    if (students.length === 0) return base;
+    let sumPct = 0;
+    let cntPct = 0;
+    for (const st of students) {
+      const r = computeSimpleRates([], 'student', stuRateConfig, bibleByStudent.get(st.id) || [], state.activeYear || 2027);
+      if (r.biblePct !== null) { sumPct += r.biblePct; cntPct += 1; }
+    }
+    const avgBible = cntPct > 0 ? Math.round(sumPct / cntPct) : null;
+    return { ...base, biblePct: avgBible, bibleText: avgBible === null ? '-' : `${avgBible}%` };
+  })();
   const activeSessions = STUDENT_SESSIONS.filter((s) => stuStatDays.has(SESSION_DAY_MAP[s.key]));
   const sessionColMeta = [
     { key: 'sat_status', header: '토요교제(출+지)' },
@@ -1140,6 +1190,14 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuBy
           <option value="ALL" ${selectedClass === 'ALL' ? 'selected' : ''}>전체 분반</option>
           ${classes.map((c) => `<option value="${escapeHtml(c)}" ${selectedClass === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
         </select>
+      </div>
+      <div style="margin-top:8px;">
+        ${renderSimpleRateBarHtml({
+          mode: 'student',
+          rates: topSimpleRates,
+          isCustom: !isRateConfigDefault(stuRateConfig, 'student'),
+          btnId: 'btn-stu-stats-rate-cfg',
+        })}
       </div>
       <div class="toolbar" style="margin-top:6px;">
         <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
@@ -1225,6 +1283,13 @@ function renderStudentStats(bodyEl, { classes, selectedClass, stuStatDays, stuBy
   `;
 
   bodyEl.querySelector('#stat-class-sel')?.addEventListener('change', (e) => onChangeClass(e.target.value));
+  bodyEl.querySelector('#btn-stu-stats-rate-cfg')?.addEventListener('click', () => {
+    openRateConfigModal({
+      mode: 'student',
+      config: stuRateConfig,
+      onApply: onApplyRateConfig,
+    });
+  });
   bodyEl.querySelectorAll('[data-stu-stat-day]').forEach((chk) => {
     chk.addEventListener('change', () => onToggleDay(chk.dataset.stuStatDay, chk.checked));
   });
@@ -1750,8 +1815,9 @@ function renderStaffCheck(bodyEl, ctx) {
   });
 }
 
-function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, staffWeekMap, onToggleDay }) {
+function renderStaffStats(bodyEl, { staffStatDays, staffRateConfig, staffByMember, staffAttAll, staffWeekMap, onToggleDay, onApplyRateConfig }) {
   const activeSessions = STAFF_SESSIONS.filter((s) => staffStatDays.has(SESSION_DAY_MAP[s.key]));
+  const topSimpleRates = computeSimpleRates(staffAttAll, 'staff', staffRateConfig, [], state.activeYear || 2027);
   const sessionColMeta = [
     { key: 'wed_status', header: '수요' },
     { key: 'thu_status', header: '목요참빛' },
@@ -1775,6 +1841,14 @@ function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, s
           <summary>? 도움말</summary>
           <div class="help-fold-body">분반지도안은 <strong>작성(O)·미작성(X)</strong>만 집계(사유 미작성·공과 미운영은 총 개수에서 제외)됩니다.<br>목요 참빛모임을 다른 요일(월·화·금)에 진행한 주간도 <strong>'목'</strong> 통계에 포함됩니다.</div>
         </details>
+      </div>
+      <div style="margin-top:8px;">
+        ${renderSimpleRateBarHtml({
+          mode: 'staff',
+          rates: topSimpleRates,
+          isCustom: !isRateConfigDefault(staffRateConfig, 'staff'),
+          btnId: 'btn-staff-stats-rate-cfg',
+        })}
       </div>
       <div class="toolbar" style="margin-top:8px;">
         <span style="font-size:0.82rem;font-weight:700;">요일 선택</span>
@@ -1831,6 +1905,13 @@ function renderStaffStats(bodyEl, { staffStatDays, staffByMember, staffAttAll, s
     <div id="staff-matrix-mount"></div>
   `;
 
+  bodyEl.querySelector('#btn-staff-stats-rate-cfg')?.addEventListener('click', () => {
+    openRateConfigModal({
+      mode: 'staff',
+      config: staffRateConfig,
+      onApply: onApplyRateConfig,
+    });
+  });
   bodyEl.querySelectorAll('[data-staff-stat-day]').forEach((chk) => {
     chk.addEventListener('change', () => onToggleDay(chk.dataset.staffStatDay, chk.checked));
   });

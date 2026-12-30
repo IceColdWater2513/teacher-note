@@ -3,10 +3,12 @@ import { navigateBackToList, navigateTo } from '../core/router.js';
 import { formatKstDateTime, getTodayStr } from '../core/date-utils.js';
 import {
   STUDENT_SESSIONS,
-  computeBibleStatsForStudent,
   computeEntityAttendanceStats,
-  fmtStat,
+  computeSimpleRates,
+  createDefaultRateConfig,
+  isRateConfigDefault,
 } from '../core/stats-utils.js';
+import { openRateConfigModal, renderSimpleRateBarHtml } from './rate-filter-modal.js';
 import {
   deleteStudent,
   listTable,
@@ -168,6 +170,13 @@ export async function renderStudentsView(container, params) {
           STUDENT_SESSIONS,
           'student',
         );
+        const simpleRates = computeSimpleRates(
+          attByStudent.get(st.id) || [],
+          'student',
+          null,
+          bibleByStudent.get(st.id) || [],
+          state.activeYear || 2027,
+        );
         return `
           <div class="list-row list-row-clickable person-row" data-open-student="${st.id}">
             <div class="person-row-main">
@@ -179,6 +188,9 @@ export async function renderStudentsView(container, params) {
                   <span class="badge">${escapeHtml(st.grade)} · ${escapeHtml(st.class_name)}</span>
                   ${st.team_name ? `<span class="badge">${escapeHtml(st.team_name)}</span>` : ''}
                   ${attStat.hasAbsentWarning ? `<span class="badge badge-danger">경고(${attStat.fullAbsentStreak}주 연속 결석)</span>` : ''}
+                </div>
+                <div class="meta-line">
+                  출석 <strong>${simpleRates.attendanceText}</strong> · 참빛 <strong>${simpleRates.chambitText}</strong> · 성경읽기 <strong>${simpleRates.bibleText}</strong>
                 </div>
                 <div class="meta-line">
                   ${st.phone ? `연락처: ${escapeHtml(st.phone)}` : '연락처 미등록'}
@@ -207,7 +219,7 @@ export async function renderStudentsView(container, params) {
       STUDENT_SESSIONS,
       'student',
     );
-    const bibleStat = computeBibleStatsForStudent(bibleByStudent.get(st.id) || [], elapsedDays);
+    let rateConfig = createDefaultRateConfig('student');
     const stVisits = visitations.filter((v) =>
       Array.isArray(v.student_ids) && v.student_ids.length > 0
         ? v.student_ids.includes(st.id)
@@ -259,21 +271,15 @@ export async function renderStudentsView(container, params) {
 
       ${renderTimetableSectionHtml(st.timetable, st.name)}
 
-      <section class="card">
+      <section class="card" id="st-att-summary-card">
         <div class="card-header">
-          <h3 class="card-title">출석부 · 성경읽기표 통계</h3>
+          <h3 class="card-title">출석 · 참빛 · 성경읽기</h3>
           <div class="row-gap">
             <button type="button" class="btn btn-secondary btn-sm" id="link-st-att">출석부 바로가기</button>
             <button type="button" class="btn btn-secondary btn-sm" id="link-st-bible">성경읽기표 바로가기</button>
           </div>
         </div>
-        <dl class="kv-grid">
-          <dt>출석</dt><dd>${fmtStat(attStat.overall.present)}</dd>
-          <dt>출석+지각</dt><dd>${fmtStat(attStat.overall.presentOrLate)}</dd>
-          <dt>지각 / 결석</dt><dd>지각 ${fmtStat(attStat.overall.late)} / 결석 ${fmtStat(attStat.overall.absent)}</dd>
-          <dt>참빛 / 헌금 / 암송</dt><dd>참빛(작성) ${fmtStat(attStat.extras.chambitWritten)} · 헌금 ${fmtStat(attStat.extras.offering)} · 암송 ${fmtStat(attStat.extras.memoryVerse)}</dd>
-          <dt>성경읽기표</dt><dd>누적 ${bibleStat.totalRead}일 · 연속 ${bibleStat.streak}일 · 읽기율 ${bibleStat.pct}%</dd>
-        </dl>
+        <div id="st-simple-rate-mount"></div>
         ${(() => {
           const rows = [...(attByStudent.get(st.id) || [])].sort((a, b) =>
             b.week_sunday.localeCompare(a.week_sunday),
@@ -427,6 +433,35 @@ export async function renderStudentsView(container, params) {
         showToast(err.message, 'error');
       }
     });
+
+    const rateMount = container.querySelector('#st-simple-rate-mount');
+    const drawSimpleRate = () => {
+      if (!rateMount) return;
+      const rates = computeSimpleRates(
+        attByStudent.get(st.id) || [],
+        'student',
+        rateConfig,
+        bibleByStudent.get(st.id) || [],
+        state.activeYear || 2027,
+      );
+      rateMount.innerHTML = renderSimpleRateBarHtml({
+        mode: 'student',
+        rates,
+        isCustom: !isRateConfigDefault(rateConfig, 'student'),
+        btnId: 'btn-st-rate-cfg',
+      });
+      rateMount.querySelector('#btn-st-rate-cfg')?.addEventListener('click', () => {
+        openRateConfigModal({
+          mode: 'student',
+          config: rateConfig,
+          onApply: (nextCfg) => {
+            rateConfig = nextCfg;
+            drawSimpleRate();
+          },
+        });
+      });
+    };
+    drawSimpleRate();
 
     container.querySelector('#link-st-att')?.addEventListener('click', () => navigateTo('attendance', { class: st.class_name }));
     container.querySelector('#link-st-bible')?.addEventListener('click', () => navigateTo('bible', { class: st.class_name, search: st.name }));
