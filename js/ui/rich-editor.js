@@ -300,6 +300,7 @@ export function createRichEditor({
         <span class="rich-sep" aria-hidden="true"></span>
         <div class="rich-group">
           <button type="button" class="rich-btn" data-pop-btn="align" title="문단 정렬">정렬▾</button>
+          <button type="button" class="rich-btn" data-cmd="removeFormat" title="서식 지우기">Tx</button>
         </div>
       </div>
 
@@ -359,7 +360,42 @@ export function createRichEditor({
     const range = sel.getRangeAt(0);
     if (!surface.contains(range.commonAncestorContainer)) return;
 
-    if (range.collapsed) {
+    // 1. 선택 영역이 있을 때: 모바일(한글 IME·멀티라인·여러 문단)에서도 끊김 없이 적용되는 execCommand 우선 사용
+    if (!range.collapsed) {
+      try {
+        document.execCommand('styleWithCSS', false, true);
+      } catch {
+        // ignore
+      }
+      if (prop === 'color') {
+        document.execCommand('foreColor', false, value);
+        saveSelection();
+        return;
+      }
+      if (prop === 'backgroundColor') {
+        const ok = document.execCommand('hiliteColor', false, value);
+        if (!ok) document.execCommand('backColor', false, value);
+        saveSelection();
+        return;
+      }
+      if (prop === 'fontSize') {
+        // fontSize='7' 임시 마커 후 정확한 px span으로 일괄 변환 (멀티라인·어절 전체 안전 적용)
+        document.execCommand('styleWithCSS', false, false);
+        document.execCommand('fontSize', false, '7');
+        const fonts = [...surface.querySelectorAll('font[size="7"]')];
+        for (const f of fonts) {
+          const span = document.createElement('span');
+          span.style.fontSize = value;
+          while (f.firstChild) span.appendChild(f.firstChild);
+          f.replaceWith(span);
+        }
+        saveSelection();
+        return;
+      }
+    }
+
+    // 2. 커서만 있는 상태: 빈 span(\u200b) 삽입 후 이어서 타이핑할 수 있게 캐럿 유지
+    try {
       const span = document.createElement('span');
       span.style[prop] = value;
       span.appendChild(document.createTextNode('\u200b'));
@@ -370,22 +406,7 @@ export function createRichEditor({
       sel.removeAllRanges();
       sel.addRange(nextRange);
       saveSelection();
-      return;
-    }
-
-    try {
-      const frag = range.extractContents();
-      const span = document.createElement('span');
-      span.style[prop] = value;
-      span.appendChild(frag);
-      range.insertNode(span);
-      const nextRange = document.createRange();
-      nextRange.selectNodeContents(span);
-      sel.removeAllRanges();
-      sel.addRange(nextRange);
-      saveSelection();
     } catch {
-      // cross-cell table fallback: execCommand
       if (prop === 'color') document.execCommand('foreColor', false, value);
       if (prop === 'backgroundColor') document.execCommand('hiliteColor', false, value);
     }
@@ -656,7 +677,12 @@ export function createRichEditor({
     }
   };
 
-  toolbar.addEventListener('mousedown', (e) => {
+  const preventFocusLoss = (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  };
+  toolbar.addEventListener('pointerdown', preventFocusLoss);
+  toolbar.addEventListener('mousedown', preventFocusLoss);
+  popover.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) e.preventDefault();
   });
 
@@ -666,7 +692,11 @@ export function createRichEditor({
       const cmd = cmdBtn.dataset.cmd;
       if (cmd === 'size-dec') adjustFontSize(-1);
       else if (cmd === 'size-inc') adjustFontSize(1);
-      else execSimple(cmd);
+      else if (cmd === 'removeFormat') {
+        restoreSelection();
+        document.execCommand('removeFormat', false, null);
+        saveSelection();
+      } else execSimple(cmd);
       return;
     }
     const popBtn = e.target.closest('[data-pop-btn]');
@@ -688,9 +718,12 @@ export function createRichEditor({
     if (destroyed) return;
     saveSelection();
   };
+  // 모바일에서 선택 핸들을 드래그해 여러 어절·문장을 선택할 때도 실시간으로 Range 추적
+  document.addEventListener('selectionchange', onSelChange);
   surface.addEventListener('keyup', onSelChange);
   surface.addEventListener('mouseup', onSelChange);
   surface.addEventListener('touchend', onSelChange);
+  surface.addEventListener('compositionend', onSelChange);
 
   const onDocClick = (e) => {
     if (destroyed || !openPopover) return;
@@ -719,6 +752,7 @@ export function createRichEditor({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      document.removeEventListener('selectionchange', onSelChange);
       document.removeEventListener('click', onDocClick);
     },
   };

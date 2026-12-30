@@ -339,6 +339,27 @@ html.theme-ticket .top-tabs {
   min-width: 34px;
   padding: 4px 8px;
 }
+
+/* 공지사항 목록 접힘(상단 3줄 미리보기) / 펼침 */
+.notice-preview-text {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  color: var(--color-text);
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.notice-fold-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
 .hdr-parade-strip[hidden] {
   display: none !important;
 }

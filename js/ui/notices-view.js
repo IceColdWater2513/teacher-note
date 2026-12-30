@@ -42,7 +42,7 @@ import { invalidateUnreadBadgeCache, renderNotificationsPanel } from './notifica
 import { bindPushTargetPicker, buildPushTargetPickerHtml } from './push-target-picker.js';
 import { createRichEditor, renderPostContentHtml, stripRichText } from './rich-editor.js';
 
-export async function renderNoticesView(container) {
+export async function renderNoticesView(container, params = null) {
   container.innerHTML = `<div class="card"><p class="card-desc">공지사항을 불러오는 중...</p></div>`;
 
   const [notices, lessonsMap, comments, reactions] = await Promise.all([
@@ -78,6 +78,9 @@ export async function renderNoticesView(container) {
 
   let searchQuery = '';
   let selectedLessonSun = thisSun;
+  const expandedIds = new Set();
+  const focusNoticeId = params?.get?.('id');
+  if (focusNoticeId) expandedIds.add(String(focusNoticeId));
 
   const getWeekBadge = (sun) => {
     if (sun === thisSun) return '이번주';
@@ -233,10 +236,15 @@ export async function renderNoticesView(container) {
               const editable = canEditPost(n.author_member_id);
               const pinIdx = pinnedIndexMap.get(n.id);
               const showInlineOrder = isAdmin() && n.is_pinned && !q && pinnedNotices.length > 1;
+              const isExpanded = expandedIds.has(String(n.id));
+              const photoList = getPhotoPaths(n);
+              const commentList = commentsMap.get(String(n.id)) || [];
+              const hasAttachment = Boolean(n.attachment_path);
+              const plainPreview = stripRichText(n.content || '');
               return `
-                <article class="list-row ${n.is_pinned ? 'card-strong' : ''}">
+                <article class="list-row notice-card ${n.is_pinned ? 'card-strong' : ''} ${isExpanded ? 'is-expanded' : 'is-collapsed'}" data-notice-card="${escapeHtml(n.id)}">
                   <div class="row-between">
-                    <div class="row-gap">
+                    <div class="row-gap notice-toggle-trigger" data-toggle-notice="${escapeHtml(n.id)}" role="button" tabindex="0" style="flex:1;min-width:140px;cursor:pointer;">
                       ${n.is_pinned ? `<span class="badge badge-pinned">중요 고정${pinnedNotices.length > 1 ? ` #${pinIdx + 1}` : ''}</span>` : ''}
                       <strong>${escapeHtml(n.title)}</strong>
                     </div>
@@ -261,17 +269,42 @@ export async function renderNoticesView(container) {
                       }
                     </div>
                   </div>
-                  <div class="meta-line">작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</div>
-                  ${n.content ? renderPostContentHtml(n.content) : ''}
-                  ${renderPhotoGalleryHtml(getPhotoPaths(n), `${n.title || '공지'} 사진`, `${n.title || 'notice'}_photo`)}
+                  <div class="meta-line row-between" style="gap:6px;flex-wrap:wrap;">
+                    <span>작성자: ${escapeHtml(author)} · ${escapeHtml(dateStr)}</span>
+                    ${
+                      !isExpanded
+                        ? `<span class="row-gap" style="gap:4px;">
+                             ${photoList.length > 0 ? `<span class="badge">사진 ${photoList.length}장</span>` : ''}
+                             ${hasAttachment ? `<span class="badge">첨부파일</span>` : ''}
+                             ${commentList.length > 0 ? `<span class="badge">댓글 ${commentList.length}</span>` : ''}
+                           </span>`
+                        : ''
+                    }
+                  </div>
                   ${
-                    n.attachment_path
-                      ? `<div class="meta-line" style="margin-top:8px;">
-                           첨부파일: <button type="button" class="btn btn-secondary btn-sm" data-action="download" data-path="${escapeHtml(n.attachment_path)}" data-name="${escapeHtml(n.attachment_name || '첨부파일')}">${escapeHtml(n.attachment_name || '첨부파일 다운로드')} (다운로드)</button>
-                         </div>`
-                      : ''
+                    isExpanded
+                      ? `
+                        ${n.content ? renderPostContentHtml(n.content) : ''}
+                        ${renderPhotoGalleryHtml(photoList, `${n.title || '공지'} 사진`, `${n.title || 'notice'}_photo`)}
+                        ${
+                          hasAttachment
+                            ? `<div class="meta-line" style="margin-top:8px;">
+                                 첨부파일: <button type="button" class="btn btn-secondary btn-sm" data-action="download" data-path="${escapeHtml(n.attachment_path)}" data-name="${escapeHtml(n.attachment_name || '첨부파일')}">${escapeHtml(n.attachment_name || '첨부파일 다운로드')} (다운로드)</button>
+                               </div>`
+                            : ''
+                        }
+                        ${renderCommentsSectionHtml('notice', n.id, commentList, reactionsMap)}
+                        <div class="notice-fold-row">
+                          <button type="button" class="btn btn-secondary btn-xs" data-toggle-notice="${escapeHtml(n.id)}">접기 ▲</button>
+                        </div>
+                      `
+                      : `
+                        ${plainPreview ? `<p class="notice-preview-text" data-toggle-notice="${escapeHtml(n.id)}" role="button" tabindex="0">${escapeHtml(plainPreview)}</p>` : ''}
+                        <div class="notice-fold-row">
+                          <button type="button" class="btn btn-secondary btn-xs" data-toggle-notice="${escapeHtml(n.id)}">전체 보기 ▼</button>
+                        </div>
+                      `
                   }
-                  ${renderCommentsSectionHtml('notice', n.id, commentsMap.get(String(n.id)) || [], reactionsMap)}
                 </article>
               `;
             })
@@ -291,6 +324,25 @@ export async function renderNoticesView(container) {
           label: `공지 "${post?.title || ''}"`,
         };
       },
+    });
+
+    listEl.querySelectorAll('[data-toggle-notice]').forEach((el) => {
+      const toggle = (e) => {
+        if (e.target.closest('[data-action]')) return;
+        const nid = String(el.dataset.toggleNotice);
+        if (expandedIds.has(nid)) expandedIds.delete(nid);
+        else expandedIds.add(nid);
+        renderList();
+      };
+      el.addEventListener('click', toggle);
+      if (el.tagName !== 'BUTTON') {
+        el.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            toggle(e);
+          }
+        });
+      }
     });
 
     listEl.querySelectorAll('[data-action]').forEach((btn) => {
