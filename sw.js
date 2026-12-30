@@ -1,4 +1,4 @@
-const CACHE_NAME = 'teacher-note-v73';
+const CACHE_NAME = 'teacher-note-v74';
 
 const APP_SHELL = [
   './',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './css/themes.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/badge-96.png',
   './icons/tickets/char_robot.png',
   './icons/tickets/char_detective.png',
   './icons/tickets/char_goat_crab.png',
@@ -93,7 +94,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(title, {
       body,
       icon: './icons/icon-192.png',
-      badge: './icons/icon-192.png',
+      badge: './icons/badge-96.png',
       data: { url },
     }),
   );
