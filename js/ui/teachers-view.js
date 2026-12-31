@@ -1,4 +1,5 @@
 import { state, getMemberName } from '../core/state.js';
+import { lpSym, sym } from '../core/attendance-symbols.js';
 import { navigateBackToList, navigateTo } from '../core/router.js';
 import { formatAgePair } from '../core/date-utils.js';
 import {
@@ -344,12 +345,6 @@ export async function renderTeachersView(container, params) {
 
     const attSection = container.querySelector('#tm-att-summary-section');
     if (attSection && isAdmin()) {
-      const statDayMeta = [
-        { key: 'wed', label: '수' },
-        { key: 'thu', label: '목' },
-        { key: 'sat', label: '토' },
-        { key: 'sun', label: '일' },
-      ];
       const colMeta = [
         { key: 'wed_status', day: 'wed', header: '수요' },
         { key: 'thu_status', day: 'thu', header: '목요' },
@@ -358,26 +353,10 @@ export async function renderTeachersView(container, params) {
         { key: 'sun_am_status', day: 'sun', header: '주일오전' },
         { key: 'sun_pm_status', day: 'sun', header: '주일오후' },
       ];
-      const dayByKey = Object.fromEntries(colMeta.map((c) => [c.key, c.day]));
       let rateConfig = createDefaultRateConfig('staff');
-      const selectedDays = new Set(['wed', 'thu', 'sat', 'sun']);
       const rows = [...(attByMember.get(m.id) || [])].sort((a, b) =>
         b.week_sunday.localeCompare(a.week_sunday),
       );
-      const sym = (v) =>
-        v === 'present' ? '<span class="sym-o">O</span>'
-        : v === 'late' ? '<span class="sym-tri">△</span>'
-        : v === 'absent' ? '<span class="sym-x">X</span>'
-        : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
-      const lpSym = (r) => {
-        const st = r.lesson_plan_status || (r.lesson_plan_done === true ? 'written' : r.lesson_plan_done === false ? 'missing' : '');
-        const memo = r.lesson_plan_memo ? ` - ${escapeHtml(r.lesson_plan_memo)}` : '';
-        if (st === 'written') return `<span class="sym-o" title="작성(O)${memo}">O</span>`;
-        if (st === 'excused') return `<span class="sym-tri" title="사유 미작성(O)${memo}">O</span>`;
-        if (st === 'no_lesson') return `<span class="sym-nm" title="공과 미운영(O)${memo}">O</span>`;
-        if (st === 'missing') return `<span class="sym-x" title="미작성(X)${memo}">X</span>`;
-        return '';
-      };
 
       const drawAttSummary = () => {
         const activeDaySet = new Set(rateConfig.days);
@@ -405,7 +384,7 @@ export async function renderTeachersView(container, params) {
                          <tr>
                            <td class="name-cell">${r.week_sunday}</td>
                            ${visibleCols.map((c) => `<td class="sym-cell">${sym(r[c.key])}</td>`).join('')}
-                           <td class="sym-cell">${lpSym(r)}</td>
+                           <td class="sym-cell">${lpSym(r, escapeHtml)}</td>
                          </tr>
                        `).join('')}
                      </tbody>
@@ -422,8 +401,6 @@ export async function renderTeachersView(container, params) {
             config: rateConfig,
             onApply: (nextCfg) => {
               rateConfig = nextCfg;
-              selectedDays.clear();
-              for (const d of nextCfg.days) selectedDays.add(d);
               drawAttSummary();
             },
           });

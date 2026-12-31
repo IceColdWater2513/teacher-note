@@ -53,8 +53,9 @@
 │  │  ├─ storage.js                     # teacher_note_ 접두사 강제 localStorage 래퍼
 │  │  ├─ router.js                      # 10개 메인 탭 + settings 해시 라우터
 │  │  ├─ state.js                       # session, role, activeMember, members/students 캐시
-│  │  ├─ date-utils.js                  # KST 날짜, 2027 주일 목록, 연나이(만나이), 묵상순번 로테이션 계산
-│  │  └─ stats-utils.js                 # 학생/교사 출석 연속·미연속·%, 2주 연속 결석 경고, 성경읽기 통계
+│  │  ├─ date-utils.js                  # KST 날짜, 연도별 주일 목록, 연나이(만나이), 묵상순번 로테이션 계산
+│  │  ├─ stats-utils.js                 # 학생/교사 출석 연속·미연속·%, 2주 연속 결석 경고, 성경읽기 통계
+│  │  └─ attendance-symbols.js          # 출석부·학생/교사 상세·O/△/X 표 공용 심볼 및 세션 메타 헬퍼
 │  ├─ services/
 │  │  ├─ auth-service.js                # list_members, login, restoreAutoLogin, signOut({ scope: 'local' })
 │  │  ├─ db-service.js                  # 22개 테이블 CRUD + 지각비(본인/짝꿍 5,000원)·벌금(각 2,000원) 자동 정산
@@ -65,7 +66,13 @@
 │     ├─ login-view.js                  # 교사 이름 선택 + 공용 비밀번호 로그인 화면
 │     ├─ app-shell.js                   # 상단 헤더 + 고정 2줄 10개 텍스트 탭바 + 뷰 라우팅
 │     ├─ notices-view.js                # 공지사항 + 지난주/이번주/다음주 공과·암송 + 임원 고정/푸시
-│     ├─ attendance-view.js             # 학생 출석부(통계/경고/일괄모임없음) + 임원 교사 출석부(회비/지각비/벌금/짝꿍)
+│     ├─ attendance-view.js             # 출석부 오케스트레이터 (탭/주차/분반/저장큐/renderToken/타이머 관리)
+│     ├─ attendance/
+│     │  ├─ student-check.js            # 학생 출석 체크 카드 · 일괄 작업 · 부분 패치 동시성 저장
+│     │  ├─ staff-check.js              # 임원 교사 출석 체크 · 분반지도안 · 참빛요일 변경 · 부분 패치 저장
+│     │  ├─ student-stats.js            # 학생 출석·성경읽기 통계
+│     │  ├─ staff-stats.js              # 임원 교사 출석 통계
+│     │  └─ matrix-and-finance.js       # O/△/X 표, 교사회비, 지각비·벌금, 지각짝꿍 관리
 │     ├─ bible-view.js                  # 성경읽기표 (주간/일별 체크 + 전체·분반·학생 통계)
 │     ├─ students-view.js               # 학생 명단/상세(심방·전도·기도·출석·성경통계 모아보기 + 바로가기)
 │     ├─ teachers-view.js               # 교사 명단/상세(연나이·만나이 + 임원 특이사항/심방/출석통계)
@@ -172,6 +179,7 @@ npx.cmd supabase functions deploy teacher-cron-remind --no-verify-jwt
 ## 6. 변경 이력(Changelog) · 현재 진행 상태 · TODO
 
 ### Changelog
+- `2026-12-31 (v2.78)`: **2차 배치(출석부 5모듈 분리·동시 편집 부분 패치·세부 버그 5종 수정)** — ① `attendance-view.js`(2,338줄)를 오케스트레이터(~350줄) + `js/core/attendance-symbols.js` + `js/ui/attendance/` 5모듈(`student-check.js`, `staff-check.js`, `student-stats.js`, `staff-stats.js`, `matrix-and-finance.js`)로 분리하고 `students-view.js`·`teachers-view.js` 중복 심볼·데드 변수·`SESSION_DAY_MAP` 중복 제거, ② `db-service.js` `patchStudentAttendance`/`patchStaffAttendanceAndSyncFines` 도입(변경 필드 단위 부분 패치 + `updated_at` 충돌 감지·병합 + `talent_settled` 롤백 + 벌금 `assertNoError()` 3곳 추가), ③ `router.js` `await state.beforeRouteLeave()` 완료 후 전환 + `renderToken` stale 가드 + `activeTimers` 일괄 정리, ④ `student-check.js` `btn-stu-bulk-nm` 선택 반 범위 통일·`bulkClearStudentAttendanceWeek` `skippedSettledCount` 안내·단일 초기화 메모/사유 필드 초기화·`(s.class_name || '')` 정규화, `staff-check.js` 참빛요일 변경 전 `flushPendingSaves()`·`sun_am_late_fee` 단일화, ⑤ `sw.js` `teacher-note-v78`.
 - `2026-12-31 (v2.77)`: **1차 배치 일괄 개선(다크모드·UI 버그·IME·엑셀 속도·2028년 대비·DB 스키마 동기화)** — ① `css/themes.css` `.modal-card`→`.modal-panel` 수정, `css/app.css` `#ffffff` 26곳 시맨틱 변수 치환 및 `html.theme-dark` 오버라이드(`.alert-info`/`.rich-*`/`.rx-*`/`.push-member-item.selected`) 추가, `clay`/`lemon`/`ocean` WCAG AA 대비 보정, ② `appearance-panel.js` 웹폰트 일괄 로드 제거(선택 시 개별 로드) 및 옵션 변경 시 부분 DOM 갱신, `settings-excel.js` 학년 전환 마법사 Step 2 최신 명단 재조회 및 부분 카운트 갱신, ③ `rich-editor.js` `compositionstart`/`compositionend` IME 보호 및 기존 `<font size="7">` 보존, ④ `notifications-panel.js` 푸시 모달 14일 쿨다운·다시 보지 않기·차단/iOS 비차단 배너·`isConnected` 가드, `notices-view.js` 댓글 알림 `#notices?id=...` 이동, `posts-views.js` 전도/묵상 모달 `catch` 버튼 복원, `timetable-widget.js` 겹침 일정 레인(Lane) 분할 표시, ⑤ `db-service.js`·`excel-service.js` 배치 업서트(`upsertStudentsBatch`/`upsertMembersBatch`) 및 `activeMember` 필드 병합, `bible`/`students`/`teachers` 150ms 검색 디바운스·`savedFilter` 교사별 격리, ⑥ `date-utils.js`·`stats-utils.js`·`calendar-view.js` 2028년 연도 전환 대비·`getElapsedDaysInYear()` 단일화·2028 공휴일 추가, ⑦ `supabase/schema.sql` 실 운영 DB 28개 테이블 기준 최신 동기화.
 - `2026-12-31 (v2.76)`: **간단 출석률(`출석 00%`) 및 `조건설정` 시뮬레이션 모달 도입** (`js/core/stats-utils.js`, `js/ui/rate-filter-modal.js`) — 기본 규칙: 모든 모임·출석 `1`·지각 `0.5`·결석(모든 사유) `0`, 학생 `참빛(작성만 인정)`·`성경읽기(연초~오늘 경과일수)`, 교사 `분반지도안(O/X)`. `학생`·`교사` 탭 목록/상세는 간단 요약으로 교체, `출석부 > 통계 · 표`는 상단 간단 요약 + 기존 상세 표 유지. `조건설정` 버튼으로 요일·지각·결석 사유별(`제외/0/0.5/1`)·참빛 지참 기준 시뮬레이션 지원.
 - `2026-12-31 (v2.75)`: **`졸업생 보관함` → `과거자료 보관함`(임원 전용) 개편 및 이동** — `학생` 탭에서 버튼을 제거하고 `설정·알림 → 새 학년 전환` 옆으로 이동. Supabase `teacher_students`·`teacher_members`에 `archived_reason`·`archived_at` 컬럼 추가(기존 졸업생 백필), 학생·교사 삭제 시 즉시 영구 삭제 대신 임시 보관(soft-delete: `is_active=false`)으로 안전 전환. 보관함 내 `전체/졸업생/삭제 학생/삭제 교사` 탭, 학생 `기록 보기`, `복구`, 2중 확인 **`영구 삭제`** 지원.

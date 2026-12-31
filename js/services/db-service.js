@@ -443,6 +443,101 @@ export async function upsertStudentAttendance(row) {
   return data;
 }
 
+export async function patchStudentAttendance(studentId, weekSunday, changedFields, expectedUpdatedAt = null) {
+  const sb = reqClient();
+  const checkerId = state.activeMember?.id || null;
+
+  const fetchCurrent = async () => {
+    const { data, error } = await sb
+      .from('teacher_student_attendance')
+      .select('*')
+      .eq('student_id', studentId)
+      .eq('week_sunday', weekSunday)
+      .maybeSingle();
+    assertNoError(error, '학생 출석 조회 실패');
+    return data || null;
+  };
+
+  let serverRow = await fetchCurrent();
+  if (serverRow?.talent_settled) {
+    const err = new Error('달란트 정산이 완료된 주차는 수정할 수 없습니다.');
+    err.settled = true;
+    err.serverRow = serverRow;
+    throw err;
+  }
+
+  if (!serverRow) {
+    const { data, error } = await sb
+      .from('teacher_student_attendance')
+      .insert({
+        student_id: studentId,
+        week_sunday: weekSunday,
+        ...changedFields,
+        checked_by_member_id: checkerId,
+      })
+      .select()
+      .single();
+    if (!error) {
+      return { row: data, conflictMerged: false };
+    }
+    if (error.code !== '23505') {
+      assertNoError(error, '학생 출석 저장 실패');
+    }
+    serverRow = await fetchCurrent();
+    if (serverRow?.talent_settled) {
+      const err = new Error('달란트 정산이 완료된 주차는 수정할 수 없습니다.');
+      err.settled = true;
+      err.serverRow = serverRow;
+      throw err;
+    }
+  }
+
+  const conflictDetected = Boolean(
+    !expectedUpdatedAt || (serverRow.updated_at && serverRow.updated_at !== expectedUpdatedAt),
+  );
+
+  let q = sb
+    .from('teacher_student_attendance')
+    .update({ ...changedFields, checked_by_member_id: checkerId })
+    .eq('student_id', studentId)
+    .eq('week_sunday', weekSunday);
+  if (!conflictDetected && serverRow.updated_at) {
+    q = q.eq('updated_at', serverRow.updated_at);
+  }
+  const { data: updatedRows, error: uErr } = await q.select();
+  if (uErr) {
+    const latest = await fetchCurrent().catch(() => null);
+    if (latest?.talent_settled) {
+      const err = new Error('달란트 정산이 완료된 주차는 수정할 수 없습니다.');
+      err.settled = true;
+      err.serverRow = latest;
+      throw err;
+    }
+    assertNoError(uErr, '학생 출석 저장 실패');
+  }
+
+  if (updatedRows && updatedRows.length > 0) {
+    return { row: updatedRows[0], conflictMerged: conflictDetected };
+  }
+
+  const latest = await fetchCurrent();
+  if (latest?.talent_settled) {
+    const err = new Error('달란트 정산이 완료된 주차는 수정할 수 없습니다.');
+    err.settled = true;
+    err.serverRow = latest;
+    throw err;
+  }
+  const { data: finalRow, error: fErr } = await sb
+    .from('teacher_student_attendance')
+    .update({ ...changedFields, checked_by_member_id: checkerId })
+    .eq('student_id', studentId)
+    .eq('week_sunday', weekSunday)
+    .select()
+    .single();
+  assertNoError(fErr, '학생 출석 저장 실패');
+  return { row: finalRow, conflictMerged: true };
+}
+
 export async function bulkSetStudentNoMeeting(studentIds, weekSunday, sessionKeys = null) {
   return bulkSetStudentStatus(studentIds, weekSunday, 'no_meeting', sessionKeys, '일괄 모임없음 처리 실패');
 }
@@ -516,6 +611,17 @@ export async function clearStudentAttendanceWeek(studentId, weekSunday) {
 
 export async function bulkClearStudentAttendanceWeek(weekSunday, studentIds = null) {
   const sb = reqClient();
+  let settledQ = sb
+    .from('teacher_student_attendance')
+    .select('student_id')
+    .eq('week_sunday', weekSunday)
+    .eq('talent_settled', true);
+  if (Array.isArray(studentIds) && studentIds.length > 0) {
+    settledQ = settledQ.in('student_id', studentIds);
+  }
+  const { data: settledRows, error: settledErr } = await settledQ;
+  assertNoError(settledErr, '정산 상태 확인 실패');
+
   let query = sb
     .from('teacher_student_attendance')
     .delete()
@@ -526,6 +632,7 @@ export async function bulkClearStudentAttendanceWeek(weekSunday, studentIds = nu
   }
   const { error } = await query;
   assertNoError(error, '날짜별 학생 출석 전체 해제 실패');
+  return { skippedSettledCount: (settledRows || []).length };
 }
 
 // =====================================================================
@@ -579,21 +686,8 @@ export async function deleteBuddyPair(id) {
   assertNoError(error, '짝꿍 삭제 실패');
 }
 
-export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
+async function syncStaffFinesForRow(row, buddyPairs) {
   const sb = reqClient();
-  const { data, error } = await sb
-    .from('teacher_staff_attendance')
-    .upsert(
-      {
-        ...row,
-        checked_by_member_id: state.activeMember?.id || null,
-      },
-      { onConflict: 'member_id,week_sunday' },
-    )
-    .select()
-    .single();
-  assertNoError(error, '교사 출석 저장 실패');
-
   const memberId = row.member_id;
   const weekSunday = row.week_sunday;
 
@@ -638,18 +732,19 @@ export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
     assertNoError(fErr, '지각비 자동 등록 실패');
   } else {
     // 지각비 해제 시 아직 미납인 해당 주 지각비 자동 제거
-    await sb
+    const { error: delLateErr } = await sb
       .from('teacher_staff_fines')
       .delete()
       .eq('week_sunday', weekSunday)
       .eq('source_member_id', memberId)
       .in('fine_type', ['late_self', 'late_buddy'])
       .eq('is_paid', false);
+    assertNoError(delLateErr, '미납 지각비 삭제 실패');
   }
 
   // 2) 분반지도안 발표 실패 (2,000원)
   if (row.lesson_plan_fail) {
-    await sb.from('teacher_staff_fines').upsert(
+    const { error: lpUpErr } = await sb.from('teacher_staff_fines').upsert(
       {
         member_id: memberId,
         week_sunday: weekSunday,
@@ -663,19 +758,21 @@ export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
         ignoreDuplicates: true,
       },
     );
+    assertNoError(lpUpErr, '지도안 벌금 등록 실패');
   } else {
-    await sb
+    const { error: lpDelErr } = await sb
       .from('teacher_staff_fines')
       .delete()
       .eq('member_id', memberId)
       .eq('week_sunday', weekSunday)
       .eq('fine_type', 'lesson_plan_fail')
       .eq('is_paid', false);
+    assertNoError(lpDelErr, '지도안 벌금 삭제 실패');
   }
 
   // 3) 암송 발표 실패 (2,000원)
   if (row.memory_verse_fail) {
-    await sb.from('teacher_staff_fines').upsert(
+    const { error: mvUpErr } = await sb.from('teacher_staff_fines').upsert(
       {
         member_id: memberId,
         week_sunday: weekSunday,
@@ -689,17 +786,112 @@ export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
         ignoreDuplicates: true,
       },
     );
+    assertNoError(mvUpErr, '암송 벌금 등록 실패');
   } else {
-    await sb
+    const { error: mvDelErr } = await sb
       .from('teacher_staff_fines')
       .delete()
       .eq('member_id', memberId)
       .eq('week_sunday', weekSunday)
       .eq('fine_type', 'memory_verse_fail')
       .eq('is_paid', false);
+    assertNoError(mvDelErr, '암송 벌금 삭제 실패');
+  }
+}
+
+export async function upsertStaffAttendanceAndSyncFines(row, buddyPairs) {
+  const sb = reqClient();
+  const { data, error } = await sb
+    .from('teacher_staff_attendance')
+    .upsert(
+      {
+        ...row,
+        checked_by_member_id: state.activeMember?.id || null,
+      },
+      { onConflict: 'member_id,week_sunday' },
+    )
+    .select()
+    .single();
+  assertNoError(error, '교사 출석 저장 실패');
+  await syncStaffFinesForRow(data, buddyPairs);
+  return data;
+}
+
+export async function patchStaffAttendanceAndSyncFines(
+  memberId,
+  weekSunday,
+  changedFields,
+  expectedUpdatedAt = null,
+  buddyPairs = [],
+) {
+  const sb = reqClient();
+  const checkerId = state.activeMember?.id || null;
+
+  const fetchCurrent = async () => {
+    const { data, error } = await sb
+      .from('teacher_staff_attendance')
+      .select('*')
+      .eq('member_id', memberId)
+      .eq('week_sunday', weekSunday)
+      .maybeSingle();
+    assertNoError(error, '교사 출석 조회 실패');
+    return data || null;
+  };
+
+  let serverRow = await fetchCurrent();
+  if (!serverRow) {
+    const { data, error } = await sb
+      .from('teacher_staff_attendance')
+      .insert({
+        member_id: memberId,
+        week_sunday: weekSunday,
+        ...changedFields,
+        checked_by_member_id: checkerId,
+      })
+      .select()
+      .single();
+    if (!error) {
+      await syncStaffFinesForRow(data, buddyPairs);
+      return { row: data, conflictMerged: false };
+    }
+    if (error.code !== '23505') {
+      assertNoError(error, '교사 출석 저장 실패');
+    }
+    serverRow = await fetchCurrent();
   }
 
-  return data;
+  const conflictDetected = Boolean(
+    !expectedUpdatedAt || (serverRow.updated_at && serverRow.updated_at !== expectedUpdatedAt),
+  );
+
+  let q = sb
+    .from('teacher_staff_attendance')
+    .update({ ...changedFields, checked_by_member_id: checkerId })
+    .eq('member_id', memberId)
+    .eq('week_sunday', weekSunday);
+  if (!conflictDetected && serverRow.updated_at) {
+    q = q.eq('updated_at', serverRow.updated_at);
+  }
+  const { data: updatedRows, error: uErr } = await q.select();
+  assertNoError(uErr, '교사 출석 저장 실패');
+
+  let savedRow = updatedRows?.[0] || null;
+  let merged = conflictDetected;
+  if (!savedRow) {
+    const { data: finalRow, error: fErr } = await sb
+      .from('teacher_staff_attendance')
+      .update({ ...changedFields, checked_by_member_id: checkerId })
+      .eq('member_id', memberId)
+      .eq('week_sunday', weekSunday)
+      .select()
+      .single();
+    assertNoError(fErr, '교사 출석 저장 실패');
+    savedRow = finalRow;
+    merged = true;
+  }
+
+  await syncStaffFinesForRow(savedRow, buddyPairs);
+  return { row: savedRow, conflictMerged: merged };
 }
 
 export async function bulkSetStaffNoMeeting(memberIds, weekSunday, sessionKeys = null) {

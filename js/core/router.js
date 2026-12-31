@@ -1,3 +1,5 @@
+import { state } from './state.js';
+
 export const MAIN_TABS = [
   { id: 'notices', label: '공지사항' },
   { id: 'attendance', label: '출석부' },
@@ -81,7 +83,16 @@ function stripOverlayState(st) {
   return next;
 }
 
-function emitRoute() {
+async function emitRoute() {
+  const hook = state.beforeRouteLeave;
+  state.beforeRouteLeave = null;
+  if (typeof hook === 'function') {
+    try {
+      await hook();
+    } catch (err) {
+      console.error('beforeRouteLeave error:', err);
+    }
+  }
   const route = parseRoute();
   lastRenderedHash = buildHash(route.tab, route.params);
   for (const fn of routeHandlers) {

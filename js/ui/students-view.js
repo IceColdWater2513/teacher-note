@@ -1,4 +1,5 @@
 import { state, getMemberName } from '../core/state.js';
+import { bSym, chSym, sym } from '../core/attendance-symbols.js';
 import { navigateBackToList, navigateTo } from '../core/router.js';
 import { formatKstDateTime, getTodayStr } from '../core/date-utils.js';
 import {
@@ -290,17 +291,6 @@ export async function renderStudentsView(container, params) {
             b.week_sunday.localeCompare(a.week_sunday),
           );
           if (rows.length === 0) return '';
-          const sym = (v) =>
-            v === 'present' ? '<span class="sym-o">O</span>'
-            : v === 'late' ? '<span class="sym-tri">△</span>'
-            : v === 'absent' ? '<span class="sym-x">X</span>'
-            : v === 'no_meeting' ? '<span class="sym-nm">-</span>' : '';
-          const chSym = (v) =>
-            v === 'written' ? '<span class="sym-o">O</span>'
-            : v === 'brought' ? '<span class="sym-tri">△</span>'
-            : v === 'none' ? '<span class="sym-x">X</span>' : '';
-          const bSym = (v) =>
-            v === true ? '<span class="sym-o">O</span>' : v === false ? '<span class="sym-x">X</span>' : '';
           return `
             <div class="table-wrap" style="margin-top:10px;">
               <table class="data-table matrix-table">
